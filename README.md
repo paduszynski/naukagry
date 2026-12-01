@@ -86,4 +86,6 @@ NG.register('<id>', {
 
 Nowa gra: `{ id }` w `GAMES` w `index.html` (albo pełny wpis), `<script src="games/<id>.js">` i ścieżka w `sw.js`; nazwę, cenę i obrazek kafelka może podać sama gra w `meta`.
 
+Obrońcy łąki (`games/obroncy.js`) to gra w stylu „survivors”: zwierzątko samo atakuje, dziecko tylko biega i co poziom wybiera jedną z trzech kart (broń albo pomocnik). Wyprawa trwa 5 minut i kończy się bossem krainy; 50 ★ za wyprawę, bez zwrotów. Liczby do strojenia są na górze pliku: `W` (bronie), `EN` (robaczki), `ARENAS` (krainy: `mul` zdrowie, `rate` liczba, `hurt` obrażenia), `needFor` (próg poziomu). Z `window.NG_DEBUG = {}` ustawionym przed załadowaniem gra wystawia `NG_DEBUG.obroncy` (`start`, `step`, `move`, `pick`, `god`) do symulacji bez przeglądarki z ekranem.
+
 Wersja: znaczek w `index.html` (tytuł + `meta version`) i `CACHE` w `sw.js` podbijane przy każdej zmianie.
