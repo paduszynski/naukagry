@@ -1445,6 +1445,8 @@
       };
 
       return {
+        busy: function () { return state === 'run' || state === 'choose'; },   // a 'back' swipe during a run only pauses (see index.html)
+        hold: openPause,
         pause: function () { openPause(); stopLoop(); draw(); },
         resume: function () { startLoop(); },
         destroy: function () {

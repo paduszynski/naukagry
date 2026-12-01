@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Gry za gwiazdki</title>
-<meta name="version" content="2.22">
+<meta name="version" content="2.23">
 <meta name="description" content="Gry dla dzieci za gwiazdki zdobyte w Matmie, Angielskim i Polskim.">
 <meta name="theme-color" content="#3f86d8">
 <link rel="manifest" href="manifest.webmanifest">
@@ -147,7 +147,7 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
 <div id="hub">
   <div class="wrap hub-top">
     <div class="title-row">
-      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.22">2.22</span></h1>
+      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.23">2.23</span></h1>
       <span class="snd" id="snd-hub"></span>
     </div>
     <div class="wallet" id="wallet" aria-live="polite">
@@ -401,9 +401,10 @@ var GAMES = [
   // ---------- routing ----------
   // a game opened from the hub pushed a history entry, so "back" pops it; a game opened straight from a
   // link or a restored tab has nothing to pop (history.back would leave the app), so it just closes
-  var pushed = false;
+  var pushed = false, leaving = false;
   function go(id) { pushed = true; location.hash = id; }
   function back() {
+    leaving = true;
     if (location.hash && pushed) { pushed = false; history.back(); }
     else { history.replaceState(null, '', location.pathname); close(); }
   }
@@ -431,13 +432,27 @@ var GAMES = [
     stage.innerHTML = '';
   }
   function close() {
-    pushed = false;
+    pushed = false; leaving = false;
     unmount();
     S.activity('naukagry', '');
     game.hidden = true; hub.hidden = false;
     renderWallet(); renderTiles(); renderExtras();
   }
-  function route() { var id = location.hash.replace('#', ''); if (id) open(id); else close(); }
+  function route() {
+    var id = location.hash.replace('#', '');
+    // the system 'back' gesture (a swipe from the edge of the screen) in the middle of a run: stay in the game and
+    // only pause it; the "Gry" button and ctx.exit() always leave. A game opts in with busy() and hold().
+    if (!id && !leaving && current && current.instance && current.instance.busy) {
+      var busy = false;
+      try { busy = current.instance.busy(); } catch (e) {}
+      if (busy) {
+        pushed = true; location.hash = current.id;
+        try { (current.instance.hold || current.instance.pause).call(current.instance); } catch (e) {}
+        return;
+      }
+    }
+    if (id) open(id); else close();
+  }
   $('g-back').onclick = back;
   S.activity('naukagry', '');
   S.mountSummaryButton($('sum-slot'));

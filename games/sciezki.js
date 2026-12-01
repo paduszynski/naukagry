@@ -3,7 +3,7 @@
  * the child changes the path (tap the left / right side of the screen, swipe sideways, arrows / A D),
  * jumps (swipe up, arrow up / W / space) and ducks into a slide (swipe down, arrow down / S).
  * Stones, stumps, bushes and logs (TALL) block one or two paths (never all three, and the free path is always
- * next to one that was free a moment ago). Hurdles and puddles (LOW) are jumped over, branches and flag lines
+ * next to one that was free a moment ago); stones and logs can also be jumped over. Hurdles and puddles (LOW) are jumped over, branches and flag lines
  * (HIGH) are slid under; now and then one of those runs across all three paths.
  * Every 500 m (ZONE) the land changes (THEMES: meadow, forest, beach, winter) and the path bends left or right there. Coins lie along the safe way; a magnet pulls coins from all paths
  * for a few seconds, a heart gives one back.
@@ -26,7 +26,8 @@
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function pick(a) { return a[(Math.random() * a.length) | 0]; }
-  function speedAt(t) { return 8 + 14 * (1 - Math.exp(-t / 90)); }
+  var V_MAX = 129 / 3.6;   // the speed limit: 129 km/h
+  function speedAt(t) { return 8 + (V_MAX - 8) * (1 - Math.exp(-t / 170)); }
   function gapTime(t) { return Math.max(0.62, 1.3 - t * 0.004); }
 
   function outline(g, w) { g.lineWidth = w || 2; g.strokeStyle = INK; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
@@ -138,7 +139,8 @@
     ['#e2533f', '#f2b51d', '#3f86d8', '#3fae5f'].forEach(function (c, i) { tri(g, [-24 + i * 12.5, -68, -13 + i * 12.5, -68, -18.5 + i * 12.5, -46], c, 1.6); });
   };
   var TALL = ['stone', 'stump', 'bush', 'log'], LOW = ['plotek', 'kaluza'], HIGH = ['galaz', 'lina'];
-  var TYPE = { plotek: 'low', kaluza: 'low', galaz: 'high', lina: 'high' };
+  var TYPE = { plotek: 'low', kaluza: 'low', galaz: 'high', lina: 'high', log: 'low', stone: 'low' };
+  var CLEAR = { stone: 24, log: 18 };   // how high the jump must be over it (14 when not listed)
   // lands: sky, hills on the horizon, two shades of the ground and of the path, the path's edge, trees at the sides
   var THEMES = [
     { name: 'Łąka', sky: ['#8fcdf7', '#e6f6ff'], hill: '#a9dc8c', grass: ['#8fd06b', '#86c862'], path: ['#e6c690', '#dfbd84'], edge: '#b8935a', trees: [0, 0, 1] },
@@ -357,7 +359,7 @@
           }
           else if (o.k === 'magnet') { o.gone = true; R.magnet = 6; ctx.sfx('combo'); fx({ k: 'text', s: 'Magnes!', d: 1 }); }
           else if (o.k === 'heart') { o.gone = true; if (R.hearts < HEARTS) R.hearts++; ctx.sfx('harvest'); fx({ k: 'text', s: '+ serduszko', d: 1 }); }
-          else if ((TYPE[o.k] === 'low' && R.y > 14) || (TYPE[o.k] === 'high' && R.slide > 0)) continue;
+          else if ((TYPE[o.k] === 'low' && R.y > (CLEAR[o.k] || 14)) || (TYPE[o.k] === 'high' && R.slide > 0)) continue;
           else if (R.inv <= 0 && !god) {
             o.gone = true; o.hitT = 0;
             R.hearts--; R.inv = 1.4; R.slow = 1.2; R.shake = 0.3; R.v *= 0.5; ctx.sfx('hit');
@@ -465,7 +467,7 @@
         var i;
         for (i = 0; i < HEARTS; i++) heart(g, 22 + i * 28, 26, 10, i < R.hearts ? '#e2533f' : '#e3e8f2');
         text(Math.floor(R.dist) + ' m', LW / 2, 24, 28, INK, 'center', 5);
-        text(Math.round(R.v * 3.6) + ' km/h', LW / 2, 49, 17, PURPLE, 'center', 4);
+        text(Math.min(129, Math.round(R.v * 3.6)) + ' km/h', LW / 2, 49, 17, PURPLE, 'center', 4);
         ball(g, LW - 118, 26, 10, '#ffd23a', 2); ball(g, LW - 118, 26, 6, '#f2b51d', 0);
         text(String(R.coins), LW - 102, 27, 24, INK, 'left', 4);
         rr(LW - 44, 9, 34, 34, 9); g.fillStyle = '#fff'; g.fill(); outline(g, 2);
@@ -651,6 +653,8 @@
       };
 
       return {
+        busy: function () { return state === 'run' && !!R && !R.down; },   // a 'back' swipe during a run only pauses (see index.html)
+        hold: openPause,
         pause: function () { openPause(); stopLoop(); draw(); },
         resume: function () { startLoop(); },
         destroy: function () {

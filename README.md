@@ -47,10 +47,12 @@ W oknie podsumowania są też „Zapisz kopię do pliku” i „Wczytaj kopię z
 NG.register('<id>', {
   mount(el, ctx) {           // el: pusty kontener na cały ekran pod górnym paskiem
     ...
-    return { destroy() {}, pause() {}, resume() {} };  // destroy obowiązkowe
+    return { destroy() {}, pause() {}, resume() {} };  // destroy obowiązkowe; opcjonalnie busy() i hold()
   }
 });
 ```
+
+Gra zręcznościowa może podać `busy()` (czy trwa runda) i `hold()` (pokaż pauzę): wtedy systemowy gest „wstecz” (przesunięcie od krawędzi ekranu) w trakcie rundy tylko ją pauzuje, a nie wyrzuca do sklepiku. Przycisk „Gry” i `ctx.exit()` wychodzą zawsze.
 
 `ctx`:
 
