@@ -3,6 +3,9 @@
  * 3+ touching bubbles of one colour pop, bubbles left without a hold on the branch fall.
  * Every bubble has a colour AND a symbol (ladybird, daisy, drop, leaf, star, heart) for colour-blind kids.
  * 10 hand-made levels, then generated ones; colours grow slowly; the branch drops every N shots.
+ * Three sizes (DIFFS): big bubbles (8 a row, the hand-made levels), medium (10) and small (12, more rows);
+ * each size keeps its own progress. Special bubbles: rainbow (fits any colour) and dandelion (blows away
+ * the bubbles around it) come after a big combo or by luck; stones in the board never pop, they only fall.
  * 40 ★ per level attempt; a lost level with more than half of the board cleared gives 20 ★ back.
  * Board logic (unit coordinates, bubble radius = 1) has no DOM and is exposed as NG.impl.banki.core.
  */
@@ -13,16 +16,37 @@
   var PRICE = 40, REFUND = 20;
 
   // ---------- board geometry (units: bubble radius = 1) ----------
-  var COLS = 8;                       // even rows have 8 bubbles, odd rows 7 (shifted half a bubble right)
-  var DEADROWS = 11;                  // a bubble on row 11 (counting the dropped branch) touches the line
-  var MAXROWS = DEADROWS + 1;
+  // bubble sizes: more bubbles a row = smaller bubbles; rows grow too so the board keeps its shape
+  var DIFFS = {
+    big: { cols: 8, dead: 11, name: 'Duże bańki', short: 'duże' },
+    mid: { cols: 10, dead: 14, name: 'Średnie bańki', short: 'średnie' },
+    small: { cols: 12, dead: 17, name: 'Małe bańki', short: 'małe' }
+  };
+  var DIFF_ORDER = ['big', 'mid', 'small'];
+  var DIFF = 'big';
+  var COLS, DEADROWS, MAXROWS, BW, LINE_Y, LX, LY, BH, FS;   // set by setDiff()
   var ROWH = Math.sqrt(3);
-  var BW = COLS * 2;                  // board width
-  var LINE_Y = 1 + (DEADROWS - 0.5) * ROWH;
-  var LX = COLS, LY = LINE_Y + 2.4;   // launcher (bubble in the frog's hands)
-  var BH = LY + 4.3;                  // board + frog + pond height
   var MIN_ANG = 9 * Math.PI / 180, MAX_ANG = Math.PI - MIN_ANG;
-  var HIT2 = 1.72 * 1.72;             // a little forgiving: bubbles can squeeze past a touch
+  // forgiving: the flying bubble squeezes through a gap when its centre stays 1.5 radii from the others
+  // (1.72 stopped shots that visibly had room to pass a diagonal gap)
+  var HIT2 = 1.5 * 1.5;
+  function setDiff(k) {
+    DIFF = DIFFS[k] ? k : 'big';
+    var d = DIFFS[DIFF];
+    COLS = d.cols;                    // even rows have COLS bubbles, odd rows COLS - 1 (shifted half a bubble right)
+    DEADROWS = d.dead;                // a bubble on this row (counting the dropped branch) touches the line
+    MAXROWS = DEADROWS + 1;
+    BW = COLS * 2;                    // board width
+    FS = COLS / 8;                    // frog, pond and counters keep their size on screen
+    LINE_Y = 1 + (DEADROWS - 0.5) * ROWH;
+    LX = COLS; LY = LINE_Y + 2.4 * FS;   // launcher (bubble in the frog's hands)
+    BH = LY + 4.3 * FS;               // board + frog + pond height
+  }
+  setDiff('big');
+
+  // special values: STONE sits in the board; RAINBOW and BLOW are only shot by the frog
+  var STONE = 6, RAINBOW = 7, BLOW = 8;
+  function isColor(v) { return v >= 0 && v < STONE; }
 
   var COLORS = [
     { name: 'biedronka', fill: '#e2453a', hi: '#ff9d8f', dark: '#a8261b' },
@@ -30,9 +54,12 @@
     { name: 'kropla', fill: '#3f8fe0', hi: '#b5dcff', dark: '#1f5ea8' },
     { name: 'listek', fill: '#47b347', hi: '#bff0a8', dark: '#227227' },
     { name: 'gwiazdka', fill: '#9a62d8', hi: '#dcc6f8', dark: '#5f3398' },
-    { name: 'serduszko', fill: '#f5892a', hi: '#ffd6a6', dark: '#b4520a' }
+    { name: 'serduszko', fill: '#f5892a', hi: '#ffd6a6', dark: '#b4520a' },
+    { name: 'kamyk', fill: '#9aa3b5', hi: '#e3e7f0', dark: '#5b6478' },
+    { name: 'tęcza', fill: '#f28ab2', hi: '#ffffff', dark: '#7a4fc4' },
+    { name: 'dmuchawiec', fill: '#e9f6e3', hi: '#ffffff', dark: '#4f9e3f' }
   ];
-  var LETTERS = 'rybgpo';
+  var LETTERS = 'rybgpos';
 
   function rowLen(r) { return r & 1 ? COLS - 1 : COLS; }
   function cellX(r, c) { return 1 + 2 * c + (r & 1); }
@@ -46,7 +73,8 @@
   }
   function eachCell(g, fn) { for (var r = 0; r < g.length; r++) for (var c = 0; c < g[r].length; c++) if (g[r][c] >= 0) fn(r, c, g[r][c]); }
   function count(g) { var n = 0; eachCell(g, function () { n++; }); return n; }
-  function colorsLeft(g) { var seen = {}, out = []; eachCell(g, function (r, c, v) { if (!seen[v]) { seen[v] = 1; out.push(v); } }); return out.sort(); }
+  function colorsLeft(g) { var seen = {}, out = []; eachCell(g, function (r, c, v) { if (isColor(v) && !seen[v]) { seen[v] = 1; out.push(v); } }); return out.sort(); }
+  function countColored(g) { var n = 0; eachCell(g, function (r, c, v) { if (isColor(v)) n++; }); return n; }
   function isDead(g, drops) { var dead = false; eachCell(g, function (r) { if (r + drops >= DEADROWS) dead = true; }); return dead; }
   function gridToRows(g) { return g.map(function (row) { return row.map(function (v) { return v < 0 ? '.' : LETTERS[v]; }).join(''); }); }
   function rowsToGrid(rows) {
@@ -84,18 +112,56 @@
     return { pts: pts, cell: best, bounces: bounces };
   }
 
-  // Put a bubble on (r, c); pops 3+ of a kind and drops what hangs on nothing. Mutates g.
-  function resolve(g, r, c, col) {
-    g[r][c] = col;
-    var res = { popped: [], dropped: [] };
+  function groupOf(g, r, c, col) {
     var seen = {}, stack = [[r, c]], group = [];
     seen[r + ',' + c] = 1;
     while (stack.length) {
       var p = stack.pop(); group.push(p);
       neighbors(p[0], p[1]).forEach(function (q) { var k = q[0] + ',' + q[1]; if (!seen[k] && g[q[0]][q[1]] === col) { seen[k] = 1; stack.push(q); } });
     }
+    return group;
+  }
+  // the colour a rainbow bubble on (r, c) takes: the one making the biggest group, else a neighbour's
+  function rainbowColor(g, r, c) {
+    var best = -1, bn = 0, cnt = {};
+    neighbors(r, c).forEach(function (q) {
+      var v = g[q[0]][q[1]];
+      if (!isColor(v)) return;
+      cnt[v] = (cnt[v] || 0) + 1;
+      g[r][c] = v;
+      var n = groupOf(g, r, c, v).length;
+      g[r][c] = -1;
+      if (n > bn) { bn = n; best = v; }
+    });
+    if (best >= 0) return best;
+    var cl = colorsLeft(g);
+    return cl.length ? cl[0] : 0;
+  }
+  // Put a bubble on (r, c); pops 3+ of a kind and drops what hangs on nothing. Mutates g.
+  // A rainbow bubble becomes the best matching colour; a dandelion blows away everything within 2 bubbles.
+  function resolve(g, r, c, col) {
+    var res = { popped: [], dropped: [], as: col };
+    if (col === BLOW) {
+      var x0 = cellX(r, c), y0 = cellY(r, 0);
+      eachCell(g, function (rr, cc, v) {
+        var dx = cellX(rr, cc) - x0, dy = cellY(rr, 0) - y0;
+        if (dx * dx + dy * dy <= 4.1 * 4.1) { res.popped.push([rr, cc, v]); g[rr][cc] = -1; }
+      });
+      g[r][c] = -1;
+      res.blown = true;
+      dropLoose(g, res);
+      return res;
+    }
+    if (col === RAINBOW) { col = rainbowColor(g, r, c); res.as = col; }
+    g[r][c] = col;
+    var group = groupOf(g, r, c, col);
     if (group.length < 3) return res;
     group.forEach(function (p) { res.popped.push([p[0], p[1], col]); g[p[0]][p[1]] = -1; });
+    dropLoose(g, res);
+    return res;
+  }
+  // drops every bubble that has no chain of bubbles up to the branch (row 0)
+  function dropLoose(g, res) {
     var held = {}, st = [];
     for (var c0 = 0; c0 < rowLen(0); c0++) if (g[0][c0] >= 0) { held['0,' + c0] = 1; st.push([0, c0]); }
     while (st.length) {
@@ -103,7 +169,6 @@
       neighbors(q[0], q[1]).forEach(function (n) { var k = n[0] + ',' + n[1]; if (!held[k] && g[n[0]][n[1]] >= 0) { held[k] = 1; st.push(n); } });
     }
     eachCell(g, function (rr, cc, v) { if (!held[rr + ',' + cc]) { res.dropped.push([rr, cc, v]); g[rr][cc] = -1; } });
-    return res;
   }
 
   // ---------- levels ----------
@@ -129,18 +194,33 @@
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
   }
-  function colorsFor(n) { return n <= 3 ? 3 : n <= 18 ? 4 : n <= 60 ? 5 : 6; }
-  function rowsFor(n) { return Math.min(7, 6 + Math.floor((n - 11) / 12)); }
+  function colorsFor(n) {
+    if (DIFF === 'mid') return n <= 2 ? 3 : n <= 15 ? 4 : n <= 45 ? 5 : 6;
+    if (DIFF === 'small') return n <= 10 ? 4 : n <= 30 ? 5 : 6;
+    return n <= 3 ? 3 : n <= 18 ? 4 : n <= 60 ? 5 : 6;
+  }
+  function rowsFor(n) {
+    if (DIFF === 'mid') return Math.min(9, 6 + Math.floor((n + 3) / 6));
+    if (DIFF === 'small') return Math.min(11, 6 + Math.floor((n + 3) / 6));
+    return Math.min(7, 6 + Math.floor((n - 11) / 12));
+  }
+  // stones: none on the first levels of each size, then a few more as levels go on
+  function stonesFor(n) {
+    var from = DIFF === 'small' ? 4 : DIFF === 'mid' ? 6 : 15;
+    return n < from ? 0 : Math.min(0.07, 0.025 + (n - from) * 0.002);
+  }
+  // chance that a new frog bubble is special
+  function luckFor(n) { return DIFF === 'big' && n < 4 ? 0 : 0.05; }
   function lonely(g) {
     var lone = 0, tot = 0;
-    eachCell(g, function (r, c, v) { tot++; if (!neighbors(r, c).some(function (q) { return g[q[0]][q[1]] === v; })) lone++; });
+    eachCell(g, function (r, c, v) { if (!isColor(v)) return; tot++; if (!neighbors(r, c).some(function (q) { return g[q[0]][q[1]] === v; })) lone++; });
     return tot ? lone / tot : 1;
   }
   // a few seeds per level; keep the first without too many lonely bubbles (those make a level much harder)
   function generate(n) {
     var best = null, bl = 2;
     for (var a = 0; a < 12; a++) {
-      var g = generateOnce(n, n * 7919 + 17 + a * 104729), l = lonely(g);
+      var g = generateOnce(n, n * 7919 + 17 + a * 104729 + (DIFF === 'big' ? 0 : DIFF === 'mid' ? 31337 : 65537)), l = lonely(g);
       if (l < bl) { bl = l; best = g; }
       if (l <= 0.2) break;
     }
@@ -156,6 +236,9 @@
     // ragged bottom edge and a few holes
     for (c = 0; c < rowLen(rows - 1); c++) if (R() < 0.4) g[rows - 1][c] = -1;
     for (r = 2; r < rows - 1; r++) for (c = 0; c < rowLen(r); c++) if (R() < 0.05) g[r][c] = -1;
+    // stones never on the top two rows, so popping what is above them always lets them fall
+    var sp = stonesFor(n);
+    if (sp) for (r = 2; r < rows; r++) for (c = 0; c < rowLen(r); c++) if (g[r][c] >= 0 && R() < sp) g[r][c] = STONE;
     // remove anything not held from the top
     var tmp = cloneGrid(g), held = {}, st = [];
     for (c = 0; c < COLS; c++) if (tmp[0][c] >= 0) { held['0,' + c] = 1; st.push([0, c]); }
@@ -164,18 +247,28 @@
     return g;
   }
   function levelDef(n) {
-    var hand = LEVELS[n - 1];
+    var hand = DIFF === 'big' ? LEVELS[n - 1] : null;
     var g = hand ? rowsToGrid(hand.rows) : generate(n);
-    var total = count(g), k = colorsLeft(g).length;
+    var total = countColored(g), k = colorsLeft(g).length, stones = count(g) - total;
     var shots = Math.ceil(total * (0.5 + 0.06 * k + (k >= 6 ? 0.1 : 0))) + 6;
-    var every = n <= 3 ? 12 : 10;
-    return { n: n, grid: g, total: total, colors: k, shots: shots, every: every, tip: hand ? hand.tip : '', t3: Math.ceil(shots * 0.45), t2: Math.ceil(shots * 0.2) };
+    var every = DIFF === 'big' ? (n <= 3 ? 12 : 10) : 11;
+    var tip = hand ? hand.tip : n === 1 && DIFF !== 'big' ? 'Mniejsze bańki, więcej w rzędzie. Celuj dokładnie!' : '';
+    if (!tip && stones && n === firstStoneLevel()) tip = 'Kamyki nie pękają. Spadną, gdy zbijesz bańki nad nimi.';
+    return { n: n, diff: DIFF, grid: g, total: total, colors: k, shots: shots, every: every, tip: tip, luck: luckFor(n), t3: Math.ceil(shots * 0.45), t2: Math.ceil(shots * 0.2) };
   }
+  function firstStoneLevel() { return DIFF === 'small' ? 4 : DIFF === 'mid' ? 6 : 15; }
   function starsFor(def, left) { return left >= def.t3 ? 3 : left >= def.t2 ? 2 : 1; }
   function pickColor(g, rnd) { var cl = colorsLeft(g); return cl.length ? cl[Math.floor((rnd || Math.random)() * cl.length)] : 0; }
+  // a new bubble for the frog: now and then a special one (never two specials in a row)
+  function newBubble(g, luck, prev) {
+    if (luck && prev < STONE && Math.random() < luck) return Math.random() < 0.65 ? RAINBOW : BLOW;
+    return pickColor(g);
+  }
 
   var core = {
-    COLS: COLS, DEADROWS: DEADROWS, MAXROWS: MAXROWS, ROWH: ROWH, LX: LX, LY: LY, LEVELS: LEVELS,
+    get COLS() { return COLS; }, get DEADROWS() { return DEADROWS; }, get MAXROWS() { return MAXROWS; }, ROWH: ROWH,
+    get LX() { return LX; }, get LY() { return LY; }, LEVELS: LEVELS, DIFFS: DIFFS, setDiff: setDiff,
+    STONE: STONE, RAINBOW: RAINBOW, BLOW: BLOW, countColored: countColored,
     rowLen: rowLen, cellX: cellX, cellY: cellY, emptyGrid: emptyGrid, cloneGrid: cloneGrid, neighbors: neighbors,
     count: count, colorsLeft: colorsLeft, isDead: isDead, trace: trace, resolve: resolve, levelDef: levelDef,
     starsFor: starsFor, generate: generate, rowsToGrid: rowsToGrid, gridToRows: gridToRows, mulberry: mulberry, pickColor: pickColor
@@ -213,10 +306,25 @@
     var C = COLORS[col] || COLORS[0];
     g.save();
     if (alpha != null) g.globalAlpha = alpha;
-    var grd = g.createRadialGradient(x - rad * 0.35, y - rad * 0.4, rad * 0.1, x, y, rad);
-    grd.addColorStop(0, C.hi); grd.addColorStop(0.55, C.fill); grd.addColorStop(1, C.dark);
+    if (col === RAINBOW) {
+      // six colour wedges, a white star in the middle
+      g.save();
+      g.beginPath(); g.arc(x, y, rad * 0.94, 0, Math.PI * 2); g.clip();
+      for (var w = 0; w < 6; w++) {
+        g.beginPath(); g.moveTo(x, y); g.arc(x, y, rad, -Math.PI / 2 + w * Math.PI / 3, -Math.PI / 2 + (w + 1) * Math.PI / 3); g.closePath();
+        g.fillStyle = COLORS[w].fill; g.fill();
+      }
+      var shine = g.createRadialGradient(x - rad * 0.35, y - rad * 0.4, rad * 0.1, x, y, rad);
+      shine.addColorStop(0, 'rgba(255,255,255,.55)'); shine.addColorStop(0.6, 'rgba(255,255,255,0)'); shine.addColorStop(1, 'rgba(29,47,111,.25)');
+      g.fillStyle = shine; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      g.restore();
+    } else {
+      var grd = g.createRadialGradient(x - rad * 0.35, y - rad * 0.4, rad * 0.1, x, y, rad);
+      grd.addColorStop(0, C.hi); grd.addColorStop(0.55, C.fill); grd.addColorStop(1, C.dark);
+      g.beginPath(); g.arc(x, y, rad * 0.94, 0, Math.PI * 2);
+      g.fillStyle = grd; g.fill();
+    }
     g.beginPath(); g.arc(x, y, rad * 0.94, 0, Math.PI * 2);
-    g.fillStyle = grd; g.fill();
     g.lineWidth = Math.max(1.5, rad * 0.1); g.strokeStyle = INK; g.stroke();
     var s = rad * 0.5;
     g.lineWidth = Math.max(1, rad * 0.07);
@@ -241,8 +349,28 @@
       g.restore();
     } else if (col === 4) {
       g.fillStyle = '#fff'; starPath(g, x, y + s * 0.05, s * 0.95, s * 0.42); g.fill();
-    } else {
+    } else if (col === 5) {
       g.fillStyle = '#fff'; heartPath(g, x, y + s * 0.02, s * 0.95); g.fill();
+    } else if (col === STONE) {
+      // a pebble: darker speckles and one crack, no symbol to match
+      g.fillStyle = 'rgba(70,78,98,.45)';
+      [[-0.4, -0.25, 0.12], [0.35, -0.4, 0.09], [0.3, 0.35, 0.13], [-0.25, 0.45, 0.08], [0.05, 0.05, 0.07]].forEach(function (p) { g.beginPath(); g.arc(x + p[0] * rad, y + p[1] * rad, p[2] * rad, 0, Math.PI * 2); g.fill(); });
+      g.strokeStyle = 'rgba(40,46,64,.6)'; g.lineWidth = Math.max(1, rad * 0.08); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x - rad * 0.55, y - rad * 0.05); g.lineTo(x - rad * 0.1, y + rad * 0.1); g.lineTo(x + rad * 0.05, y - rad * 0.25); g.lineTo(x + rad * 0.5, y - rad * 0.1); g.stroke();
+    } else if (col === RAINBOW) {
+      g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = Math.max(1, rad * 0.06);
+      starPath(g, x, y + s * 0.05, s * 0.9, s * 0.42); g.fill(); g.stroke();
+    } else if (col === BLOW) {
+      // dandelion clock: a stalk and a white puff of seeds
+      g.strokeStyle = '#4f9e3f'; g.lineWidth = Math.max(1.2, rad * 0.1); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x, y + rad * 0.15); g.quadraticCurveTo(x + rad * 0.1, y + rad * 0.5, x - rad * 0.05, y + rad * 0.85); g.stroke();
+      g.strokeStyle = '#8f9bb5'; g.lineWidth = Math.max(0.8, rad * 0.045);
+      for (var q = 0; q < 14; q++) {
+        var aa = q * Math.PI * 2 / 14, ex = x + Math.cos(aa) * rad * 0.62, ey = y - rad * 0.12 + Math.sin(aa) * rad * 0.62;
+        g.beginPath(); g.moveTo(x, y - rad * 0.12); g.lineTo(ex, ey); g.stroke();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(ex, ey, rad * 0.1, 0, Math.PI * 2); g.fill();
+      }
+      g.fillStyle = '#c9a54a'; g.beginPath(); g.arc(x, y - rad * 0.12, rad * 0.12, 0, Math.PI * 2); g.fill();
     }
     // dew gloss
     g.fillStyle = 'rgba(255,255,255,0.7)';
@@ -260,8 +388,20 @@
   // Game
   // =====================================================================
   function mount(el, ctx) {
-    var save = ctx.load({ unlocked: 1, stars: {}, wins: 0, cur: null });
+    var save = ctx.load({ unlocked: 1, stars: {}, wins: 0, cur: null, diff: 'big', m: {} });
     if (!save.stars || typeof save.stars !== 'object') save.stars = {};
+    if (!save.m || typeof save.m !== 'object') save.m = {};
+    // progress per bubble size; the big bubbles keep the old top-level fields
+    function prog(k) {
+      k = k || DIFF;
+      if (k === 'big') return save;
+      var m = save.m[k];
+      if (!m || typeof m !== 'object') m = save.m[k] = { unlocked: 1, stars: {} };
+      if (!m.stars || typeof m.stars !== 'object') m.stars = {};
+      if (!(m.unlocked >= 1)) m.unlocked = 1;
+      return m;
+    }
+    setDiff(save.cur && save.cur.diff ? save.cur.diff : save.diff);
     var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var canvas = document.createElement('canvas');
     canvas.setAttribute('aria-label', 'Bańki');
@@ -286,7 +426,7 @@
       dpr = Math.min(3, window.devicePixelRatio || 1);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       HUD = 46;
-      R = Math.max(10, Math.min((W - 12) / BW, (H - HUD - 8) / BH, 34));
+      R = Math.max(8, Math.min((W - 12) / BW, (H - HUD - 8) / BH, 34));
       bx = (W - BW * R) / 2;
       var spare = H - HUD - 6 - BH * R;
       by = HUD + 6 + Math.max(0, spare) * 0.15;
@@ -298,6 +438,7 @@
     function py(y) { return by + y * R; }
 
     // ---------- round lifecycle ----------
+    function useDiff(k) { if (k !== DIFF) { setDiff(k); resize(); } }
     function startLevel(n) {
       def = levelDef(n);
       grid = cloneGrid(def.grid);
@@ -308,20 +449,24 @@
       save.cur = snapshot();
       persist();
     }
-    function snapshot() { return { n: def.n, rows: gridToRows(grid), drops: drops, left: shotsLeft, since: sinceDrop, cur: cur, next: next }; }
+    function snapshot() { return { n: def.n, diff: DIFF, rows: gridToRows(grid), drops: drops, left: shotsLeft, since: sinceDrop, cur: cur, next: next }; }
+    function keepColors() {   // the frog's colour bubbles must be colours still on the board; specials stay
+      var cl = colorsLeft(grid);
+      if (!(cur >= RAINBOW) && cl.indexOf(cur) < 0) cur = pickColor(grid);
+      if (!(next >= RAINBOW) && cl.indexOf(next) < 0) next = pickColor(grid);
+    }
     function resumeLevel() {
       var s = save.cur;
+      useDiff(s.diff || 'big');
       def = levelDef(s.n);
       grid = rowsToGrid(s.rows);
       drops = dropsVis = s.drops || 0; shotsLeft = s.left; sinceDrop = s.since || 0; cur = s.cur; next = s.next;
-      var cl = colorsLeft(grid);
-      if (cl.indexOf(cur) < 0) cur = pickColor(grid);
-      if (cl.indexOf(next) < 0) next = pickColor(grid);
+      keepColors();
       pops = []; falls = []; bits = []; confetti = []; shot = null;
       mode = 'play';
     }
     function showDemo(n) {
-      def = levelDef(n); grid = cloneGrid(def.grid); drops = dropsVis = 0; shotsLeft = def.shots; sinceDrop = 0;
+      def = levelDef(n); grid = cloneGrid(def.grid); drops = dropsVis = 0; shotsLeft = def.shots; sinceDrop = 0; falls = []; pops = [];
       cur = colorsLeft(grid)[0] || 0; next = colorsLeft(grid)[1] || cur; shot = null; aim.on = false;
     }
 
@@ -340,7 +485,7 @@
       for (var i = 1; i < pts.length; i++) lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
       shot = { col: cur, pts: pts, lens: lens, d: 0, cell: tr.cell, bounces: tr.bounces, bounced: 0 };
       mode = 'fly';
-      cur = next; next = pickColor(grid);
+      cur = next; next = newBubble(grid, def.luck, cur);
       shotsLeft--; sinceDrop++;
       frogHop = 1;
       aim.on = false;
@@ -349,8 +494,8 @@
       var sg = cloneGrid(grid), sd = drops, ss = sinceDrop;
       resolve(sg, tr.cell[0], tr.cell[1], shot.col);
       if (ss >= def.every) { ss = 0; sd++; }
-      if (count(sg) && !isDead(sg, sd) && shotsLeft > 0) {
-        save.cur = { n: def.n, rows: gridToRows(sg), drops: sd, left: shotsLeft, since: ss, cur: cur, next: next };
+      if (countColored(sg) && !isDead(sg, sd) && shotsLeft > 0) {
+        save.cur = { n: def.n, diff: DIFF, rows: gridToRows(sg), drops: sd, left: shotsLeft, since: ss, cur: cur, next: next };
       } else if (save.cur) {
         save.cur.left = shotsLeft;   // the shot ends the level: destroy()/pause() finish it with land()
       }
@@ -362,9 +507,11 @@
       var r = s.cell[0], c = s.cell[1];
       var res = resolve(grid, r, c, s.col);
       var n = res.popped.length + res.dropped.length;
+      if (s.col === RAINBOW) ctx.sticker('rainbow');
+      if (res.blown) { ctx.sfx('whoosh'); ctx.sticker('dandelion'); if (!reduced) blowPuff(cellX(r, c), cellY(r, drops)); }
       if (!res.popped.length) {
         ctx.sfx('land');
-        pops.push({ x: cellX(r, c), y: cellY(r, drops), col: s.col, t: 0, kind: 'wob', r: r, c: c });
+        if (!res.blown) pops.push({ x: cellX(r, c), y: cellY(r, drops), col: res.as, t: 0, kind: 'wob', r: r, c: c });
       } else {
         res.popped.forEach(function (p, i) { pops.push({ x: cellX(p[0], p[1]), y: cellY(p[0], drops), col: p[2], t: -i * 0.045, kind: 'pop', snd: i < 7 }); });
         res.dropped.forEach(function (p) { falls.push({ x: cellX(p[0], p[1]), y: cellY(p[0], drops), vx: (Math.random() - 0.5) * 3, vy: -2 - Math.random() * 3, col: p[2], t: 0 }); });
@@ -373,12 +520,16 @@
         if (res.dropped.length >= 10) ctx.sticker('big-drop');
         if (s.bounces > 0) ctx.sticker('bank-shot');
       }
-      var left = count(grid);
+      var left = countColored(grid);
       if (!left) return win();
-      // keep the frog's bubbles to colours still on the board
-      var cl = colorsLeft(grid);
-      if (cl.indexOf(cur) < 0) cur = pickColor(grid);
-      if (cl.indexOf(next) < 0) next = pickColor(grid);
+      keepColors();
+      // a big catch earns a special bubble as the next one
+      if (!res.blown && n >= 8 && cur < STONE && next < STONE) {
+        next = n >= 12 ? BLOW : RAINBOW;
+        swapAnim = 1;
+        ctx.sfx('star');
+        ctx.toast(next === BLOW ? 'Dmuchawiec! Zdmuchnie bańki dookoła.' : 'Tęczowa bańka! Pasuje do każdego koloru.');
+      } else if (cur >= RAINBOW && cur === next) next = pickColor(grid);
       if (sinceDrop >= def.every) { sinceDrop = 0; drops++; shake = 1; ctx.sfx('hit'); }
       if (isDead(grid, drops)) return lose('line');
       if (shotsLeft <= 0) return lose('shots');
@@ -387,16 +538,21 @@
       persist();
     }
 
+    function blowPuff(x, y) {
+      for (var i = 0; i < 26; i++) { var a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 7; bits.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, t: 0, col: BLOW }); }
+    }
     // small timed callbacks driven by the game clock (so pause/destroy stop them)
     var timed = [];
     function setTimeout2(fn, sec) { timed.push({ at: tNow + sec, fn: fn }); }
 
     function win() {
       mode = 'over';
-      var n = def.n, stars = starsFor(def, shotsLeft), prev = save.stars[n] || 0;
-      save.stars[n] = Math.max(prev, stars);
+      eachCell(grid, function (r, c, v) { falls.push({ x: cellX(r, c), y: cellY(r, drops), vx: (Math.random() - 0.5) * 3, vy: -2, col: v, t: 0 }); grid[r][c] = -1; });
+      var P = prog(), n = def.n, stars = starsFor(def, shotsLeft), prev = P.stars[n] || 0;
+      P.stars[n] = Math.max(prev, stars);
       save.wins = (save.wins || 0) + 1;
-      if (n >= save.unlocked) save.unlocked = n + 1;
+      if (n >= P.unlocked) P.unlocked = n + 1;
+      if (DIFF === 'small') ctx.sticker('small-win');
       save.cur = null;
       persist();
       ctx.sfx('win');
@@ -419,7 +575,7 @@
     }
     function lose(why) {
       mode = 'over';
-      var n = def.n, cleared = 1 - count(grid) / Math.max(1, def.total), half = cleared > 0.5;
+      var n = def.n, cleared = 1 - countColored(grid) / Math.max(1, def.total), half = cleared > 0.5;
       save.cur = null;
       persist();
       ctx.sfx('lose');
@@ -440,18 +596,24 @@
 
     // ---------- panels ----------
     function levelPanel(n) {
-      n = Math.max(1, Math.min(save.unlocked, n));
+      var P = prog();
+      n = Math.max(1, Math.min(P.unlocked, n));
       shownLevel = n;
       mode = 'menu';
       showDemo(n);
-      var d = def, best = save.stars[n] || 0, sec = [];
+      var d = def, best = P.stars[n] || 0, sec = [];
+      // bubble size: tap to switch big -> medium -> small; each size remembers its own level
+      var nextDiff = DIFF_ORDER[(DIFF_ORDER.indexOf(DIFF) + 1) % DIFF_ORDER.length];
+      sec.push({ label: 'Rozmiar: ' + DIFFS[DIFF].short + ' ⇄', onClick: function () {
+        panel = null; ctx.sfx('swap'); save.diff = nextDiff; persist(); useDiff(nextDiff); levelPanel(prog().unlocked);
+      } });
       if (n > 1) sec.push({ label: '◀ ' + (n - 1), onClick: function () { panel = null; ctx.sfx('tap'); levelPanel(n - 1); } });
-      if (n < save.unlocked) sec.push({ label: (n + 1) + ' ▶', onClick: function () { panel = null; ctx.sfx('tap'); levelPanel(n + 1); } });
+      if (n < P.unlocked) sec.push({ label: (n + 1) + ' ▶', onClick: function () { panel = null; ctx.sfx('tap'); levelPanel(n + 1); } });
       sec.push({ label: 'Wróć do gier', onClick: function () { ctx.exit(); } });
       panel = ctx.panel({
         title: 'Bańki: poziom ' + n, big: best ? starStr(best) : '', medals: true,
-        lines: [d.tip || 'Zbij wszystkie bańki!', 'Masz ' + d.shots + ' ' + plural(d.shots, 'strzał', 'strzały', 'strzałów') + '.',
-          { text: 'Gałąź zjeżdża co ' + d.every + ' strzałów.', muted: true }],
+        lines: [DIFFS[DIFF].name + ' · ' + COLS + ' w rzędzie', d.tip || 'Zbij wszystkie bańki!', 'Masz ' + d.shots + ' ' + plural(d.shots, 'strzał', 'strzały', 'strzałów') + '.',
+          { text: 'Gałąź zjeżdża co ' + d.every + ' strzałów. Duży spadek daje tęczową bańkę albo dmuchawiec.', muted: true }],
         price: PRICE, note: 'poziom ' + n, button: 'Graj',
         onPlay: function () { panel = null; startLevel(n); }, secondary: sec
       });
@@ -462,20 +624,20 @@
         mode = 'menu';
         panel = ctx.panel({
           title: 'Bańki', medals: true,
-          lines: ['Masz zaczęty poziom ' + save.cur.n + '.', 'Zostało ' + save.cur.left + ' ' + plural(save.cur.left, 'strzał', 'strzały', 'strzałów') + '.'],
+          lines: ['Masz zaczęty poziom ' + save.cur.n + ' (' + DIFFS[save.cur.diff || 'big'].short + ' bańki).', 'Zostało ' + save.cur.left + ' ' + plural(save.cur.left, 'strzał', 'strzały', 'strzałów') + '.'],
           button: 'Graj dalej',
           onPlay: function () { panel = null; resumeLevel(); },
           secondary: [{ label: 'Wróć do gier', onClick: function () { ctx.exit(); } }]
         });
-      } else levelPanel(save.unlocked);
+      } else levelPanel(prog().unlocked);
     }
 
     // ---------- input ----------
     function toUnits(ev) { var r = canvas.getBoundingClientRect(); return { x: (ev.clientX - r.left - bx) / R, y: (ev.clientY - r.top - by) / R, sx: ev.clientX, sy: ev.clientY }; }
     function inSwapZone(p) {
-      var nx = LX + 4.3, ny = LY + 1.5;
-      if (Math.hypot(p.x - nx, p.y - ny) < 1.9) return true;               // next bubble
-      return Math.hypot(p.x - LX, (p.y - (LY + 1.3)) * 0.8) < 2.1;           // the frog
+      var nx = LX + 4.3 * FS, ny = LY + 1.5 * FS;
+      if (Math.hypot(p.x - nx, p.y - ny) < 1.9 * FS) return true;                  // next bubble
+      return Math.hypot(p.x - LX, (p.y - (LY + 1.3 * FS)) * 0.8) < 2.1 * FS;       // the frog
     }
     function setAim(p) {
       var dx = p.x - LX, dy = LY - p.y;
@@ -646,7 +808,7 @@
       }
     }
     function drawPond() {
-      var y = py(LY + 2.9);
+      var y = py(LY + 2.9 * FS), R = RF();
       g.fillStyle = '#9fd3f2';
       g.beginPath(); g.ellipse(px(LX), y, R * 6.5, R * 1.3, 0, 0, Math.PI * 2); g.fill();
       g.strokeStyle = 'rgba(29,47,111,0.35)'; g.lineWidth = 2; g.stroke();
@@ -654,7 +816,7 @@
       g.fillStyle = '#5fb94a'; g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.ellipse(px(LX), y, R * 3.2, R * 0.8, 0, 0.12 * Math.PI, 2.05 * Math.PI); g.lineTo(px(LX), y); g.closePath(); g.fill(); g.stroke();
       // the leaf for the next bubble
-      var nx = px(LX + 4.3), ny = py(LY + 2.25);
+      var nx = px(LX + 4.3 * FS), ny = py(LY + 2.25 * FS);
       g.fillStyle = '#7dcc5f';
       g.beginPath(); g.ellipse(nx, ny, R * 1.25, R * 0.42, 0, 0, Math.PI * 2); g.fill(); g.stroke();
     }
@@ -703,7 +865,7 @@
         var d = acc;
         while (d < len) {
           var x = ax + dx * d / len, y = ay + dy * d / len;
-          g.beginPath(); g.arc(px(x), py(y), R * 0.17, 0, Math.PI * 2); g.fill(); g.stroke();
+          g.beginPath(); g.arc(px(x), py(y), Math.max(2.5, R * 0.17), 0, Math.PI * 2); g.fill(); g.stroke();
           d += 0.8;
         }
         acc = d - len;
@@ -715,9 +877,10 @@
         g.beginPath(); g.arc(cx, cy, R * 0.95, 0, Math.PI * 2); g.stroke(); g.restore();
       }
     }
+    function RF() { return R * FS; }   // frog-sized unit: the frog stays the same size whatever the bubbles
     function drawFrog() {
-      var hop = frogHop > 0 && !reduced ? Math.sin(frogHop * Math.PI) * R * 0.35 : 0;
-      var fx = px(LX), fy = py(LY + 2.0) - hop, s = R;
+      var hop = frogHop > 0 && !reduced ? Math.sin(frogHop * Math.PI) * RF() * 0.35 : 0;
+      var fx = px(LX), fy = py(LY + 2.0 * FS) - hop, s = RF();
       // body
       g.fillStyle = '#6cc35a'; g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.ellipse(fx, fy + s * 0.25, s * 2.2, s * 1.35, 0, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -749,22 +912,22 @@
         g.fillStyle = '#6cc35a'; g.strokeStyle = INK; g.lineWidth = 2;
         [-1, 1].forEach(function (k) { g.beginPath(); g.ellipse(px(LX) + k * R * 0.95, py(LY) + R * 0.55 - hop, R * 0.3, R * 0.22, 0, 0, Math.PI * 2); g.fill(); g.stroke(); });
       }
-      // next bubble on its leaf + swap arrows
-      var nx = px(LX + 4.3), ny = py(LY + 1.5);
-      if (mode !== 'over') drawBubble(g, nx, ny, R * 0.78, next);
-      g.fillStyle = INK; g.font = Math.round(Math.max(13, R * 0.62)) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('⇄ następna', nx, ny - R * 1.3);
+      // next bubble on its leaf + swap arrows (drawn frog-sized so it is easy to see and tap)
+      var nx = px(LX + 4.3 * FS), ny = py(LY + 1.5 * FS);
+      if (mode !== 'over') drawBubble(g, nx, ny, s * 0.78, next);
+      g.fillStyle = INK; g.font = Math.round(Math.max(13, s * 0.62)) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('⇄ następna', nx, ny - s * 1.3);
       // shots until the branch drops
       if (def && mode !== 'menu' || def) {
-        var left = def.every - sinceDrop, sx = px(LX - 4.4), sy = py(LY + 1.6), warn = left <= 1 && mode === 'play';
-        var bw = R * 2.3, bh = R * 1.3;
+        var left = def.every - sinceDrop, sx = px(LX - 4.4 * FS), sy = py(LY + 1.6 * FS), warn = left <= 1 && mode === 'play';
+        var bw = s * 2.3, bh = s * 1.3;
         g.fillStyle = warn ? '#ffe1d9' : '#fff7e6'; g.strokeStyle = INK; g.lineWidth = 2.5;
-        roundRect(g, sx - bw / 2, sy - bh / 2, bw, bh, R * 0.35); g.fill(); g.stroke();
+        roundRect(g, sx - bw / 2, sy - bh / 2, bw, bh, s * 0.35); g.fill(); g.stroke();
         g.fillStyle = warn ? RED : '#8a5a33';
-        g.font = Math.round(Math.max(15, R * 0.8)) + 'px ' + FONT;
+        g.font = Math.round(Math.max(15, s * 0.8)) + 'px ' + FONT;
         g.fillText('↓ ' + left, sx, sy + 1);
-        g.fillStyle = MUTED; g.font = Math.round(Math.max(12, R * 0.55)) + 'px ' + FONT;
-        g.fillText('gałąź', sx, sy - bh / 2 - R * 0.45);
+        g.fillStyle = MUTED; g.font = Math.round(Math.max(12, s * 0.55)) + 'px ' + FONT;
+        g.fillText('gałąź', sx, sy - bh / 2 - s * 0.45);
       }
     }
     function drawHud() {
@@ -772,7 +935,7 @@
       var fs = 20;
       g.font = fs + 'px ' + FONT; g.textBaseline = 'middle'; g.textAlign = 'left';
       // level pill
-      var t = 'Poziom ' + def.n, w = g.measureText(t).width + 24;
+      var t = 'Poziom ' + def.n + (DIFF === 'big' ? '' : ' · ' + DIFFS[DIFF].short), w = g.measureText(t).width + 24;
       g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = 2.5;
       roundRect(g, 8, 7, w, 32, 16); g.fill(); g.stroke();
       g.fillStyle = LVL; g.fillText(t, 20, 24);
@@ -807,7 +970,8 @@
       setGrid: function (rows, c1, c2) { grid = rowsToGrid(rows); if (c1 != null) cur = c1; if (c2 != null) next = c2; },
       shoot: function (deg) { return shoot(deg * Math.PI / 180); },
       swap: swap,
-      geo: function () { return { bx: bx, by: by, R: R, LX: LX, LY: LY }; }
+      geo: function () { return { bx: bx, by: by, R: R, LX: LX, LY: LY, FS: FS, diff: DIFF }; },
+      setNext: function (c1, c2) { if (c1 != null) cur = c1; if (c2 != null) next = c2; }
     };
 
     resize();
@@ -869,7 +1033,10 @@
       { id: 'first-win', emoji: '🐸', name: 'Pierwsza wygrana w Bańkach' },
       { id: 'big-drop', emoji: '🍃', name: 'Wielki spadek (10 baniek naraz)' },
       { id: 'bank-shot', emoji: '🎯', name: 'Odbicie od ściany' },
-      { id: 'three-stars', emoji: '🌟', name: 'Trzy gwiazdki w Bańkach' }
+      { id: 'three-stars', emoji: '🌟', name: 'Trzy gwiazdki w Bańkach' },
+      { id: 'rainbow', emoji: '🌈', name: 'Tęczowa bańka' },
+      { id: 'dandelion', emoji: '🌼', name: 'Dmuchawiec w Bańkach' },
+      { id: 'small-win', emoji: '🫧', name: 'Wygrana z małymi bańkami' }
     ],
     core: core,
     mount: mount
