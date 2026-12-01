@@ -1,8 +1,11 @@
 /*
  * Trzy ścieżki: a three-lane runner seen from behind. The animal runs on its own and gets faster with time;
- * the child only changes the path: tap the left / right side of the screen, swipe, or arrows / A D.
- * Stones, stumps, bushes and logs block one or two paths (never all three, and the free path is always
- * next to one that was free a moment ago). Coins lie along the safe way; a magnet pulls coins from all paths
+ * the child changes the path (tap the left / right side of the screen, swipe sideways, arrows / A D),
+ * jumps (swipe up, arrow up / W / space) and ducks into a slide (swipe down, arrow down / S).
+ * Stones, stumps, bushes and logs (TALL) block one or two paths (never all three, and the free path is always
+ * next to one that was free a moment ago). Hurdles and puddles (LOW) are jumped over, branches and flag lines
+ * (HIGH) are slid under; now and then one of those runs across all three paths.
+ * Every 500 m (ZONE) the land changes (THEMES: meadow, forest, beach, winter) and the path bends left or right there. Coins lie along the safe way; a magnet pulls coins from all paths
  * for a few seconds, a heart gives one back.
  * Three hearts; a bump takes one and slows the run for a moment. 50 ★ per run, nothing is paid back.
  * Coins are only the game's own money (never stars): they stay in the save and buy other runners (SKINS).
@@ -17,7 +20,8 @@
   var INK = '#1d2f6f', GOLD = '#e3a008', PURPLE = '#7a4fc4', RED = '#cf412d';
   var FONT = '"Patrick Hand","Comic Sans MS",cursive';
   var PRICE = 50, TAU = Math.PI * 2;
-  var CAM = 7, FAR = 78, HEARTS = 3, SWITCH = 0.11;
+  var CAM = 7, FAR = 78, HEARTS = 3, SWITCH = 0.11, ZONE = 500;
+  var JUMP_V = 330, GRAV = 1100, SLIDE_T = 0.62;   // heights in drawing units (60 = one lane)
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -113,7 +117,35 @@
       line(g, [-8, -15, 6, -15], 1.6, '#6f4526'); line(g, [0, -7, 12, -7], 1.6, '#6f4526');
     }
   };
-  var OBST_KEYS = Object.keys(OBST);
+  function posts(g) {
+    g.fillStyle = '#8a5a33'; g.fillRect(-29, -74, 5, 74); g.fillRect(24, -74, 5, 74);
+    g.lineWidth = 1.8; g.strokeStyle = INK; g.strokeRect(-29, -74, 5, 74); g.strokeRect(24, -74, 5, 74);
+  }
+  OBST.plotek = function (g) {
+    g.fillStyle = '#fff6e2'; g.fillRect(-25, -22, 50, 6); g.fillRect(-25, -11, 50, 6);
+    g.lineWidth = 1.8; g.strokeStyle = INK; g.lineJoin = 'round'; g.strokeRect(-25, -22, 50, 6); g.strokeRect(-25, -11, 50, 6);
+    g.fillStyle = '#e2533f'; g.fillRect(-23, -27, 6, 27); g.fillRect(17, -27, 6, 27); g.strokeRect(-23, -27, 6, 27); g.strokeRect(17, -27, 6, 27);
+  };
+  OBST.kaluza = function (g) { ell(g, 0, -3, 27, 8, '#7cc4ee', 2); ell(g, -8, -5, 9, 2.5, '#c9e9fb', 0); ell(g, 10, -1, 5, 1.5, '#c9e9fb', 0); };
+  OBST.galaz = function (g) {
+    posts(g);
+    g.beginPath(); g.moveTo(-30, -70); g.lineTo(30, -72); g.lineTo(30, -58); g.lineTo(-30, -56); g.closePath(); g.fillStyle = '#9a6a3f'; g.fill(); outline(g, 2);
+    ball(g, -18, -50, 8, '#4fa565', 1.8); ball(g, -4, -47, 9, '#3f8f55', 1.8); ball(g, 10, -50, 8, '#4fa565', 1.8); ball(g, 21, -48, 6.5, '#3f8f55', 1.8);
+  };
+  OBST.lina = function (g) {
+    posts(g);
+    line(g, [-26, -68, 26, -68], 2.2);
+    ['#e2533f', '#f2b51d', '#3f86d8', '#3fae5f'].forEach(function (c, i) { tri(g, [-24 + i * 12.5, -68, -13 + i * 12.5, -68, -18.5 + i * 12.5, -46], c, 1.6); });
+  };
+  var TALL = ['stone', 'stump', 'bush', 'log'], LOW = ['plotek', 'kaluza'], HIGH = ['galaz', 'lina'];
+  var TYPE = { plotek: 'low', kaluza: 'low', galaz: 'high', lina: 'high' };
+  // lands: sky, hills on the horizon, two shades of the ground and of the path, the path's edge, trees at the sides
+  var THEMES = [
+    { name: 'Łąka', sky: ['#8fcdf7', '#e6f6ff'], hill: '#a9dc8c', grass: ['#8fd06b', '#86c862'], path: ['#e6c690', '#dfbd84'], edge: '#b8935a', trees: [0, 0, 1] },
+    { name: 'Las', sky: ['#9ed3c4', '#eaf7ec'], hill: '#5f9f62', grass: ['#6fae6a', '#66a361'], path: ['#b99468', '#b08b5f'], edge: '#7a5a38', trees: [1, 1, 1, 0] },
+    { name: 'Plaża', sky: ['#6fc3f5', '#dff4ff'], hill: '#4fa8e0', grass: ['#f6e3ad', '#f0da9f'], path: ['#c99a63', '#bd8e58'], edge: '#8a5a33', trees: [2] },
+    { name: 'Zima', sky: ['#a9c3e3', '#f0f5fc'], hill: '#e4ecf7', grass: ['#f7faff', '#e9f0f9'], path: ['#cfd9e8', '#c3cee0'], edge: '#8e9ab0', trees: [3, 3, 4] }
+  ];
   function drawCoin(g, t) {
     var w = Math.abs(Math.cos(t * 4));
     g.save(); g.scale(0.25 + 0.75 * w, 1);
@@ -129,7 +161,14 @@
   }
   function drawTree(g, kind) {
     g.fillStyle = '#8a5a33'; g.fillRect(-6, -40, 12, 40); line(g, [-6, 0, -6, -40], 2); line(g, [6, 0, 6, -40], 2);
-    if (kind) { tri(g, [-30, -30, 0, -78, 30, -30], '#3f8f55', 2.2); tri(g, [-23, -58, 0, -100, 23, -58], '#4fa565', 2.2); }
+    if (kind === 2) {   // palm
+      [[-34, -70], [-22, -92], [22, -92], [34, -70]].forEach(function (q) { g.beginPath(); g.moveTo(0, -44); g.quadraticCurveTo(q[0] * 0.5, q[1] - 8, q[0], q[1] + 14); g.quadraticCurveTo(q[0] * 0.4, q[1] + 10, 0, -44); g.closePath(); g.fillStyle = '#3fae5f'; g.fill(); outline(g, 2); });
+      ball(g, -4, -42, 4.5, '#8a5a33', 1.6); ball(g, 5, -41, 4.5, '#8a5a33', 1.6);
+    } else if (kind === 4) {   // snowman
+      g.fillStyle = '#eef3fa'; g.fillRect(-7, -41, 14, 42);
+      ball(g, 0, -16, 19, '#fff', 2.2); ball(g, 0, -44, 13, '#fff', 2.2); ball(g, -4, -47, 1.6, INK, 0); ball(g, 4, -47, 1.6, INK, 0); tri(g, [0, -44, 0, -40, 10, -41], '#f08a24', 1.4);
+    } else if (kind === 3) { tri(g, [-30, -30, 0, -78, 30, -30], '#6fa58c', 2.2); tri(g, [-23, -58, 0, -100, 23, -58], '#7fb39a', 2.2); tri(g, [-12, -78, 0, -100, 12, -78], '#fff', 0); line(g, [-18, -34, -6, -44, 8, -36, 20, -42], 5, '#fff'); }
+    else if (kind) { tri(g, [-30, -30, 0, -78, 30, -30], '#3f8f55', 2.2); tri(g, [-23, -58, 0, -100, 23, -58], '#4fa565', 2.2); }
     else { ball(g, -18, -52, 20, '#4fa565', 2.2); ball(g, 18, -52, 20, '#4fa565', 2.2); ball(g, 0, -72, 24, '#5fb873', 2.2); }
   }
 
@@ -204,7 +243,14 @@
       }
       function P(z) { return CAM / (CAM + z); }
       function sy(p) { return HOR + (BASE - HOR) * p; }
-      function sx(lane, p) { return LW / 2 + lane * LANE * p; }
+      var curve = 0;   // -1..1: how much the path bends right now (only around a change of land)
+      function sx(lane, p) { var z = CAM / p - CAM; return LW / 2 + lane * LANE * p + (z > 0 ? curve * LANE * 2.6 * (z / FAR) * (z / FAR) : 0); }
+      function curveAt(dist) {
+        var B = Math.round(dist / ZONE) * ZONE; if (B <= 0) return 0;
+        var u = (dist - (B - 90)) / 140; if (u <= 0 || u >= 1) return 0;
+        return ((B / ZONE) % 2 ? 1 : -1) * Math.sin(Math.PI * u);
+      }
+      function themeOf(s) { return R ? THEMES[Math.floor(Math.max(0, s) / ZONE) % THEMES.length] : THEMES[0]; }
 
       // ---------- state ----------
       var state = 'menu';   // menu | run | pause | over
@@ -215,31 +261,55 @@
         trees = [];
         for (var s = 4; s < FAR + 10; s += rnd(4, 8)) trees.push(makeTree(s));
       }
-      function makeTree(s) { var side = Math.random() < 0.5 ? -1 : 1; return { s: s, x: side * rnd(2.5, 5.2), kind: Math.random() < 0.4 ? 1 : 0, sc: rnd(0.9, 1.4) }; }
+      function makeTree(s) { var side = Math.random() < 0.5 ? -1 : 1; return { s: s, x: side * rnd(2.5, 5.2), kind: pick(themeOf(s).trees), sc: rnd(0.9, 1.4) }; }
 
       function newRun() {
-        R = { t: 0, dist: 0, v: speedAt(0), lane: 0, lx: 0, hearts: HEARTS, inv: 0, slow: 0, coins: 0, magnet: 0, obj: [], nextS: 34, free: [-1, 0, 1], rows: 0, fx: [], shake: 0, endT: 0, down: false, ended: false, lean: 0 };
+        R = { t: 0, dist: 0, v: speedAt(0), lane: 0, lx: 0, hearts: HEARTS, inv: 0, slow: 0, coins: 0, magnet: 0, obj: [], nextS: 34, free: [-1, 0, 1], rows: 0, fx: [], shake: 0, endT: 0, down: false, ended: false, lean: 0,
+          y: 0, vy: 0, slide: 0, slideQ: false, hillX: 0, lastWall: true, hints: { low: 0, high: 0 }, zone: 0 };
         fill();
       }
       // rows of obstacles, always leaving a path that can be reached from the last free one
       function reach(free) { var o = {}; free.forEach(function (l) { [l - 1, l, l + 1].forEach(function (x) { if (x >= -1 && x <= 1) o[x] = 1; }); }); return [-1, 0, 1].filter(function (x) { return o[x]; }); }
       function fill() {
         while (R.nextS < R.dist + FAR + 12) {
-          var tAt = R.t + (R.nextS - R.dist) / Math.max(8, R.v), gap = speedAt(tAt) * gapTime(tAt), s = R.nextS, can = reach(R.free), free, i;
-          var two = Math.random() < clamp(0.22 + tAt * 0.004, 0.22, 0.68);
-          if (two) free = [pick(can)];
-          else { var b = pick([-1, 0, 1]); free = [-1, 0, 1].filter(function (l) { return l !== b; }); }
-          var kind = pick(OBST_KEYS);
-          [-1, 0, 1].forEach(function (l) { if (free.indexOf(l) < 0) R.obj.push({ k: two ? kind : pick(OBST_KEYS), s: s, lane: l }); });
-          var good = free.filter(function (l) { return can.indexOf(l) >= 0; }), cl = pick(good);
-          R.rows++;
-          if (R.rows % 17 === 0) R.obj.push({ k: R.rows % 34 === 0 ? 'heart' : 'magnet', s: s - gap * 0.5, lane: cl });
-          else if (Math.random() < 0.8) {
+          var s = R.nextS, B = Math.round(s / ZONE) * ZONE;
+          // a breather on the bend between two lands
+          if (B > 0 && s > B - 12 && s < B + 16) { R.nextS = B + 16; R.free = [-1, 0, 1]; R.lastWall = true; continue; }
+          var tAt = R.t + (s - R.dist) / Math.max(8, R.v), vAt = speedAt(tAt), gap = vAt * gapTime(tAt), can = reach(R.free), free, i, cl, arc = false;
+          var wall = !R.lastWall && Math.random() < clamp(0.16 + tAt * 0.002, 0.16, 0.34);
+          if (wall) {
+            // one thing across all three paths: jump over it or slide under it
+            var ty = Math.random() < 0.5 ? 'low' : 'high', wk = pick(ty === 'low' ? LOW : HIGH);
+            [-1, 0, 1].forEach(function (l) { R.obj.push({ k: wk, s: s, lane: l, hint: l === 0 && R.hints[ty]++ < 3 ? ty : null }); });
+            free = [-1, 0, 1]; cl = pick(can); arc = ty === 'low';
+          } else {
+            var two = Math.random() < clamp(0.22 + tAt * 0.004, 0.22, 0.68);
+            if (two) free = [pick(can)];
+            else { var b = pick([-1, 0, 1]); free = [-1, 0, 1].filter(function (l) { return l !== b; }); }
+            var kind = pick(TALL);
+            [-1, 0, 1].forEach(function (l) { if (free.indexOf(l) < 0) R.obj.push({ k: Math.random() < 0.22 ? pick(LOW.concat(HIGH)) : two ? kind : pick(TALL), s: s, lane: l }); });
+            cl = pick(free.filter(function (l) { return can.indexOf(l) >= 0; }));
+          }
+          R.lastWall = wall; R.rows++;
+          if (R.rows % 17 === 0) R.obj.push({ k: R.rows % 34 === 0 ? 'heart' : 'magnet', s: s - gap * 0.5, lane: cl, h: 0 });
+          else if (arc) {
+            var half = vAt * 0.27;   // the coins fly in the same arc as the jump
+            for (i = -2; i <= 2; i++) R.obj.push({ k: 'coin', s: s + i * half / 2, lane: cl, h: 44 * (1 - i * i / 4.6) });
+          } else if (Math.random() < 0.8) {
             var n = 3 + ((Math.random() * 3) | 0), from = s - gap * 0.62, step = Math.min(3, (gap * 0.62 + 2) / n);
-            for (i = 0; i < n; i++) R.obj.push({ k: 'coin', s: from + i * step, lane: cl });
+            for (i = 0; i < n; i++) R.obj.push({ k: 'coin', s: from + i * step, lane: cl, h: 0 });
           }
           R.free = free; R.nextS += gap;
         }
+      }
+      function jump() {
+        if (state !== 'run' || R.down) return;
+        if (R.y <= 0.01) { R.vy = JUMP_V; R.y = 0.02; R.slide = 0; R.slideQ = false; ctx.sfx('jump'); }
+      }
+      function slide() {
+        if (state !== 'run' || R.down) return;
+        if (R.y > 0.01) { R.vy = Math.min(R.vy, -520); R.slideQ = true; }   // in the air: drop fast, then slide
+        else { R.slide = SLIDE_T; ctx.sfx('whoosh'); }
       }
       function fx(o) { o.t = 0; R.fx.push(o); }
       function move(d) {
@@ -265,16 +335,29 @@
         R.dist += R.v * dt;
         R.lx += clamp(R.lane - R.lx, -dt / SWITCH, dt / SWITCH);
         R.lean *= Math.exp(-8 * dt);
+        if (R.y > 0) {
+          R.vy -= GRAV * dt; R.y += R.vy * dt;
+          if (R.y <= 0) { R.y = 0; R.vy = 0; ctx.sfx('land'); if (R.slideQ) { R.slideQ = false; R.slide = SLIDE_T; } }
+        }
+        if (R.slide > 0) R.slide -= dt;
+        R.hillX += curveAt(R.dist) * R.v * dt * 7;
+        var zn = Math.floor(R.dist / ZONE);
+        if (zn !== R.zone) { R.zone = zn; fx({ k: 'text', s: THEMES[zn % THEMES.length].name + '!', d: 1.8 }); ctx.sfx('star'); }
         fill();
         for (i = R.obj.length - 1; i >= 0; i--) {
           o = R.obj[i]; var z = o.s - R.dist;
           if (z < -4) { R.obj.splice(i, 1); continue; }
           if (o.k === 'coin' && R.magnet > 0 && z < 9 && z > -1) { o.fly = true; }
           if (o.fly) o.lane += clamp(R.lx - o.lane, -dt * 9, dt * 9);
+          if (o.hint && z < R.v * 1.15) { fx({ k: 'text', s: o.hint === 'low' ? 'W górę: skok!' : 'W dół: unik!', d: 1.1 }); o.hint = null; }
           if (o.gone || z > 0.7 || z < -0.4 || Math.abs(o.lane - R.lx) > 0.45) continue;
-          if (o.k === 'coin') { o.gone = true; R.coins++; ctx.sfx('coin'); fx({ k: 'spark', lane: o.lane, d: 0.3 }); }
+          if (o.k === 'coin') {
+            if (!o.fly && Math.abs(R.y - o.h) > 30) continue;
+            o.gone = true; R.coins++; ctx.sfx('coin'); fx({ k: 'spark', lane: o.lane, d: 0.3 });
+          }
           else if (o.k === 'magnet') { o.gone = true; R.magnet = 6; ctx.sfx('combo'); fx({ k: 'text', s: 'Magnes!', d: 1 }); }
           else if (o.k === 'heart') { o.gone = true; if (R.hearts < HEARTS) R.hearts++; ctx.sfx('harvest'); fx({ k: 'text', s: '+ serduszko', d: 1 }); }
+          else if ((TYPE[o.k] === 'low' && R.y > 14) || (TYPE[o.k] === 'high' && R.slide > 0)) continue;
           else if (R.inv <= 0 && !god) {
             o.gone = true; o.hitT = 0;
             R.hearts--; R.inv = 1.4; R.slow = 1.2; R.shake = 0.3; R.v *= 0.5; ctx.sfx('hit');
@@ -298,35 +381,46 @@
         fn(); g.restore();
       }
       function drawScene() {
-        var dist = R ? R.dist : idle, i;
-        var sky = g.createLinearGradient(0, 0, 0, HOR); sky.addColorStop(0, '#8fcdf7'); sky.addColorStop(1, '#e6f6ff');
-        g.fillStyle = sky; g.fillRect(0, 0, LW, HOR + 1);
-        ball(g, LW * 0.78, HOR * 0.38, 22 * U, '#ffd84a', 0);
+        var dist = R ? R.dist : idle, i, x, hx = R ? R.hillX : 0;
+        curve = R ? curveAt(dist) : 0;
+        var cur = themeOf(dist), Bn = (Math.floor(dist / ZONE) + 1) * ZONE, nxt = themeOf(Bn + 1), mix = R ? clamp((dist - (Bn - 70)) / 70, 0, 1) : 0;
+        [[cur, 1], [nxt, mix]].forEach(function (q) {
+          if (q[1] <= 0) return;
+          g.globalAlpha = q[1];
+          var sky = g.createLinearGradient(0, 0, 0, HOR); sky.addColorStop(0, q[0].sky[0]); sky.addColorStop(1, q[0].sky[1]);
+          g.fillStyle = sky; g.fillRect(0, 0, LW, HOR + 1);
+        });
+        g.globalAlpha = 1;
+        var span = LW + 80 * U;
+        ball(g, (((LW * 0.78 - hx * 0.5) % span) + span) % span - 40 * U, HOR * 0.38, 22 * U, '#ffd84a', 0);
         [[0.16, 0.3, 1], [0.5, 0.55, 0.75], [0.9, 0.72, 0.6]].forEach(function (c) {
-          var cx = ((c[0] * LW + clock * 4 * c[2]) % (LW + 120 * U)) - 60 * U, cy = HOR * c[1], r = 15 * U * c[2];
+          var w = LW + 120 * U, cx = (((c[0] * LW + clock * 4 * c[2] - hx * 0.7) % w) + w) % w - 60 * U, cy = HOR * c[1], r = 15 * U * c[2];
           g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(cx - r * 1.2, cy, r, 0, TAU); g.arc(cx, cy - r * 0.5, r * 1.3, 0, TAU); g.arc(cx + r * 1.3, cy, r, 0, TAU); g.fill();
         });
-        g.fillStyle = '#a9dc8c';
-        g.beginPath(); g.moveTo(0, HOR + 1);
-        for (i = 0; i <= 8; i++) g.quadraticCurveTo(LW * (i - 0.5) / 8, HOR - 26 * U - (i % 3) * 9 * U, LW * i / 8, HOR - 8 * U);
-        g.lineTo(LW, HOR + 1); g.closePath(); g.fill();
-        // grass in bands that slide towards us, the path in the middle
-        var band = 6, z0 = -(dist % band) - band, n = 0, first = Math.floor(dist / band);
-        for (var z = z0; z < FAR; z += band, n++) {
-          var za = Math.max(z, -CAM * 0.4), zb = Math.max(z + band, -CAM * 0.4);
+        [[cur, 1], [nxt, mix]].forEach(function (q) {
+          if (q[1] <= 0) return;
+          g.globalAlpha = q[1]; g.fillStyle = q[0].hill;
+          g.beginPath(); g.moveTo(0, HOR + 1);
+          for (x = 0; x <= LW + 12; x += 12) { var wx = (x + hx) / U; g.lineTo(x, HOR - (17 + 9 * Math.sin(wx * 0.021) + 6 * Math.sin(wx * 0.047 + 1)) * U); }
+          g.lineTo(LW, HOR + 1); g.closePath(); g.fill();
+        });
+        g.globalAlpha = 1;
+        g.fillStyle = themeOf(dist + FAR).grass[0]; g.fillRect(0, HOR, LW, sy(P(FAR)) - HOR + 1);
+        // the ground in bands that slide towards us (each band in the colours of its own land), the path in the middle
+        var band = 6, z0 = -(dist % band) - band, n = 0, first = Math.floor(dist / band), NEAR = -CAM * 0.4, z;
+        for (z = z0 + Math.ceil((FAR - z0) / band) * band; z >= z0; z -= band) {
+          var za = Math.max(z, NEAR), zb = Math.max(z + band, NEAR);
           if (zb <= za) continue;
-          var pa = P(za), pb = P(zb), ya = sy(pa), yb = sy(pb), even = (first + n) % 2 === 0;
-          g.fillStyle = even ? '#8fd06b' : '#86c862'; g.fillRect(0, yb - 0.5, LW, ya - yb + 1);
-          g.fillStyle = even ? '#e6c690' : '#dfbd84';
+          n = Math.round((z - z0) / band);
+          var T = themeOf(dist + z + band / 2), pa = P(za), pb = P(zb), ya = sy(pa), yb = sy(pb), sh = (first + n) % 2;
+          g.fillStyle = T.grass[sh]; g.fillRect(0, yb - 0.5, LW, ya - yb + 1);
+          g.fillStyle = T.path[sh];
           g.beginPath(); g.moveTo(sx(-1.55, pa), ya + 0.5); g.lineTo(sx(1.55, pa), ya + 0.5); g.lineTo(sx(1.55, pb), yb - 0.5); g.lineTo(sx(-1.55, pb), yb - 0.5); g.closePath(); g.fill();
+          line(g, [sx(-1.55, pa), ya, sx(-1.55, pb), yb], 2.5, T.edge); line(g, [sx(1.55, pa), ya, sx(1.55, pb), yb], 2.5, T.edge);
         }
-        g.fillStyle = '#8fd06b'; g.fillRect(0, HOR, LW, sy(P(FAR)) - HOR + 1);
-        // edges and the two dashed lines between the paths
-        var pn = P(-CAM * 0.4), pf = P(FAR);
-        [-1.55, 1.55].forEach(function (e) { line(g, [sx(e, pn), sy(pn), sx(e, pf), sy(pf)], 2.5, '#b8935a'); });
         g.fillStyle = '#fff6e2';
         for (z = -(dist % 5) - 5; z < FAR; z += 5) {
-          var a = Math.max(z, -CAM * 0.4), b = Math.max(z + 2, -CAM * 0.4); if (b <= a) continue;
+          var a = Math.max(z, NEAR), b = Math.max(z + 2, NEAR); if (b <= a) continue;
           var p1 = P(a), p2 = P(b);
           [-0.5, 0.5].forEach(function (e) {
             g.beginPath(); g.moveTo(sx(e - 0.03, p1), sy(p1)); g.lineTo(sx(e + 0.03, p1), sy(p1)); g.lineTo(sx(e + 0.03, p2), sy(p2)); g.lineTo(sx(e - 0.03, p2), sy(p2)); g.closePath(); g.fill();
@@ -334,15 +428,17 @@
         }
       }
       function drawHero() {
-        var sk = SB[save.skin], p = 1;
-        g.fillStyle = 'rgba(29,47,111,.18)'; g.beginPath(); g.ellipse(sx(R.lx, p), sy(p) + 2 * U, 22 * U, 7 * U, 0, 0, TAU); g.fill();
-        g.save(); g.translate(sx(R.lx, p), sy(p)); g.scale(U * 1.15, U * 1.15);
+        var sk = SB[save.skin], p = 1, up = R.y * U, sl = R.slide > 0 && !R.down;
+        g.fillStyle = 'rgba(29,47,111,.18)'; g.beginPath(); g.ellipse(sx(R.lx, p), sy(p) + 2 * U, 22 * U * (1 - Math.min(0.5, R.y / 110)), 7 * U * (1 - Math.min(0.5, R.y / 110)), 0, 0, TAU); g.fill();
+        g.save(); g.translate(sx(R.lx, p), sy(p) - up); g.scale(U * 1.15, U * 1.15);
         if (R.down) g.rotate(Math.min(1.4, R.endT * 4));
         else if (!reduced) g.rotate(R.lean * 0.22);
+        if (sl) g.scale(1.25, 0.5);
         if (R.inv > 0 && !R.down && Math.floor(R.inv * 12) % 2) g.globalAlpha = 0.4;
-        drawRunner(g, sk, clock, !R.down);
+        drawRunner(g, sk, clock, !R.down && R.y <= 0 && !sl);
         g.restore();
-        if (R.magnet > 0) { g.save(); g.translate(sx(R.lx, p), sy(p) - 86 * U); g.scale(U * 0.8, U * 0.8); g.globalAlpha = R.magnet < 1.5 && Math.floor(R.magnet * 8) % 2 ? 0.3 : 1; g.translate(0, 24); drawMagnet(g); g.restore(); }
+        if (sl) { g.globalAlpha = 0.5; for (var d = 0; d < 3; d++) ball(g, sx(R.lx, p) + (d - 1) * 16 * U, sy(p) + 4 * U + (clock * 60 + d * 7) % 12 * U, 4 * U, '#fff', 0); g.globalAlpha = 1; }
+        if (R.magnet > 0) { g.save(); g.translate(sx(R.lx, p), sy(p) - up - 86 * U); g.scale(U * 0.8, U * 0.8); g.globalAlpha = R.magnet < 1.5 && Math.floor(R.magnet * 8) % 2 ? 0.3 : 1; g.translate(0, 24); drawMagnet(g); g.restore(); }
       }
       function drawThings() {
         var all = [], i, o, z;
@@ -357,10 +453,10 @@
           var ob = it.o;
           if (ob.hitT != null) { ob.hitT += 0.016; al *= clamp(1 - ob.hitT * 2.5, 0, 1); }
           sprite(ob.lane, it.z, function () {
-            if (ob.k === 'coin') { drawCoin(g, clock + ob.s); }
+            if (ob.k === 'coin') { g.translate(0, -(ob.fly ? 0 : ob.h)); drawCoin(g, clock + ob.s); }
             else if (ob.k === 'magnet') { g.translate(0, -Math.abs(Math.sin(clock * 4)) * 6); drawMagnet(g); }
             else if (ob.k === 'heart') { heart(g, 0, -24 - Math.abs(Math.sin(clock * 4)) * 6, 13, '#e2533f'); }
-            else { g.fillStyle = 'rgba(29,47,111,.16)'; g.beginPath(); g.ellipse(0, 1, 28, 7, 0, 0, TAU); g.fill(); if (ob.hitT != null) { g.translate(0, -ob.hitT * 120); g.rotate(ob.hitT * 5); } OBST[ob.k](g); }
+            else { if (ob.k !== 'kaluza') { g.fillStyle = 'rgba(29,47,111,.16)'; g.beginPath(); g.ellipse(0, 1, 28, 7, 0, 0, TAU); g.fill(); } if (ob.hitT != null) { g.translate(0, -ob.hitT * 120); g.rotate(ob.hitT * 5); } OBST[ob.k](g); }
           }, al);
         });
         if (!heroDone) drawHero();
@@ -368,12 +464,13 @@
       function drawHud() {
         var i;
         for (i = 0; i < HEARTS; i++) heart(g, 22 + i * 28, 26, 10, i < R.hearts ? '#e2533f' : '#e3e8f2');
-        text(Math.floor(R.dist) + ' m', LW / 2, 26, 28, INK, 'center', 5);
+        text(Math.floor(R.dist) + ' m', LW / 2, 24, 28, INK, 'center', 5);
+        text(Math.round(R.v * 3.6) + ' km/h', LW / 2, 49, 17, PURPLE, 'center', 4);
         ball(g, LW - 118, 26, 10, '#ffd23a', 2); ball(g, LW - 118, 26, 6, '#f2b51d', 0);
         text(String(R.coins), LW - 102, 27, 24, INK, 'left', 4);
         rr(LW - 44, 9, 34, 34, 9); g.fillStyle = '#fff'; g.fill(); outline(g, 2);
         g.fillStyle = INK; g.fillRect(LW - 33, 18, 4.5, 16); g.fillRect(LW - 24.5, 18, 4.5, 16);
-        if (save.best > 0 && R.dist > save.best && R.dist - save.best < 60) text('Nowy rekord!', LW / 2, 56, 22, PURPLE, 'center', 5);
+        if (save.best > 0 && R.dist > save.best && R.dist - save.best < 60) text('Nowy rekord!', LW / 2, 72, 22, RED, 'center', 5);
         R.fx.forEach(function (f) {
           var k = f.t / f.d;
           if (f.k === 'text') { g.globalAlpha = 1 - k * k; text(f.s, LW / 2, LH * 0.5 - k * 30, 30, GOLD, 'center', 6); g.globalAlpha = 1; }
@@ -381,8 +478,9 @@
         });
         if (R.t < 5 && state === 'run') {
           g.globalAlpha = clamp((5 - R.t) / 0.8, 0, 1);
-          text('◀ dotknij z lewej', LW * 0.26, LH * 0.6, Math.min(22, LW / 17), INK, 'center', 6);
-          text('z prawej ▶', LW * 0.76, LH * 0.6, Math.min(22, LW / 17), INK, 'center', 6);
+          var hs = Math.min(21, LW / 18);
+          text('Dotknij z lewej albo z prawej: zmiana ścieżki', LW / 2, LH * 0.56, hs * (LW < 500 ? 0.86 : 1), INK, 'center', 6);
+          text('Przesuń w górę: skok · w dół: unik', LW / 2, LH * 0.56 + hs * 1.4, hs * (LW < 500 ? 0.86 : 1), PURPLE, 'center', 6);
           g.globalAlpha = 1;
         }
       }
@@ -411,7 +509,7 @@
         function build() {
           card.innerHTML = '';
           card.appendChild(mk('h2', '', 'Trzy ścieżki'));
-          card.appendChild(mk('p', '', 'Omijaj przeszkody i zbieraj monety. Bieg coraz szybszy!'));
+          card.appendChild(mk('p', '', 'Omijaj, przeskakuj i ślizgaj się pod przeszkodami. Zbieraj monety!'));
           var box = mk('div', 'ts-skins');
           SKINS.forEach(function (sk) {
             var own = !!save.own[sk.id], can = !own && save.coins >= sk.price;
@@ -499,12 +597,14 @@
         e.preventDefault();
         var p = pos(e);
         if (p[0] / S > LW - 52 && p[1] / S < 52) { openPause(); return; }
-        ptr = { id: e.pointerId, x: p[0], done: false };
+        ptr = { id: e.pointerId, x: p[0], y: p[1], done: false };
       }
       function onMove(e) {
         if (!ptr || e.pointerId !== ptr.id || ptr.done) return;
-        var dx = pos(e)[0] - ptr.x;
-        if (Math.abs(dx) > 18) { ptr.done = true; move(dx > 0 ? 1 : -1); }
+        var q = pos(e), dx = q[0] - ptr.x, dy = q[1] - ptr.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+        ptr.done = true;
+        if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 1 : -1); else if (dy < 0) jump(); else slide();
       }
       function onUp(e) {
         if (!ptr || e.pointerId !== ptr.id) return;
@@ -516,6 +616,8 @@
         if (state !== 'run' || e.repeat) return;
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); move(-1); }
         else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); move(1); }
+        else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') { e.preventDefault(); jump(); }
+        else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); slide(); }
         else if (e.code === 'Escape' || e.code === 'KeyP') openPause();
       }
       cv.addEventListener('pointerdown', onDown);
@@ -544,7 +646,7 @@
 
       if (window.NG_DEBUG) window.NG_DEBUG.sciezki = {
         run: function () { return R; }, state: function () { return state; }, save: function () { return save; },
-        start: start, move: move, god: function (on) { god = on !== false; }, speed: function (k) { timeScale = k == null ? 1 : k; },
+        start: start, move: move, jump: jump, slide: slide, TYPE: TYPE, god: function (on) { god = on !== false; }, speed: function (k) { timeScale = k == null ? 1 : k; },
         step: function (sec) { for (var t = 0; t < sec; t += 0.025) update(0.025); draw(); }
       };
 
