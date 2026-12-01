@@ -25,6 +25,20 @@ S.retry();    // dobra odpowiedź na pytanie, które wcześniej było złe
 S.setDone();  // koniec zestawu / rundy
 ```
 
+## Podsumowanie dla rodzica i kopia zapasowa
+
+`skarbonka.js` prowadzi też dziennik (`localStorage['dziennik.v1']`, ostatnie 120 dni): dzień → aplikacja → dział albo gra → liczniki (`ok`/`bad` odpowiedzi za pierwszym razem, `fix` poprawki, `sets`/`clean` zestawy, `st` zdobyte ★, `gf` prezenty, `sp`/`rf` wydane i zwrócone ★, `sec` czas, `op` uruchomienia gry). Odpowiedzi, zestawy i gwiazdki zapisują się same przez `session()`, `earn()`, `spend()` itd.
+
+```js
+Skarbonka.activity('matma', 'W słupku');      // co jest teraz otwarte (wołane w showTab; w grach przy otwarciu gry)
+Skarbonka.mountSummaryButton(footerEl);       // przycisk „📊 Podsumowanie dla rodzica” w stopce
+Skarbonka.openSummary();                      // okno: dzień (strzałki po dniach) albo 7 dni z wykresami
+```
+
+Czas liczy się tylko, gdy strona jest widoczna i dziecko w ostatnich 90 s coś stuknęło lub kliknęło, więc otwarta karta bez ruchu nie nabija minut.
+
+W oknie podsumowania są też „Zapisz kopię do pliku” i „Wczytaj kopię z pliku”: plik JSON (`format: "naukagry-kopia"`) z surowymi wartościami wszystkich kluczy `skarbonka.*`, `dziennik.*`, `naukagry.*`, `matma.*`, `angielski.*`, `polski.*`. Wczytanie pyta o potwierdzenie, zastępuje te klucze i przeładowuje stronę; przy braku miejsca przywraca stan sprzed wczytania.
+
 ## Gry
 
 `index.html` to sklepik (kafelki, saldo, poziom) i host gier. Każda gra to `games/<id>.js`:

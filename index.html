@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Gry za gwiazdki</title>
-<meta name="version" content="2.14">
+<meta name="version" content="2.15">
 <meta name="description" content="Gry dla dzieci za gwiazdki zdobyte w Matmie, Angielskim i Polskim.">
 <meta name="theme-color" content="#3f86d8">
 <link rel="manifest" href="manifest.webmanifest">
@@ -67,6 +67,7 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
 .tile.locked .pr{color:var(--lvl)}
 .tile .lock{position:absolute}
 .hint{margin-top:18px;color:var(--muted);font-size:1.05rem;position:relative;z-index:1}
+.hint.parent{margin-top:6px;text-align:center}
 
 /* ---------- game view ---------- */
 #game{position:fixed;inset:0;display:flex;flex-direction:column;background:#fff}
@@ -146,7 +147,7 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
 <div id="hub">
   <div class="wrap hub-top">
     <div class="title-row">
-      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.14">2.14</span></h1>
+      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.15">2.15</span></h1>
       <span class="snd" id="snd-hub"></span>
     </div>
     <div class="wallet" id="wallet" aria-live="polite">
@@ -162,6 +163,7 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
   <div class="wrap">
     <div class="tiles" id="tiles"></div>
     <p class="hint">Każda dobra odpowiedź to gwiazdki, a seria daje ich więcej. Wydane gwiazdki nie cofają poziomu.</p>
+    <p class="hint parent" id="sum-slot"></p>
   </div>
 </div>
 
@@ -416,6 +418,8 @@ var GAMES = [
     var inst = null;
     try { inst = impl.mount(stage, makeCtx(g)); } catch (e) { console.error(e); stage.innerHTML = '<p style="padding:20px">Ups, gra się nie uruchomiła.</p>'; }
     current = { id: id, instance: inst };
+    S.activity('naukagry', g.name);
+    S.track('naukagry', { op: 1 }, g.name);
     if (g.music && !NG.impl[id].ownMusic) NG.sound.music(g.music);
   }
   function unmount() {
@@ -427,11 +431,14 @@ var GAMES = [
   function close() {
     pushed = false;
     unmount();
+    S.activity('naukagry', '');
     game.hidden = true; hub.hidden = false;
     renderWallet(); renderTiles(); renderExtras();
   }
   function route() { var id = location.hash.replace('#', ''); if (id) open(id); else close(); }
   $('g-back').onclick = back;
+  S.activity('naukagry', '');
+  S.mountSummaryButton($('sum-slot'));
   window.addEventListener('hashchange', route);
   document.addEventListener('visibilitychange', function () {
     // after a night in the background: today's quests and the wallet may have changed
