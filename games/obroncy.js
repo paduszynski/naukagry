@@ -610,7 +610,7 @@
           n = wv('marchew', 'n'); t = nearest(260); a = t ? Math.atan2(t.y - R.y, t.x - R.x) : Math.atan2(R.ay, R.ax);
           for (i = 0; i < n; i++) {
             var ca = a + i * TAU / n;
-            R.shots.push({ k: 'carrot', x: R.x, y: R.y - 12, vx: Math.cos(ca) * 290, vy: Math.sin(ca) * 290, r: 10 * wv('marchew', 'sc'), sc: wv('marchew', 'sc'), dmg: wv('marchew', 'dmg'), pierce: 999, life: 3, age: 0, hit: {}, rot: 0 });
+            R.shots.push({ k: 'carrot', x: R.x, y: R.y - 12, vx: Math.cos(ca) * 460, vy: Math.sin(ca) * 460, r: 10 * wv('marchew', 'sc'), sc: wv('marchew', 'sc'), dmg: wv('marchew', 'dmg'), pierce: 999, life: 3, age: 0, hit: {}, rot: 0 });
           }
           R.cd.marchew = wv('marchew', 'cd') * R.cdMul;
           sfx('whoosh', 200);
@@ -752,10 +752,10 @@
           s = R.shots[i]; s.life -= dt;
           if (s.k === 'carrot') {
             s.age += dt; s.rot += dt * 14;
-            if (s.age < 0.5) { var slow = Math.exp(-3.2 * dt); s.vx *= slow; s.vy *= slow; }
+            if (s.age < 0.65) { var slow = Math.exp(-2 * dt); s.vx *= slow; s.vy *= slow; }
             else {
               if (!s.back) { s.back = true; s.hit = {}; }
-              var bx = R.x - s.x, by = R.y - 12 - s.y, bd = Math.hypot(bx, by) || 1, sp = Math.min(380, 120 + (s.age - 0.5) * 520);
+              var bx = R.x - s.x, by = R.y - 12 - s.y, bd = Math.hypot(bx, by) || 1, sp = Math.min(460, 140 + (s.age - 0.65) * 620);
               s.vx = bx / bd * sp; s.vy = by / bd * sp;
               if (bd < 16) { R.shots.splice(i, 1); continue; }
             }
