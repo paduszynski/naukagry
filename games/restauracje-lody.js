@@ -131,7 +131,7 @@
     });
     return sp;
   }
-  function specIt(o, it) { return { vessel: o.vessel, scoops: it.scoops, sauce: it.sauce, sprinkles: it.sprinkles, extras: it.extras }; }
+  function specIt(o, it) { return { vessel: it.vessel || o.vessel, scoops: it.scoops, sauce: it.sauce, sprinkles: it.sprinkles, extras: it.extras }; }
   // radius and origin so that the ice cream fits the box (x, y, w, h); returns { r, x, y }
   function fitIce(spec, x, y, w, h, maxScoops) {
     var n = Math.max(spec.scoops.length, maxScoops || 0), up = 0.5 + 1 + (n - 1) * 1.24 + 1.0, down = VH[spec.vessel];
@@ -165,9 +165,11 @@
     if (ex.indexOf('bor') >= 0 && Math.random() < 0.4) extras.push({ k: 'bor', n: rint(2, 4) });
     if (!extras.length) extras.push({ k: pick(ex), n: 1 });
     if (extras[0].k === 'bor' && extras[0].n === 1) extras[0].n = 3;
-    return { vessel: shifts < 1 ? 'rozek' : pick(['rozek', 'rozek', 'kubek']), scoops: scoops, sauce: shifts < 1 ? 'scz' : Math.random() < 0.75 ? pick(sa).k : null, extras: extras.slice(0, 3) };
+    return { vessel: shifts < 1 ? 'rozek' : pick(['rozek', 'rozek', 'kubek']), choose: shifts >= 1, scoops: scoops, sauce: shifts < 1 ? 'scz' : Math.random() < 0.75 ? pick(sa).k : null, extras: extras.slice(0, 3) };
   }
-  function newLody() { return { stage: 'scoop', scoops: [], sauce: { k: null, amt: 0 }, sprinkles: [], extras: [], born: null }; }
+  // vessel: null until the cook picks a cone or a cup (from the 2nd shift; the first one is cones only)
+  function newLody(o) { return { stage: 'scoop', vessel: o && o.choose ? null : (o && o.vessel) || 'rozek', scoops: [], sauce: { k: null, amt: 0 }, sprinkles: [], extras: [], born: null }; }
+  var VESSELS = [{ k: 'rozek', n: 'rożek' }, { k: 'kubek', n: 'kubeczek' }];
   function count(it, k) { return it.extras.filter(function (e) { return e.k === k; }).length; }
   function flavMatch(o, it) { var n = Math.max(o.scoops.length, it.scoops.length), ok = 0; for (var i = 0; i < n; i++) if (it.scoops[i] && it.scoops[i].k === o.scoops[i]) ok++; return n ? ok / n : 0; }
   function sizeScore(it) { if (!it.scoops.length) return 0; var s = 0; it.scoops.forEach(function (c) { s += 1 - clamp((Math.abs(c.size - 1) - SCOOP_OK) / 0.4, 0, 1); }); return s / it.scoops.length; }
@@ -175,7 +177,8 @@
 
   function lodyScore(o, it) {
     var st = LODY.stations, match = flavMatch(o, it), size = sizeScore(it);
-    var scoop = it.scoops.length ? 0.65 * match + 0.35 * size : 0;
+    var badV = (it.vessel || o.vessel) !== o.vessel;
+    var scoop = it.scoops.length ? clamp(0.65 * match + 0.35 * size - (badV ? 0.4 : 0), 0, 1) : 0;
     var d = Math.abs(it.sauce.amt - SAUCE_C), sauce;
     if (!o.sauce) sauce = it.sauce.amt > 0.05 ? 0.5 : 1;
     else sauce = it.sauce.amt < 0.05 ? 0 : it.sauce.k !== o.sauce ? 0.25 : d <= SAUCE_Z ? 1 : clamp(1 - (d - SAUCE_Z) / 0.3, 0.1, 1);
@@ -190,7 +193,7 @@
     if (!want.pos && it.sprinkles.length > 4) wrong += 2;
     var deco = clamp(parts - 0.12 * wrong, 0, 1);
     return [
-      { k: 'scoop', n: 'Gałki', icon: st[0].icon, v: scoop, tip: match < 1 ? 'Nakładaj smaki od dołu, w tej samej kolejności co na karteczce.' : 'Puść łyżkę, gdy gałka wypełni kółko.' },
+      { k: 'scoop', n: 'Gałki', icon: st[0].icon, v: scoop, tip: badV ? 'Wybierz rożek albo kubeczek, jak na karteczce.' : match < 1 ? 'Nakładaj smaki od dołu, w tej samej kolejności co na karteczce.' : 'Puść łyżkę, gdy gałka wypełni kółko.' },
       { k: 'sauce', n: 'Polewa', icon: st[1].icon, v: sauce, tip: !o.sauce ? 'To zamówienie było bez polewy.' : it.sauce.k && it.sauce.k !== o.sauce ? 'Wybierz polewę w tym kolorze, co na karteczce.' : 'Puść butelkę, gdy wskazówka będzie w ramce.' },
       { k: 'deco', n: 'Dekoracje', icon: st[2].icon, v: deco, tip: wrong ? 'Kładź tylko dekoracje z karteczki.' : 'Policz dekoracje: ma być tyle, ile na karteczce.' }
     ];
@@ -249,13 +252,13 @@
     },
     // in a stand on the counter, or on a table
     drawServe: function (g, it, x, y, R, o) {
-      var sp = specIt(o, it), r = R * 0.34, vh = VH[o.vessel] * r, base = y + R * 0.22;
+      var sp = specIt(o, it), v = sp.vessel, r = R * 0.34, vh = VH[v] * r, base = y + R * 0.22;
       g.save(); g.lineWidth = 1;
       g.beginPath(); g.ellipse(x, base + R * 0.04, R * 0.62, R * 0.2, 0, 0, 7); g.fillStyle = 'rgba(29,47,111,.15)'; g.fill();
       g.beginPath(); g.ellipse(x, base, R * 0.6, R * 0.18, 0, 0, 7); g.fillStyle = '#fff'; g.fill(); ink(g, Math.max(1.2, R * 0.045));
-      if (o.vessel === 'rozek') { rr(g, x - r * 0.62, base - vh * 0.5, r * 1.24, vh * 0.5, r * 0.2); g.fillStyle = '#c9d6ea'; g.fill(); ink(g, Math.max(1.2, R * 0.04)); }
-      drawIce(g, x, base - vh - (o.vessel === 'rozek' ? r * 0.12 : 0), r, sp);
-      if (o.vessel === 'rozek') { rr(g, x - r * 0.62, base - vh * 0.34, r * 1.24, vh * 0.34, r * 0.2); g.fillStyle = '#c9d6ea'; g.fill(); ink(g, Math.max(1.2, R * 0.04)); }
+      if (v === 'rozek') { rr(g, x - r * 0.62, base - vh * 0.5, r * 1.24, vh * 0.5, r * 0.2); g.fillStyle = '#c9d6ea'; g.fill(); ink(g, Math.max(1.2, R * 0.04)); }
+      drawIce(g, x, base - vh - (v === 'rozek' ? r * 0.12 : 0), r, sp);
+      if (v === 'rozek') { rr(g, x - r * 0.62, base - vh * 0.34, r * 1.24, vh * 0.34, r * 0.2); g.fillStyle = '#c9d6ea'; g.fill(); ink(g, Math.max(1.2, R * 0.04)); }
       g.restore();
     },
     update: function (dt, S) {
@@ -287,9 +290,12 @@
       x0 = L.pat.x + L.pat.w + 6; x1 = W - 6; y1 = ah;
     }
     L.bins = bins; L.x0 = x0; L.x1 = x1; L.y1 = y1; L.sayY = 6;
-    var o = S.ticket ? S.ticket.order : { vessel: 'rozek' };
-    var f = fitIce({ vessel: o.vessel, scoops: [] }, x0, top, x1 - x0, y1 - top - 16, 3);
-    L.r = f.r; L.cx = f.x; L.oy = f.y; L.vessel = o.vessel;
+    var o = S.ticket ? S.ticket.order : { vessel: 'rozek' }, v = (S.item && S.item.vessel) || o.vessel;
+    var f = fitIce({ vessel: v, scoops: [] }, x0, top, x1 - x0, y1 - top - 16, 3);
+    L.r = f.r; L.cx = f.x; L.oy = f.y; L.vessel = v;
+    // the cone / cup choice: two cards side by side in the work area
+    var cw = Math.min((x1 - x0 - 18) / 2, 170), chh = Math.min(y1 - top - 30, cw * 1.6);
+    L.choice = VESSELS.map(function (vs, i) { return { k: vs.k, n: vs.n, x: (x0 + x1) / 2 + (i - 0.5) * (cw + 14), y: top + (y1 - top) / 2, w: cw, h: chh }; });
     return L;
   }
   function drawBase(g, S) {
@@ -306,6 +312,16 @@
       if (it && it.stage === 'scoop') { mark = it.scoops.length; for (i = 0; i < it.scoops.length; i++) if (it.scoops[i].k !== o.scoops[i]) mark = -1; if (mark >= o.scoops.length) mark = -1; }
       f.r = Math.min(f.r, L.r);
       drawIce(g, f.x + (mark >= 0 ? f.r * 0.3 : 0), f.y, f.r, sp, { mark: mark });
+    }
+    if (it && !it.vessel) {
+      L.choice.forEach(function (c) {
+        rr(g, c.x - c.w / 2 + 3, c.y - c.h / 2 + 5, c.w, c.h, 16); g.fillStyle = 'rgba(29,47,111,.14)'; g.fill();
+        rr(g, c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, 16); g.fillStyle = '#fff'; g.fill(); ink(g, 3);
+        var vr = Math.min(c.w * 0.3, c.h / ((VH[c.k] + 0.3) * 1.9));
+        g.save(); g.translate(c.x, c.y - c.h * 0.12 - VH[c.k] * vr * 0.45); drawVessel(g, c.k, vr); g.restore();
+        txt(g, c.n, c.x, c.y + c.h / 2 - 20, Math.max(16, Math.min(24, c.w * 0.16)), INK);
+      });
+      return [];
     }
     // the stand and the ice cream being made
     var vh = VH[L.vessel] * L.r;
@@ -326,7 +342,6 @@
     if (sel) { rr(g, x - s / 2 + 4, y - s / 2 + 4, s - 8, s - 8, s * 0.18); g.strokeStyle = GOLD; g.lineWidth = 3; g.stroke(); }
     return y;
   }
-  function binDim(g, bn) { var s = bn.s; rr(g, bn.x - s / 2, bn.y - s / 2, s, s, s * 0.22); g.fillStyle = 'rgba(255,255,255,.5)'; g.fill(); }
   function binBadge(g, bn, label, ok, over) {
     var s = bn.s, bw = s * 0.62, bh = s * 0.3, bx = bn.x + s / 2 - bw + s * 0.08, by = bn.y - s / 2 - bh * 0.45;
     rr(g, bx, by, bw, bh, bh / 2); g.fillStyle = ok ? '#c8f0c0' : over ? '#ffd9c6' : '#fff'; g.fill(); ink(g, 2);
@@ -353,7 +368,7 @@
       });
       // the ball on the scoop grows towards the ring
       if (d && d.scoop) {
-        var sz = Math.min(d.size, 1.5), ok = Math.abs(sz - 1) <= SCOOP_OK, by = d.y - L.r * 1.5;
+        var sz = Math.min(d.size, 1), ok = Math.abs(sz - 1) <= SCOOP_OK, by = d.y - L.r * 1.5;
         g.setLineDash([8, 6]); circle(g, d.x, by, L.r); g.strokeStyle = ok ? GREEN : INK; g.lineWidth = ok ? 5 : 3; g.stroke(); g.setLineDash([]);
         if (sz > 0.1) drawScoop(g, d.x, by, L.r * sz, BY[d.k].c);
         g.beginPath(); g.moveTo(d.x + L.r * 0.5, by + L.r * 0.6); g.lineTo(d.x + L.r * 1.5, by + L.r * 1.7); g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = L.r * 0.3; g.stroke(); g.strokeStyle = '#c9d6ea'; g.lineWidth = L.r * 0.16; g.stroke();
@@ -363,13 +378,18 @@
     },
     down: function (S, x, y) {
       var it = S.item; if (!it || it.stage !== 'scoop') return;
+      if (!it.vessel) {
+        var ch = S.L.choice.filter(function (c) { return Math.abs(x - c.x) < c.w / 2 && Math.abs(y - c.y) < c.h / 2; })[0];
+        if (ch) { it.vessel = ch.k; S.sfx('place'); S.say(ch.k === 'rozek' ? 'Rożek!' : 'Kubeczek!'); this.layout(S); } else S.say('Najpierw wybierz: rożek czy kubeczek.');
+        return;
+      }
       var bn = hitBin(S, x, y); if (!bn) return;
       if (it.scoops.length >= MAX_SCOOPS) { S.say('Więcej gałek się nie zmieści!'); return; }
       S.drag = { scoop: true, k: bn.k, x: x, y: y, size: 0, unit: bn.s * 2.2 };
     },
     move: function (S, x, y) {
       var d = S.drag; if (!d || !d.scoop) return;
-      d.size = Math.min(1.5, d.size + Math.hypot(x - d.x, y - d.y) / d.unit); d.x = x; d.y = y;
+      d.size = Math.min(1, d.size + Math.hypot(x - d.x, y - d.y) / d.unit); d.x = x; d.y = y;   // a full scoop stops growing
       if (S.T - (S.lastPaint || 0) > 0.14) { S.lastPaint = S.T; S.sfx('paint'); }
     },
     up: function (S) {
@@ -378,12 +398,13 @@
       if (d.size < 0.4) { S.sfx('tap'); S.say('Pocieraj łyżką w kuwecie, aż gałka urośnie.'); return; }
       it.scoops.push({ k: d.k, size: d.size, t0: S.T }); if (it.born == null) it.born = S.t;
       var e = d.size - 1, ok = Math.abs(e) <= SCOOP_OK;
-      S.sfx(ok ? 'star' : 'place'); S.say(ok ? 'Idealna gałka!' : e < 0 ? 'Malutka gałka.' : 'Wielka gałka!');
+      S.sfx(ok ? 'star' : 'place'); S.say(ok ? 'Idealna gałka!' : 'Malutka gałka.');
       if (ok) S.sparkle(S.L.cx, S.L.oy - S.L.r * (0.5 + it.scoops.length));
     },
     hint: function (S) {
       var it = S.item; if (!it) return 'Najpierw przyjmij zamówienie przy ladzie.';
       if (it.stage !== 'scoop') return LODY.whereText[LODY.where(it)];
+      if (!it.vessel) return 'Najpierw wybierz: rożek czy kubeczek, jak na karteczce.';
       var o = S.ticket.order;
       if (it.scoops.length >= o.scoops.length) return 'Gałki gotowe!';
       return 'Pocieraj palcem w kuwecie z dobrym smakiem. Puść, gdy gałka wypełni kółko.';
@@ -391,6 +412,7 @@
     buttons: function (S) {
       var it = S.item; if (!it) return noItem(S);
       if (it.stage !== 'scoop') return goWhere(S);
+      if (!it.vessel) return [];
       var o = S.ticket.order;
       return [
         { id: 'undo', label: '↺ Zdejmij gałkę', disabled: !it.scoops.length, on: function () { it.scoops.pop(); S.sfx('pop'); } },
@@ -410,7 +432,6 @@
         g.beginPath(); g.moveTo(bn.x - s * 0.16, y - s * 0.18); g.lineTo(bn.x + s * 0.16, y - s * 0.18); g.lineTo(bn.x + s * 0.2, y + s * 0.2); g.lineTo(bn.x - s * 0.2, y + s * 0.2); g.closePath(); g.fillStyle = f.c; g.fill(); ink(g, 2.5);
         g.beginPath(); g.moveTo(bn.x - s * 0.08, y - s * 0.18); g.lineTo(bn.x - s * 0.03, y - s * 0.38); g.lineTo(bn.x + s * 0.03, y - s * 0.38); g.lineTo(bn.x + s * 0.08, y - s * 0.18); g.closePath(); g.fillStyle = '#e2533f'; g.fill(); ink(g, 2);
         txt(g, f.s, bn.x, y + s * 0.34, Math.max(13, s * 0.19), MUTED);
-        if (o && it && it.stage === 'sauce' && o.sauce !== bn.k) binDim(g, bn);
       });
       // the stream from above
       if (it && d && d.pour && top && it.sauce.amt < 1) {
@@ -475,7 +496,6 @@
         var s = bn.s, y = binBox(g, bn, S.ltool === bn.k);
         g.save(); g.translate(bn.x, y - s * 0.06 + (bn.k === 'waf' ? s * 0.22 : bn.k === 'wis' ? s * 0.08 : 0)); if (bn.k === 'waf') g.rotate(0.5); drawExtra(g, bn.k, bn.k === 'waf' ? s * 0.11 : bn.k === 'pos' ? s * 0.26 : s * 0.17); g.restore();
         txt(g, BY[bn.k].n, bn.x, y + s * 0.34, Math.max(13, s * 0.19), MUTED);
-        if (o && !want[bn.k]) binDim(g, bn);
         if (it && it.stage === 'deco' && o) {
           if (bn.k === 'pos') { var n = it.sprinkles.length; if (want.pos) binBadge(g, bn, n >= SPR_N ? '✓' : Math.round(Math.min(n / SPR_N, 0.99) * 100) + '%', n >= SPR_N); else if (n) binBadge(g, bn, String(n), false, true); }
           else { var hv = count(it, bn.k); if (want[bn.k]) binBadge(g, bn, hv + '/' + want[bn.k], hv === want[bn.k], hv > want[bn.k]); else if (hv) binBadge(g, bn, String(hv), false, true); }
@@ -483,6 +503,7 @@
       });
       var d = S.drag;
       if (d && d.k && d.moved) { g.save(); g.translate(d.x, d.y - 16 * S.u); drawExtra(g, d.k, EX_S[d.k] * L.r * 1.15); g.restore(); }
+      if (d && d.jar && d.fx != null) { g.save(); g.translate(d.fx, d.fy - 30 * S.u); drawExtra(g, 'pos', L.r * 0.3); g.restore(); }   // the jar follows the finger
       shade(S, g);
     },
     place: function (S, k, x, y) {
@@ -503,13 +524,17 @@
     down: function (S, x, y) {
       var it = S.item; if (!it || it.stage !== 'deco') return;
       var bn = hitBin(S, x, y);
-      if (bn) { if (S.ltool !== bn.k) { S.ltool = bn.k; S.sfx('tap'); } S.drag = { bin: true, k: bn.k === 'pos' ? null : bn.k, x: x, y: y, x0: x, y0: y, moved: false }; return; }
+      if (bn) {
+        if (S.ltool !== bn.k) { S.ltool = bn.k; S.sfx('tap'); }
+        if (bn.k === 'pos') { S.drag = { paint: true, jar: true, x: x, y: y }; return; }   // drag straight from the jar to sprinkle
+        S.drag = { bin: true, k: bn.k, x: x, y: y, x0: x, y0: y, moved: false }; return;
+      }
       if (S.ltool === 'pos') { S.drag = { paint: true, x: x, y: y }; this.sprinkle(S, x, y); return; }
       S.drag = { tap: true, x: x, y: y, x0: x, y0: y, moved: false };
     },
     move: function (S, x, y) {
       var d = S.drag; if (!d) return;
-      if (d.paint) { if (Math.hypot(x - d.x, y - d.y) > S.L.r * 0.16) { d.x = x; d.y = y; this.sprinkle(S, x, y); } return; }
+      if (d.paint) { d.fx = x; d.fy = y; if (Math.hypot(x - d.x, y - d.y) > S.L.r * 0.16) { d.x = x; d.y = y; this.sprinkle(S, x, y); } return; }
       d.x = x; d.y = y; if (!d.moved && Math.hypot(x - d.x0, y - d.y0) > 10) d.moved = true;
     },
     up: function (S, x, y) {
