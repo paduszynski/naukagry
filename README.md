@@ -94,4 +94,4 @@ Trzy ścieżki (`games/sciezki.js`) to biegacz po trzech ścieżkach widziany zz
 
 Wersja: znaczek w `index.html` (tytuł + `meta version`) i `CACHE` w `sw.js` podbijane przy każdej zmianie.
 
-Restauracje: pizzeria (też Margherita i zapiekanki z keczupem), burgerownia (sosy, kostki lodu, nuggetsy, zestaw dziecięcy w pudełku z zabawką) i lodziarnia (gałki, shake, slushie, kawa mrożona). Gdy przyjdzie zwierzak dziecka, po podaniu dania `NG.petArt.feed(id, serduszka)` w `zwierzak.js` podnosi mu najedzenie w zapisie Zwierzątka. W Zwierzątku jedno łóżko mieści do 4 śpiących zwierzaków.
+Restauracje: pizzeria (też Margherita i zapiekanki z cebulką, kurczakiem i sosami: keczup, majonez, musztarda), burgerownia (sosy, kostki lodu, nuggetsy, zestaw dziecięcy w pudełku z zabawką) i lodziarnia (gałki, shake, slushie, kawa mrożona). Gdy przyjdzie zwierzak dziecka, po podaniu dania `NG.petArt.feed(id, serduszka)` w `zwierzak.js` podnosi mu najedzenie w zapisie Zwierzątka. W Zwierzątku jedno łóżko mieści do 4 śpiących zwierzaków.
