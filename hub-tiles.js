@@ -273,6 +273,59 @@
     kolorowanka: kolorowanka, pianinko: pianinko
   };
 
+  // ---------- live tiles: the pets drawn by the games' own art (NG.petArt, Trzy ścieżki' runner) ----------
+  // The art is rendered once into a canvas and put into the tile's SVG as an <image>; until the games are loaded
+  // (or when one is missing) the hand-drawn picture above is used.
+  var liveCache = {};
+  function canvasImg(key, x, y, w, h, fn) {
+    if (!(key in liveCache)) {
+      var k = 6, c = document.createElement('canvas'); c.width = w * k; c.height = h * k;
+      var g = c.getContext('2d'); g.scale(k, k);
+      try { fn(g, w, h); liveCache[key] = c.toDataURL(); } catch (e) { liveCache[key] = null; }
+    }
+    return liveCache[key] ? '<image href="' + liveCache[key] + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"/>' : '';
+  }
+  // a Zwierzątko pet (adult, side view facing right) fitted into the box, feet on its bottom edge
+  function petImg(sp, x, y, w, h, st) {
+    var A = window.NG && NG.petArt;
+    if (!A || !A.spec || !A.spec(sp)) return '';
+    var pet = { sp: sp, stage: 2, wear: {}, name: '' };
+    return canvasImg('pet-' + sp, x, y, w, h, function (g) {
+      var Gm = A.geo(pet, 'stand'), s = Math.min(w / (Gm.x1 - Gm.x0), h / -Gm.top);
+      g.translate(w / 2 - (Gm.x0 + Gm.x1) / 2 * s, h - 0.5); g.scale(s, s);
+      A.draw(g, pet, st || {});
+    });
+  }
+  function runnerImg(id, x, y, w, h) {
+    var S = window.NG && NG.impl && NG.impl.sciezki;
+    if (!S || !S._drawRunner) return '';
+    // the runner is about 64 wide (with the tail) and 80 tall in its own units, feet at (0,0)
+    return canvasImg('run-' + id, x, y, w, h, function (g) {
+      var s = Math.min(w / 64, h / 82);
+      g.translate(w / 2, h - 0.5); g.scale(s, s); S._drawRunner(g, id, 0, false);
+    });
+  }
+  var LIVE = {
+    zwierzak: function () {
+      var p = petImg('lis', 16, 6, 88, 54, { eye: 'happy', mouth: 'smile', t: 0.5 });
+      return p && sh(58, 34) + p + heart(16, 16, 1.15, PK);
+    },
+    obroncy: function () {
+      var p = petImg('fenek', 2, 4, 82, 56, { eye: 'happy', mouth: 'open', t: 0.5, legs: 1.2 });
+      return p && sh(42, 30) + p +
+        '<path d="M88 42 L104 36.5 L102.5 43.5 Z" fill="' + OR + '"' + D + '/><path d="M88 42 l-5 -4 M88 42 l-6 0 M88 42 l-5 4" stroke="' + G + '" stroke-width="2" stroke-linecap="round"/>' +
+        '<path d="M104 18 l-3 -6 M112 18 l3 -6" fill="none"' + D + '/><circle cx="108" cy="24" r="7" fill="' + P + '"' + O + '/>' +
+        '<path d="M108 17 v14" stroke="' + INK + '" stroke-width="1.5"/><circle cx="105" cy="25" r="1.4" fill="#fff"/><circle cx="111" cy="27" r="1.4" fill="#fff"/>';
+    },
+    sciezki: function () {
+      var p = runnerImg('fenek', 34, 6, 52, 58);
+      return p && '<path d="M50 60 H70 L96 72 H24 Z" fill="#e2c08a"' + D + '/><path d="M57 60 L50 72 M63 60 L70 72" stroke="#fff8ea" stroke-width="2" stroke-dasharray="3 3"/>' +
+        '<ellipse cx="60" cy="62" rx="15" ry="3" fill="' + INK + '" opacity=".14"/>' + p +
+        '<circle cx="98" cy="20" r="7" fill="' + Y + '"' + O + '/><path d="M98 16 v8" stroke="#c98a00" stroke-width="2" stroke-linecap="round"/>' +
+        '<path d="M18 30 l-6 5 l6 5 M102 40 l6 5 l-6 5" fill="none" stroke="' + INK + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".45"/>';
+    }
+  };
+
   window.HUB_TILES = {
     sections: SECTIONS,
     // picture for a game in a section: the ground band of the section + the hero; '' when the game has no art here
@@ -281,6 +334,11 @@
       if (!s || !p) return '';
       return '<rect x="0" y="60" width="120" height="12" fill="' + s.ground + '"/>' + p;
     },
-    bg: function (sec) { return BYSEC[sec] ? BYSEC[sec].bg : ''; }
+    bg: function (sec) { return BYSEC[sec] ? BYSEC[sec].bg : ''; },
+    // the same picture drawn with the games' own pet art; '' when that art is not available
+    live: function (id, sec) {
+      var s = BYSEC[sec], f = LIVE[id], p = s && f ? f() : '';
+      return p ? '<rect x="0" y="60" width="120" height="12" fill="' + s.ground + '"/>' + p : '';
+    }
   };
 })();

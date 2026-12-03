@@ -502,6 +502,8 @@
   function drawTree(g, kind, v) { (TREE[kind] || TREE.round)(g, v || 0); }
 
   NG.register('sciezki', {
+    // the runner seen from behind, for the hub tile (hub-tiles.js); id from SKINS
+    _drawRunner: function (g, id, t, run) { drawRunner(g, SB[id] || SB.fenek, t || 0, !!run); },
     meta: {
       name: 'Trzy ścieżki', price: '50 ★ za bieg', bg: '#cfeaff', music: 'play',
       pic: '<path d="M0 34 h120 v38 h-120 z" fill="#8fd06b"/><path d="M52 34 h16 l34 38 h-84 z" fill="#e2c08a" stroke="#1d2f6f" stroke-width="2" stroke-linejoin="round"/>' +

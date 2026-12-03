@@ -59,6 +59,8 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
 .sec-ic{width:36px;height:36px;border:2.5px solid var(--ink);border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
 .sec-ic svg{width:24px;height:24px;fill:var(--ink);stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+@media (max-width:600px){.sections{gap:14px;margin-top:14px}.sec-h{font-size:1.3rem;margin-bottom:7px;gap:8px}.sec-ic{width:30px;height:30px;border-radius:10px}.sec-ic svg{width:20px;height:20px}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{border-radius:16px}.tile .pic{aspect-ratio:2/1}.tile .txt{padding:5px 8px 7px;gap:3px}.tile .nm{font-size:1.15rem}.tile .pr{font-size:.88rem;gap:4px}.tile .cost{padding:0 6px;border-width:1.5px}}
 .tile{background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:0;display:flex;flex-direction:column;text-align:left;overflow:hidden;
   box-shadow:0 4px 0 rgba(29,47,111,.2);transition:transform .12s}
 .tile:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(29,47,111,.2)}
@@ -295,7 +297,7 @@ GAMES.forEach(function (g) { g.pic = HUB_TILES.art(g.id, g.sec) || g.pic; g.bg =
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'tile' + (locked ? ' locked' : '');
-        b.innerHTML = '<span class="pic" style="background:' + g.bg + '"><svg viewBox="0 0 120 72" aria-hidden="true">' + g.pic + '</svg>' +
+        b.innerHTML = '<span class="pic" style="background:' + g.bg + '"><svg viewBox="0 0 120 72" aria-hidden="true">' + ((window.HUB_TILES && HUB_TILES.live && HUB_TILES.live(g.id, g.sec)) || g.pic) + '</svg>' +
           (got && !locked ? '<span class="md' + (got === md.length ? ' all' : '') + '" title="Medale">' + MEDAL_SVG + got + '/' + md.length + '</span>' : '') + '</span>' +
           '<span class="txt"><span class="nm">' + g.name + '</span><span class="pr">' +
           (locked ? '<span class="unit">🔒 od poziomu ' + g.unlock + '</span>' : priceHtml(g.price)) + '</span></span>';

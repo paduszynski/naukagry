@@ -1743,7 +1743,7 @@
   };
 
   NG.register('zwierzak', {
-    meta: { name: 'Zwierzątko', price: 'jedzenie od 10 ★', bg: '#fdeedd', pic: PIC, music: 'cozy' },
+    meta: { name: 'Zwierzątka', price: 'jedzenie od 10 ★', bg: '#fdeedd', pic: PIC, music: 'cozy' },
     ownMusic: true,
     medals: [
       { id: 'feeds10', stat: 'feeds', at: 10, tier: 1, text: '10 posiłków' },
@@ -4941,7 +4941,7 @@
         var p = sel(); if (!p || panel) return;
         save.seenHelp = true; persist();
         panel = ctx.panel({
-          title: 'Zwierzątko', closable: false, button: 'Do domku',
+          title: 'Zwierzątka', closable: false, button: 'Do domku',
           lines: ['To jest ' + p.name + ', Twój maluch!', 'Karm, kąp, usypiaj i baw się. Za opiekę są poziomy. Na poziomie 10 i 20 dotknij „Urośnij!”.', 'Głaszcz je palcem. Po dobrym głaskaniu wystawi brzuszek!',
             { text: 'Nic złego się nie stanie. Dotknij tabliczki z imieniem, żeby je zmienić. W Rodzinie adoptujesz więcej zwierzątek.', muted: true }],
           onPlay: function () { panel = null; var q = sel(); if (q) { R(q).hop = 0; say(q, 'Cześć! Jestem ' + q.name + '!', 2.4); } }
