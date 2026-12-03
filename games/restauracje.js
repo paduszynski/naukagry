@@ -455,9 +455,9 @@
 
   // a zapiekanka: always mushrooms, sometimes ham and chives; no base to pick, no slices
   function zapOrder(shifts) {
-    var have = zapTops(shifts).map(function (t) { return t.k; }), list = [{ k: 'grzyby', n: rint(3, 5) }];
-    if (have.indexOf('szynka') >= 0 && Math.random() < 0.5) list.push({ k: 'szynka', n: rint(2, 3) });
-    if (have.indexOf('szczypior') >= 0 && Math.random() < (shifts - ZAP_AT < 2 ? 0.6 : 0.4)) list.push({ k: 'szczypior', n: rint(2, 3) });
+    var have = zapTops(shifts).map(function (t) { return t.k; }), list = [{ k: 'grzyby', n: rint(4, 7) }];
+    if (have.indexOf('szynka') >= 0 && Math.random() < 0.5) list.push({ k: 'szynka', n: rint(3, 4) });
+    if (have.indexOf('szczypior') >= 0 && Math.random() < (shifts - ZAP_AT < 2 ? 0.6 : 0.4)) list.push({ k: 'szczypior', n: rint(3, 5) });
     return { dish: 'zap', name: 'Zapiekanka', tops: list, base: 'bagietka', choose: false, done: pick([1, 1, 2]) };
   }
   function pizzaOrder(shifts) {
@@ -474,7 +474,9 @@
     var newest = pizzaTops(shifts).sort(function (a, b) { return b.at - a.at; })[0];
     if (newest && newest.at > 0 && shifts - newest.at < 3 && kinds.indexOf(newest.k) < 0 && Math.random() < 0.45) kinds[0] = newest.k;
     var list = kinds.map(function (k) {
-      var n = shifts < 1 ? rint(3, 4) : nk === 1 ? rint(3, 6) : nk === 2 ? rint(2, 4) : rint(2, 3);
+      // up to 8 of one topping; the most grows with the shifts played
+      var hi = Math.min(8, 5 + Math.floor(shifts / 2));
+      var n = shifts < 1 ? rint(3, 5) : nk === 1 ? rint(4, hi) : nk === 2 ? rint(3, hi - 1) : rint(3, hi - 2);
       return { k: k, n: n };
     });
     return { tops: list, base: base, choose: bases.length > 1, done: shifts < 1 ? 1 : rint(0, 2), slices: slices };

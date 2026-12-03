@@ -408,11 +408,12 @@
     // the other toppings in a random order, the newest one first for a few shifts after it appears
     var others = shuffle(ex.filter(function (k) { return k !== 'wis'; })), newEx = open(EXTRA, shifts).sort(function (a, b) { return b.at - a.at; })[0];
     if (newEx.at > 0 && shifts - newEx.at < 3 && Math.random() < 0.5) others = [newEx.k].concat(others.filter(function (k) { return k !== newEx.k; }));
-    others.forEach(function (k, i) { if (extras.length < 3 && Math.random() < (i ? 0.38 : 0.5)) extras.push({ k: k, n: extraN(k) }); });
-    if (!extras.length) { var k1 = pick(ex); extras.push({ k: k1, n: extraN(k1) }); }
+    others.forEach(function (k, i) { if (extras.length < 3 && Math.random() < (i ? 0.38 : 0.5)) extras.push({ k: k, n: extraN(k, shifts) }); });
+    if (!extras.length) { var k1 = pick(ex); extras.push({ k: k1, n: extraN(k1, shifts) }); }
     return { vessel: shifts < 1 ? 'rozek' : pick(['rozek', 'rozek', 'kubek']), choose: shifts >= 1, scoops: scoops, sauce: shifts < 1 ? 'scz' : Math.random() < 0.75 ? pick(sa).k : null, extras: extras };
   }
-  function extraN(k) { return k === 'bor' ? rint(2, 4) : k === 'trk' ? rint(2, 3) : k === 'zel' ? rint(2, 4) : 1; }
+  // blueberries, strawberry pieces and gummies come in handfuls: up to 8, the most grows with the shifts played
+  function extraN(k, shifts) { var hi = Math.min(8, 4 + Math.floor((shifts || 0) / 2)); return k === 'bor' || k === 'trk' || k === 'zel' ? rint(3, hi) : 1; }
   // some guests want a drink (from DRINKS[0].at shifts); a new drink comes more often for two shifts
   function newOrder(shifts) {
     var dr = open(DRINKS, shifts);
@@ -897,7 +898,7 @@
     place: function (S, k, x, y) {
       var it = S.item, p = icePt(S, x, y);
       if (!p.on) { S.sfx('tap'); S.say('Połóż na lodach.'); return; }
-      if (it.extras.length >= 14) return;
+      if (it.extras.length >= 24) return;
       it.extras.push({ k: k, x: p.x, y: p.y, rot: k === 'waf' ? rnd(0.25, 0.6) * (p.x < 0 ? -1 : 1) : k === 'trk' ? rnd(-0.5, 0.5) : 0, c: count(it, k) });
       S.sfx('pop'); S.pop(x, y);
       var o = S.ticket.order, e = o.extras.filter(function (q) { return q.k === k; })[0];

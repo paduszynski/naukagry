@@ -3,6 +3,8 @@
  * A guest orders a set: a burger, a drink and (from FRIES_AT shifts) fries. Later (ING[].at) the drink may come
  * with ice cubes, the fryer gets a second basket for nuggets, some guests want only nuggets and fries (no burger)
  * and some a kids' meal: a small burger with ketchup and small fries in a colourful box with a toy.
+ * Now and then (BIG_P, from BIG_AT shifts) a guest wants a giant burger: two patties and 12 layers in the middle;
+ * its ticket and pattern card glow gold.
  *   Grill: put the patty on, flip it and take it off when the needle is in the frame (both sides count).
  *   Składanie: drop the layers on the bun from the bottom up, in the order of the ticket, as straight as you can.
  *     Sauces come from squeeze bottles: drag along the burger, the more of it is covered the better.
@@ -19,7 +21,8 @@
   var clamp = H.clamp, rnd = H.rnd, rint = H.rint, pick = H.pick, lerp = H.lerp, shuffle = H.shuffle, mix = H.mix;
   var rr = H.rr, ink = H.ink, circle = H.circle, flame = H.flame, txt = H.txt, starPath = H.starPath;
 
-  var GRILL_S = 11, BUSY_S = 5, ZONE = 0.1, POUR_S = 1.9, FRY_S = 9, NUG_S = 10, FRY_C = 0.6, FRY_Z = 0.13, MAX_STACK = 8;
+  var GRILL_S = 11, BUSY_S = 5, ZONE = 0.1, POUR_S = 1.9, FRY_S = 9, NUG_S = 10, FRY_C = 0.6, FRY_Z = 0.13, MAX_STACK = 14;
+  var BIG_AT = 4, BIG_P = 0.1, BIG_N = 12;   // the giant burger: from shift, chance, layers between the buns (2 of them patties)
   var FRIES_AT = 3, ICE_AT = 4, NUG_AT = 5, KIDS_AT = 7, ICE_MAX = 4, KIDS_W = 0.76, CELLS = 12, SAUCE_SPAN = 0.84;
   var DONE = [{ n: 'lekko', c: 0.3, f: 1 }, { n: 'średnio', c: 0.55, f: 2 }, { n: 'mocno', c: 0.8, f: 3 }];
   // everything that unlocks with shifts: layers, sauces (squeezed, not dropped) and the side things (side: true)
@@ -276,6 +279,7 @@
       right = (sx - fs * 3.2) / w;   // the flames under the small burger
     } else if (o.layers.length) {
       var units = stackUnits(o.layers, gap), bw = Math.min(w * 0.36, (h - pad * 2 - h * 0.1) / units);
+      if (o.big) { bigGlow(g, pad + w * 0.21, base - units * bw / 2, Math.max(units * bw * 0.62, bw * 0.85)); }
       drawStack(g, pad + w * 0.21, base, bw, o.layers.map(function (k) { return { k: k, cook: DONE[o.done].c }; }), { gap: gap, top: true });
     } else drawNugBox(g, pad + w * 0.2, base, Math.min(w * 0.27, h * 0.78));
     if (o.layers.length) flamesBadge(g, w * right, h - fs * 2.5 - 2, fs, DONE[o.done].f);
@@ -295,6 +299,7 @@
   // =====================================================================
   function iceFor(shifts) { return has(shifts, 'lod') && Math.random() < 0.4 ? rint(1, 3) : 0; }
   function burgerOrder(shifts) {
+    if (shifts >= BIG_AT && Math.random() < BIG_P) return bigOrder(shifts);
     var r = Math.random();
     if (has(shifts, 'zestaw') && r < (shifts - KIDS_AT < 2 ? 0.3 : 0.18)) return kidsOrder(shifts);
     if (has(shifts, 'nuggetsy') && r > (shifts - NUG_AT < 2 ? 0.72 : 0.8)) return nugOrder(shifts);
@@ -310,6 +315,30 @@
     var si = layers.indexOf('ser');
     if (shifts >= 1 && si > layers.indexOf('kotlet') && Math.random() < 0.35) { layers.splice(si, 1); layers.splice(layers.indexOf('kotlet'), 0, 'ser'); }   // cheese under the patty
     return { layers: layers, done: shifts < 1 ? 1 : rint(0, 2), drink: pick(DRINKS).k, size: shifts < 1 ? 1 : rint(0, 1), fries: shifts >= FRIES_AT && Math.random() < 0.6, nuggets: has(shifts, 'nuggetsy') && Math.random() < 0.2, ice: iceFor(shifts), kids: false, toy: null };
+  }
+  // the giant burger: 2 patties and 10 other layers (never the same twice in a row, at most two sauces)
+  function bigOrder(shifts) {
+    var ings = layersFor(shifts).map(function (i) { return i.k; }).filter(function (k) { return k !== 'kotlet'; }), mid = [], sauces = 0, tries = 0;
+    while (mid.length < BIG_N - 2 && tries++ < 200) {
+      var k = pick(ings);
+      if (k === mid[mid.length - 1] || (SAUCE[k] && sauces >= 2) || mid.filter(function (x) { return x === k; }).length >= 2) continue;
+      if (SAUCE[k]) sauces++;
+      mid.push(k);
+    }
+    var layers = ['kotlet'].concat(mid);
+    layers.splice(rint(4, layers.length - 3), 0, 'kotlet');
+    return { layers: layers, big: true, done: rint(0, 2), drink: pick(DRINKS).k, size: 1, fries: shifts >= FRIES_AT, nuggets: false, ice: iceFor(shifts), kids: false, toy: null };
+  }
+  // a golden glow with twinkling stars behind the giant burger (ticket, pattern card)
+  function bigGlow(g, x, y, r) {
+    var gr = g.createRadialGradient(x, y, r * 0.15, x, y, r);
+    gr.addColorStop(0, 'rgba(255,206,60,.95)'); gr.addColorStop(0.65, 'rgba(255,214,74,.5)'); gr.addColorStop(1, 'rgba(255,214,74,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    var t = REDUCED ? 0 : Date.now() / 1000;
+    for (var i = 0; i < 6; i++) {
+      var a = (i < 3 ? 0 : Math.PI) + (i % 3 - 1) * 0.75, tw = 0.6 + 0.4 * Math.sin(t * 3 + i * 1.7);
+      starPath(g, x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82, r * 0.11 * tw); g.fillStyle = '#ffd84a'; g.fill(); ink(g, Math.max(1, r * 0.02));
+    }
   }
   // a small burger with ketchup, small fries and a small drink, in a box with a toy
   function kidsOrder() { return { layers: ['kotlet', 'ketchup'], done: rint(0, 2), drink: pick(DRINKS).k, size: 0, fries: true, nuggets: false, ice: 0, kids: true, toy: pick(TOYS).k }; }
@@ -659,6 +688,7 @@
       }
       L.bw0 = L.bw;
       var o = S.ticket && S.ticket.order; if (o && o.kids) L.bw *= KIDS_W;   // the kids' burger is small
+      if (o && o.big) L.bw *= Math.min(1, 1.75 / (stackUnits(o.layers, 0) + 0.12));   // the giant one has to fit
       L.bins = bins; L.toys = toys; L.sayY = 6;
     },
     stackTop: function (S) { var L = S.L, y = L.by - BUN_B * L.bw; S.item.stack.forEach(function (l) { y -= TH[l.k] * L.bw; }); return y; },
@@ -671,10 +701,11 @@
       var P = L.pat;
       rr(g, P.x + 3, P.y + 5, P.w, P.h, 14); g.fillStyle = 'rgba(29,47,111,.14)'; g.fill();
       rr(g, P.x, P.y, P.w, P.h, 14); g.fillStyle = '#fffdf5'; g.fill(); ink(g, 3);
-      txt(g, 'Wzór', P.x + P.w / 2, P.y + 17, 22, MUTED);
+      if (o && o.big) txt(g, 'Wielki burger!', P.x + P.w / 2, P.y + 17, Math.min(22, P.w / 7), '#c27c00'); else txt(g, 'Wzór', P.x + P.w / 2, P.y + 17, 22, MUTED);
       if (o && o.layers.length) {
         var ph = o.kids ? P.h * 0.64 : P.h, gap = 0.05, units = stackUnits(o.layers, gap), pw = Math.min(P.w * 0.62 * (o.kids ? KIDS_W : 1), (ph - 50) / units);
         var next = -1; if (it && !it.stackDone) { next = it.stack.length; for (i = 0; i < it.stack.length; i++) if (it.stack[i].k !== o.layers[i]) next = -1; if (next >= o.layers.length) next = -1; }
+        if (o.big) { bigGlow(g, P.x + P.w * 0.56, P.y + 28 + (ph - 28) / 2, Math.min(P.w * 0.55, units * pw * 0.62)); }
         drawStack(g, P.x + P.w * 0.56, P.y + 28 + (ph - 28 + units * pw) / 2, pw, o.layers.map(function (k) { return { k: k, cook: DONE[o.done].c }; }), { gap: gap, top: true, mark: next });
         if (o.kids) {   // and the toy for the box
           var ts = Math.min(P.w * 0.5, P.h * 0.22), ty = P.y + P.h - ts * 0.75 - 8, tx = P.x + P.w * 0.56;
