@@ -317,6 +317,12 @@
         '<path d="M104 18 l-3 -6 M112 18 l3 -6" fill="none"' + D + '/><circle cx="108" cy="24" r="7" fill="' + P + '"' + O + '/>' +
         '<path d="M108 17 v14" stroke="' + INK + '" stroke-width="1.5"/><circle cx="105" cy="25" r="1.4" fill="#fff"/><circle cx="111" cy="27" r="1.4" fill="#fff"/>';
     },
+    jezyk: function () {
+      // the hedgehog of Jeżyk w biegu (Zwierzątko draws it with the same art), running right towards an apple
+      var p = petImg('jez', 14, 6, 80, 54, { eye: 'open', mouth: 'smile', t: 0.5, legs: 1.2 });
+      return p && sh(54, 30) + '<path d="M6 34 h10 M3 42 h12 M7 50 h8" stroke="' + INK + '" stroke-width="2.5" stroke-linecap="round" opacity=".35"/>' + p +
+        '<circle cx="106" cy="22" r="7" fill="' + R + '"' + O + '/><path d="M106 15 q1 -4 4 -5" fill="none"' + D + '/><path d="M107 13 q5 -3 7 1 q-5 2 -7 -1 z" fill="' + G + '"' + D + '/>';
+    },
     sciezki: function () {
       var p = runnerImg('fenek', 34, 6, 52, 58);
       return p && '<path d="M50 60 H70 L96 72 H24 Z" fill="#e2c08a"' + D + '/><path d="M57 60 L50 72 M63 60 L70 72" stroke="#fff8ea" stroke-width="2" stroke-dasharray="3 3"/>' +
