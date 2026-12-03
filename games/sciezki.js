@@ -6,9 +6,11 @@
  * next to one that was free a moment ago); stones, stumps and logs can also be jumped over. Hurdles and puddles (LOW) are jumped over, branches and flag lines
  * (HIGH) are slid under; now and then one of those runs across all three paths.
  * Every 500 m (ZONE) the land changes: twelve lands (THEMES: meadow, forest, cherry blossoms, beach, autumn park, desert,
- * Alps, winter, ice hills, candy land, volcano islands, night forest; then again from the start), each with its own sky,
+ * Alps, winter, ice hills, candy land, volcano islands, night forest) in a new random order every run (R.order, the first
+ * land too; after all twelve the same order again), each with its own sky,
  * horizon (hz), ground, path, trees at the sides (drawTree) and a little weather (amb: petals, leaves, snow, sparkles,
- * confetti, fireflies). The path bends left or right where the land changes, and once or twice more somewhere inside every
+ * confetti, fireflies). The beach has the sea along one side (water: the side; boats and buoys on it, palms and
+ * umbrellas on the sand). The path bends left or right where the land changes, and once or twice more somewhere inside every
  * land (bendsOf: random side, length and strength, never on the bend between two lands; the bends only change the view).
  * Now and then one path has a ramp up onto a long raised thing (a hay wagon, a toy train car or a wooden bridge, after the
  * land: THEMES[].plat) with a line of coins on top (addPlat). Running up the ramp lifts the runner on top (R.fl, the floor
@@ -376,7 +378,7 @@
     { name: 'Łąka', sky: ['#8fcdf7', '#e6f6ff'], hz: 'hills', hill: '#a9dc8c', grass: ['#8fd06b', '#86c862'], path: ['#e6c690', '#dfbd84'], edge: '#b8935a', trees: ['round', 'round', 'fir'], plat: { k: 'wagon' } },
     { name: 'Las', sky: ['#9ed3c4', '#eaf7ec'], hz: 'hills', hill: '#5f9f62', grass: ['#6fae6a', '#66a361'], path: ['#b99468', '#b08b5f'], edge: '#7a5a38', trees: ['fir', 'fir', 'fir', 'round'], plat: { k: 'bridge' } },
     { name: 'Japońskie wiśnie', sky: ['#9fd0f4', '#fdeef5'], hz: 'fuji', hill: '#b9c9e6', hill2: '#f3c3d8', grass: ['#b8e09a', '#afd78f'], path: ['#ecdccb', '#e4d3c0'], edge: '#b98f86', trees: ['sakura', 'sakura', 'sakura', 'lantern'], amb: 'petals', plat: { k: 'bridge', c: '#e0574a', c2: '#a8352c' } },
-    { name: 'Plaża', sky: ['#6fc3f5', '#dff4ff'], hz: 'sea', hill: '#4fa8e0', grass: ['#f6e3ad', '#f0da9f'], path: ['#c99a63', '#bd8e58'], edge: '#8a5a33', trees: ['palm'], plat: { k: 'bridge' } },
+    { name: 'Plaża', sky: ['#6fc3f5', '#dff4ff'], hz: 'sea', hill: '#4fa8e0', grass: ['#f6e3ad', '#f0da9f'], path: ['#c99a63', '#bd8e58'], edge: '#8a5a33', trees: ['palm', 'palm', 'umbrella'], water: -1, sea: ['#59b7ea', '#4fade2'], seaTrees: ['boat', 'buoy', 'buoy'], plat: { k: 'bridge' } },
     { name: 'Jesienny park', sky: ['#f6c690', '#fff2df'], hz: 'hills', hill: '#d9a057', grass: ['#c7b660', '#bead57'], path: ['#cbbcaa', '#c1b29f'], edge: '#8c7862', trees: ['autumn', 'autumn', 'autumn', 'fir'], amb: 'leaves', plat: { k: 'wagon' } },
     { name: 'Pustynia', sky: ['#79c4ef', '#fdf0cf'], hz: 'dunes', hill: '#eab56c', hill2: '#cf8a57', grass: ['#f3d394', '#ecc985'], path: ['#d8a565', '#cf9b5b'], edge: '#a8743e', trees: ['cactus', 'cactus', 'rock'], plat: { k: 'wagon' } },
     { name: 'Alpy', sky: ['#7dbbf0', '#eaf5ff'], hz: 'peaks', hill: '#9db3d4', hill2: '#86c06a', grass: ['#8ccf6a', '#83c562'], path: ['#d8c6a4', '#cfbd9a'], edge: '#9a8462', trees: ['alpfir', 'alpfir', 'alpfir', 'chalet'], plat: { k: 'train', c: '#e2533f', c2: '#4b5d82' } },
@@ -387,6 +389,7 @@
     { name: 'Nocny las', sky: ['#1b275a', '#40508f'], hz: 'forest', hill: '#2a4a63', hill2: '#1a3145', night: true, grass: ['#2f5c4a', '#2a5444'], path: ['#6c6a8e', '#656383'], edge: '#3a3858', trees: ['nightfir', 'nightfir', 'glowshroom'], amb: 'fireflies', plat: { k: 'train', c: '#3f6fb5', c2: '#2b3f66', lit: true } }
   ];
   var PLAT0 = { k: 'wagon' };
+  var SHORE = 2.9;   // the beach: where the sand ends and the sea starts, in lanes from the middle
   function drawCoin(g, t) {
     var w = Math.abs(Math.cos(t * 4));
     g.save(); g.scale(0.25 + 0.75 * w, 1);
@@ -415,6 +418,35 @@
       trunk(g, 40);
       [[-34, -70], [-22, -92], [22, -92], [34, -70]].forEach(function (q) { g.beginPath(); g.moveTo(0, -44); g.quadraticCurveTo(q[0] * 0.5, q[1] - 8, q[0], q[1] + 14); g.quadraticCurveTo(q[0] * 0.4, q[1] + 10, 0, -44); g.closePath(); g.fillStyle = '#3fae5f'; g.fill(); outline(g, 2); });
       ball(g, -4, -42, 4.5, '#8a5a33', 1.6); ball(g, 5, -41, 4.5, '#8a5a33', 1.6);
+    },
+    umbrella: function (g, v) {
+      var c = [['#e2533f', '#fff'], ['#3f86d8', '#fff'], ['#f2b51d', '#e2533f']][(v * 3) | 0], i;
+      line(g, [0, 0, 0, -70], 6, INK); line(g, [0, 0, 0, -70], 3, '#f6f1e4');
+      function dome() {
+        g.beginPath(); g.moveTo(-40, -56); g.bezierCurveTo(-38, -86, 38, -86, 40, -56);
+        for (i = 0; i < 5; i++) g.quadraticCurveTo(40 - i * 16 - 8, -50, 40 - (i + 1) * 16, -56);
+        g.closePath();
+      }
+      dome(); g.fillStyle = c[0]; g.fill();
+      g.save(); dome(); g.clip(); g.fillStyle = c[1];
+      for (i = -2; i <= 2; i += 2) { g.beginPath(); g.moveTo(0, -80); g.lineTo(i * 16 - 8, -48); g.lineTo(i * 16 + 8, -48); g.closePath(); g.fill(); }
+      g.restore(); dome(); outline(g, 2.2);
+      ball(g, 0, -80, 3, c[0], 1.4);
+      ball(g, 22, -8, 8, '#fff', 1.8); g.save(); g.beginPath(); g.arc(22, -8, 8, 0, TAU); g.clip(); g.fillStyle = '#e2533f'; g.fillRect(14, -11, 16, 3); g.fillStyle = '#3f86d8'; g.fillRect(14, -6, 16, 3); g.restore(); ball(g, 22, -8, 8, 'rgba(0,0,0,0)', 1.8);
+    },
+    boat: function (g, v) {
+      var hull = ['#e2533f', '#3f86d8', '#f2b51d'][(v * 3) | 0];
+      line(g, [0, -16, 0, -64], 3, INK);
+      tri(g, [3, -62, 3, -20, 30, -22], '#fff', 2); tri(g, [-3, -56, -3, -22, -22, -24], '#fdf3d0', 2);
+      g.beginPath(); g.moveTo(-34, -18); g.lineTo(34, -18); g.lineTo(24, 0); g.lineTo(-24, 0); g.closePath(); g.fillStyle = hull; g.fill(); outline(g, 2.2);
+      line(g, [-28, -10, 28, -10], 2, '#fff');
+      line(g, [-40, 3, -26, 1, -14, 4, 0, 1, 14, 4, 26, 1, 40, 3], 2.4, '#e9f8ff');
+    },
+    buoy: function (g, v) {
+      var c = v < 0.5 ? '#e2533f' : '#f08a24';
+      ell(g, 0, -8, 13, 11, c, 2); g.save(); g.beginPath(); g.ellipse(0, -8, 13, 11, 0, 0, TAU); g.clip(); g.fillStyle = '#fff'; g.fillRect(-14, -12, 28, 6); g.restore();
+      line(g, [0, -19, 0, -28], 2.5, INK); ball(g, 0, -30, 3, '#ffd23a', 1.4);
+      line(g, [-20, 2, -10, 0, 0, 2, 10, 0, 20, 2], 2.2, '#e9f8ff');
     },
     sakura: function (g) {
       [[0, 0, 0, -40, -14, -58], [0, -40, 15, -60]].forEach(function (b) { line(g, b, 10, INK); });
@@ -601,7 +633,9 @@
         bendsOf(Math.floor(dist / ZONE)).forEach(function (b) { var v = (dist - b.s) / b.len; if (v > 0 && v < 1) c += b.amp * Math.pow(Math.sin(Math.PI * v), 2); });
         return c;
       }
-      function themeOf(s) { return R ? THEMES[Math.floor(Math.max(0, s) / ZONE) % THEMES.length] : THEMES[0]; }
+      // every run visits the lands in its own random order (the first land too)
+      function landOrder() { var a = THEMES.map(function (t, i) { return i; }); for (var i = a.length - 1; i > 0; i--) { var j = (Math.random() * (i + 1)) | 0, t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+      function themeOf(s) { if (!R) return THEMES[0]; var n = Math.floor(Math.max(0, s) / ZONE) % THEMES.length; return THEMES[R.order ? R.order[n] : n]; }
 
       // ---------- state ----------
       var state = 'menu';   // menu | run | pause | over
@@ -612,11 +646,16 @@
         trees = []; from = from || 0;
         for (var s = from + 4; s < from + FAR + 10; s += rnd(4, 8)) trees.push(makeTree(s));
       }
-      function makeTree(s) { var side = Math.random() < 0.5 ? -1 : 1; return { s: s, x: side * rnd(2.5, 5.2), kind: pick(themeOf(s).trees), sc: rnd(0.9, 1.4), v: Math.random() }; }
+      function makeTree(s) {
+        var side = Math.random() < 0.5 ? -1 : 1, T = themeOf(s);
+        // the beach: boats and buoys on the sea, palms and umbrellas on the sand
+        if (T.water && side === T.water) return { s: s, x: side * rnd(SHORE + 0.9, 5.4), kind: pick(T.seaTrees), sc: rnd(0.8, 1.2), v: Math.random() };
+        return { s: s, x: side * rnd(2.5, 5.2), kind: pick(T.trees), sc: rnd(0.9, 1.4), v: Math.random() };
+      }
 
       function newRun() {
         R = { t: 0, dist: 0, v: speedAt(0), lane: 0, lx: 0, hearts: HEARTS, inv: 0, slow: 0, coins: 0, magnet: 0, obj: [], nextS: 34, free: [-1, 0, 1], rows: 0, fx: [], shake: 0, endT: 0, down: false, ended: false, lean: 0,
-          y: 0, vy: 0, fl: 0, drop: false, slide: 0, slideQ: false, hillX: 0, lastWall: true, hints: { low: 0, high: 0, ramp: 0 }, zone: 0, bends: {}, nextPlat: rnd(170, 280) };
+          y: 0, vy: 0, fl: 0, drop: false, slide: 0, slideQ: false, hillX: 0, lastWall: true, hints: { low: 0, high: 0, ramp: 0 }, zone: 0, bends: {}, nextPlat: rnd(170, 280), order: landOrder() };
         fill();
       }
       // rows of obstacles, always leaving a path that can be reached from the last free one
@@ -742,7 +781,7 @@
         if (R.slide > 0) R.slide -= dt;
         R.hillX += curveAt(R.dist) * R.v * dt * 7;
         var zn = Math.floor(R.dist / ZONE);
-        if (zn !== R.zone) { R.zone = zn; fx({ k: 'text', s: THEMES[zn % THEMES.length].name + '!', d: 1.8 }); ctx.sfx('star'); }
+        if (zn !== R.zone) { R.zone = zn; fx({ k: 'text', s: themeOf(zn * ZONE + 1).name + '!', d: 1.8 }); ctx.sfx('star'); }
         fill();
         for (i = R.obj.length - 1; i >= 0; i--) {
           o = R.obj[i]; var z = o.s - R.dist;
@@ -917,6 +956,8 @@
         [[cur, 1], [nxt, mix]].forEach(function (q) { if (q[1] <= 0) return; g.globalAlpha = q[1]; horizon(q[0]); });
         g.globalAlpha = 1;
         g.fillStyle = themeOf(dist + FAR).grass[0]; g.fillRect(0, HOR, LW, sy(P(FAR)) - HOR + 1);
+        var TF = themeOf(dist + FAR);
+        if (TF.water) { var fx0 = sx(TF.water * SHORE, P(FAR)), fyb = sy(P(FAR)) + 1; g.fillStyle = TF.sea[0]; g.fillRect(TF.water < 0 ? 0 : fx0, HOR, TF.water < 0 ? fx0 : LW - fx0, fyb - HOR); }
         // the ground in bands that slide towards us (each band in the colours of its own land), the path in the middle
         var band = 6, z0 = -(dist % band) - band, n = 0, first = Math.floor(dist / band), z;
         for (z = z0 + Math.ceil((FAR - z0) / band) * band; z >= z0; z -= band) {
@@ -925,6 +966,14 @@
           n = Math.round((z - z0) / band);
           var T = themeOf(dist + z + band / 2), pa = P(za), pb = P(zb), ya = sy(pa), yb = sy(pb), sh = (first + n) % 2;
           g.fillStyle = T.grass[sh]; g.fillRect(0, yb - 0.5, LW, ya - yb + 1);
+          if (T.water) {
+            // the sea along one side: from the shore line to the edge of the screen, white foam on the shore
+            var ex = T.water < 0 ? -40 : LW + 40, wa = sx(T.water * SHORE, pa), wb = sx(T.water * SHORE, pb);
+            g.fillStyle = T.sea[sh];
+            g.beginPath(); g.moveTo(ex, ya + 0.5); g.lineTo(wa, ya + 0.5); g.lineTo(wb, yb - 0.5); g.lineTo(ex, yb - 0.5); g.closePath(); g.fill();
+            if ((first + n) % 3 === 0) { var wx = sx(T.water * (SHORE + 1.2 + ((first + n) % 7) * 0.35), pa); line(g, [wx - 14 * pa * U, ya - 2, wx, ya - 5 * pa * U, wx + 14 * pa * U, ya - 2], Math.max(1, 2 * pa * U), 'rgba(255,255,255,.7)'); }
+            line(g, [wa, ya, wb, yb], Math.max(2, 5 * pa * U), '#ffffff');
+          }
           g.fillStyle = T.path[sh];
           g.beginPath(); g.moveTo(sx(-1.55, pa), ya + 0.5); g.lineTo(sx(1.55, pa), ya + 0.5); g.lineTo(sx(1.55, pb), yb - 0.5); g.lineTo(sx(-1.55, pb), yb - 0.5); g.closePath(); g.fill();
           line(g, [sx(-1.55, pa), ya, sx(-1.55, pb), yb], 2.5, T.edge); line(g, [sx(1.55, pa), ya, sx(1.55, pb), yb], 2.5, T.edge);
@@ -1265,6 +1314,8 @@
         start: start, move: move, jump: jump, slide: slide, TYPE: TYPE, god: function (on) { god = on !== false; }, speed: function (k) { timeScale = k == null ? 1 : k; },
         step: function (sec) { for (var t = 0; t < sec; t += 0.025) update(0.025); draw(); },
         // jump the run to a distance (e.g. into another land: goto(n * 500 + 100)); clears what lies ahead
+        // set the order of the lands for this run (indexes into THEMES)
+        order: function (a) { if (!R) start(); R.order = a; seedTrees(R.dist); },
         goto: function (d) {
           if (!R) start();
           R.dist = d; R.zone = Math.floor(d / ZONE); R.obj = []; R.free = [-1, 0, 1]; R.lastWall = true; R.nextS = d + 30; R.nextPlat = d + 200;
