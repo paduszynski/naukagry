@@ -1676,6 +1676,26 @@
     });
   }
 
+  // needs over real time (also used by NG.petArt.feed while the game is closed): bedV / toysV are the
+  // values of the "bed" and "toys" home upgrades
+  function settleNeeds(p, now, bedV, toysV) {
+    var dt = (now - p.t) / 3600000;
+    if (dt < 0 || !p.home) { p.t = now; return; }      // on the meadow nothing drops
+    if (dt < 1e-6) return;
+    NEEDS.forEach(function (k) {
+      var v = p.needs[k];
+      if (p.asleep) v += k === 'sleep' ? SLEEP_GAIN_H * bedV * dt : -RATES[k] * 0.5 * toysV * dt;
+      else v -= RATES[k] * toysV * dt;
+      p.needs[k] = clamp(v, MIN_NEED, 100);
+    });
+    p.t = now;
+  }
+  function upVOf(save, k) {
+    var up = save && save.up && typeof save.up === 'object' ? save.up : {}, off = save && save.off && typeof save.off === 'object' ? save.off : {};
+    return UPB[k].v[off[k] ? 0 : clamp(up[k] | 0, 0, UPB[k].v.length - 1)];
+  }
+  var RESTO_FOOD = [0, 30, 40, 50];                          // a restaurant meal by its stars: about one paid feeding
+
   // ---------- visiting pets (Pokoik draws one of them walking around the room) ----------
   NG.petArt = {
     // the saved pets: [{ id, sp, stage, name, home, wear }], wear limited to what the child owns in Jeżyk w biegu
@@ -1696,7 +1716,30 @@
     geo: function (pet, pose) { return geo(pet.sp, pet.stage, pose); },
     size: function (pet) { return sizeK(pet.sp); },
     hops: function (pet) { return !!SP[pet.sp].hops; },
-    fem: function (pet) { return fem(pet.name); }
+    fem: function (pet) { return fem(pet.name); },
+    // the species' look (colours, ears, tail, markings; see SP) for games that draw the pets from another side
+    spec: function (sp) { return SP[sp] || null; },
+    species: function () { return SP_ORDER.slice(); },
+    // a meal in a restaurant (quality 1..3 = the dish's stars): fills the pet's "brzuszek" like one paid feeding.
+    // The needs are first brought up to now (as the game does), so nothing is lost or counted twice. No growth points.
+    feed: function (petId, quality) {
+      var z;
+      try { z = JSON.parse(localStorage.getItem('naukagry.zwierzak')); } catch (e) { z = null; }
+      if (!z || !Array.isArray(z.pets)) return false;
+      var p = null;
+      z.pets.forEach(function (q) { if (!p && q && typeof q === 'object' && String(q.id) === String(petId)) p = q; });
+      if (!p) return false;
+      var now = Date.now(), q = clamp(Math.round(+quality) || 1, 1, 3);
+      if (!p.needs || typeof p.needs !== 'object') p.needs = {};
+      NEEDS.forEach(function (k) { var v = +p.needs[k]; p.needs[k] = isFinite(v) ? clamp(v, MIN_NEED, 100) : 80; });
+      if (!isFinite(+p.t) || +p.t <= 0) p.t = now;
+      p.home = p.home !== false;
+      settleNeeds(p, now, upVOf(z, 'bed'), upVOf(z, 'toys'));
+      p.needs.food = clamp(p.needs.food + RESTO_FOOD[q], MIN_NEED, 100);
+      p.resto = now;                                         // the pet tells about it next time in the house
+      try { localStorage.setItem('naukagry.zwierzak', JSON.stringify(z)); } catch (e) { return false; }
+      return true;
+    }
   };
 
   NG.register('zwierzak', {
@@ -1881,18 +1924,7 @@
       function isMini(m) { return !!MG[m || mode]; }
 
       // ---------- needs over real time ----------
-      function settleP(p, now) {
-        var dt = (now - p.t) / 3600000;
-        if (dt < 0 || !p.home) { p.t = now; return; }      // on the meadow nothing drops
-        if (dt < 1e-6) return;
-        NEEDS.forEach(function (k) {
-          var v = p.needs[k];
-          if (p.asleep) v += k === 'sleep' ? SLEEP_GAIN_H * upV('bed') * dt : -RATES[k] * 0.5 * upV('toys') * dt;
-          else v -= RATES[k] * upV('toys') * dt;
-          p.needs[k] = clamp(v, MIN_NEED, 100);
-        });
-        p.t = now;
-      }
+      function settleP(p, now) { settleNeeds(p, now, upV('bed'), upV('toys')); }
       function settle(now) { save.pets.forEach(function (p) { settleP(p, now); }); }
       function addNeed(p, k, n, cap) {
         if (!p) return;
@@ -1964,12 +1996,21 @@
       // ---------- layout ----------
       function floorY(k) { return FY + (LH - FY) * (0.3 + 0.48 * k); }
       function crowd() { var n = homePets().length; return n <= 1 ? 1 : n === 2 ? 0.86 : n === 3 ? 0.76 : 0.68; }
-      function petScale(p) {
-        var r = R(p), k = clamp((r.y - floorY(0)) / Math.max(1, floorY(1) - floorY(0)), 0, 1);
+      function petScale0(p, y) {
+        var k = clamp((y - floorY(0)) / Math.max(1, floorY(1) - floorY(0)), 0, 1);
         return HS * crowd() * (0.9 + 0.12 * k) * sizeK(p.sp);
       }
+      // a pet snuggled into a shared bed is a bit smaller (it shrinks as it gets there) so up to four fit
+      function petScale(p) {
+        var r = R(p), s = petScale0(p, r.y);
+        if (p.asleep && p.home) {
+          var sp = nests()[p.id];
+          if (sp && sp.k < 1) s *= 1 - (1 - sp.k) * clamp(1 - (Math.hypot(r.x - sp.x, r.y - sp.y) - 4) / 40, 0, 1);
+        }
+        return s;
+      }
       // how far from the walls a pet must stay so its tail or nose never leaves the screen
-      function edge(p) { var G = geo(p.sp, p.stage); return Math.min(LW / 2 - 4, Math.max(LW * 0.14, Math.max(-G.x0, G.x1) * petScale(p) + 4)); }
+      function edge(p) { var G = geo(p.sp, p.stage); return Math.min(LW / 2 - 4, Math.max(LW * 0.14, Math.max(-G.x0, G.x1) * petScale0(p, R(p).y) + 4)); }
       function placePet(p, i, n) {
         var r = R(p);
         r.x = LW * (n <= 1 ? 0.5 : 0.25 + 0.5 * i / (n - 1)); r.y = floorY(n <= 1 ? 0.45 : [0.55, 0.25, 0.8][i % 3]);
@@ -1993,6 +2034,9 @@
           var mg = edge(p); r.x = clamp(r.x, mg, LW - mg); r.tx = clamp(r.tx, mg, LW - mg);
           r.y = clamp(r.y, floorY(0), floorY(1)); r.ty = clamp(r.ty, floorY(0), floorY(1));
         });
+        // sleepers are already in their places (in a bed or on the floor) and don't slide there after a resize
+        nestC = null;
+        hp.forEach(function (p) { if (p.asleep) { var r = R(p), sp = sleepSpot(p); r.x = r.tx = sp.x; r.y = r.ty = sp.y; if (sp.face) r.face = sp.face; } });
         if (GS && MG[mode] && MG[mode].layout) MG[mode].layout();
         if (decoSel) placeTools();
         if (!raf) draw();
@@ -2526,13 +2570,56 @@
       }
 
       // ---------- sleep ----------
-      function sleepSpot(p) {
-        var zs = homePets().filter(function (q) { return q.asleep; }), i = Math.max(0, zs.indexOf(p)), n = Math.max(1, zs.length);
-        // pet beds first (left to right): the pet lies in it, the front rim drawn over it
-        var beds = bedSpots();
-        if (i < beds.length) { var b = beds[i], mg = edge(p); return { x: clamp(b.p.x, mg, LW - mg), y: b.p.y - 14 * IS, bed: b.it.id }; }
-        return { x: LW * (0.5 + (i - (n - 1) / 2) * (n > 3 ? 0.21 : 0.27)), y: floorY(0.42) };
+      // One pet bed (legowisko) holds up to 4 sleepers snuggled together; with more beds they share them out; when every
+      // bed is full (or there is none) the rest sleep on the floor.
+      // nest[petId] = { bed: item id, slot: 0..BED_SLOTS-1 } keeps a pet in its place while it sleeps; a slot is
+      // free again as soon as its pet is awake, gone to the meadow or the bed is put away.
+      // NEST[n]: where n pets sharing a bed lie (bed units from the bed's foot, the pet's feet), f facing (0 = keep),
+      // w the pet's width as a part of the bed's width (0 = its normal size), z drawing order (back to front).
+      var BED_SLOTS = 4, nest = {}, nestC = null, nestK = '';
+      var NEST = [null,
+        [{ x: 0, y: -14, f: 0, w: 0, z: 0 }],
+        [{ x: -18, y: -18, f: 1, w: 0.62, z: 0 }, { x: 18, y: -15, f: -1, w: 0.62, z: 1 }],
+        [{ x: -20, y: -24, f: 1, w: 0.54, z: 0 }, { x: 20, y: -23, f: -1, w: 0.54, z: 1 }, { x: 2, y: -12, f: 1, w: 0.56, z: 2 }],
+        [{ x: -19, y: -31, f: 1, w: 0.5, z: 0 }, { x: 19, y: -30, f: -1, w: 0.5, z: 1 }, { x: -29, y: -12, f: -1, w: 0.5, z: 2 }, { x: 29, y: -11, f: 1, w: 0.5, z: 3 }]
+      ];
+      // where every sleeping pet at home lies: { petId: { x, y, bed, k (scale), face, z } }, worked out once a frame
+      function nests() {
+        var key = T + ',' + LW + ',' + LH;
+        if (nestC && nestK === key) return nestC;
+        var beds = bedSpots(), B = {}, keep = {}, loose = [], out = {};
+        beds.forEach(function (b) { B[b.it.id] = { b: b, used: [] }; });
+        var zs = homePets().filter(function (q) { return q.asleep; });
+        zs.forEach(function (q) { var n = nest[q.id]; if (n && B[n.bed] && n.slot < BED_SLOTS && !B[n.bed].used[n.slot]) { B[n.bed].used[n.slot] = q; keep[q.id] = n; } });
+        function cnt(bb) { return bb.used.filter(Boolean).length; }
+        zs.forEach(function (q) {
+          if (keep[q.id]) return;
+          // a new sleeper goes to the emptiest bed (the leftmost of equals), into its first free slot
+          var best = null;
+          beds.forEach(function (b) { var bb = B[b.it.id]; if (cnt(bb) < BED_SLOTS && (!best || cnt(bb) < cnt(best))) best = bb; });
+          if (!best) { loose.push(q); return; }
+          for (var sl = 0; sl < BED_SLOTS; sl++) if (!best.used[sl]) { best.used[sl] = q; keep[q.id] = { bed: best.b.it.id, slot: sl }; return; }
+        });
+        nest = keep;
+        beds.forEach(function (b) {
+          var ps = B[b.it.id].used.filter(Boolean), n = ps.length;
+          ps.forEach(function (q, i) {
+            var L = NEST[n][i], y = b.p.y + L.y * IS, x, k = 1;
+            if (n === 1) { var mg = edge(q); x = clamp(b.p.x, mg, LW - mg); }
+            else {
+              x = b.p.x + L.x * IS;
+              var G = geo(q.sp, q.stage, 'sleep');
+              k = Math.min(1, L.w * b.p.d.w / ((G.x1 - G.x0) * petScale0(q, y)));
+            }
+            out[q.id] = { x: x, y: y, bed: b.it.id, k: k, face: L.f, z: L.z };
+          });
+        });
+        var m = loose.length;
+        loose.forEach(function (q, i) { out[q.id] = { x: LW * (0.5 + (i - (m - 1) / 2) * (m > 3 ? 0.21 : 0.27)), y: floorY(0.42), k: 1, face: 0, z: 0 }; });
+        nestK = key; nestC = out;
+        return out;
       }
+      function sleepSpot(p) { var r = R(p); return nests()[p.id] || { x: r.x, y: r.y, k: 1, face: 0, z: 0 }; }
       function startSleep() {
         var p = sel();
         if (mode !== 'home' || food || !p || p.asleep) return;
@@ -2540,7 +2627,7 @@
         var friends = homePets().filter(function (q) { return q !== p && !q.asleep && q.needs.sleep < 60 && !(rt[q.id] && rt[q.id].belly > 0); });
         stopPlay();
         [p].concat(friends).forEach(function (q) { var r = R(q); q.asleep = true; r.wakeT = -1; r.walking = false; r.belly = 0; r.roll = 0; grow(q, 'sleep'); });
-        duo = null;
+        duo = null; nestC = null;
         ctx.sfx('close'); ctx.sticker('sleep'); cared(); persist();
         setMode('home'); renderChips();
         say(p, 'Dobranoc!', 1.6);
@@ -2549,7 +2636,7 @@
       function wake(p, rested) {
         if (!p || !p.asleep) return;
         settleP(p, Date.now());
-        p.asleep = false; persist();
+        p.asleep = false; nestC = null; persist();
         var r = R(p); r.hop = 0; r.happy = rested ? 1.6 : 0; r.wakeT = -1;
         ctx.sfx('open');
         if (mode === 'home' && p === sel()) { buildBar(); updateHud(); syncMusic(); }
@@ -2952,6 +3039,15 @@
       // ---------- petting ----------
       function petAt(px, py) {
         var list = homePets().slice().sort(function (a, b) { return R(b).y - R(a).y; });
+        // pets snuggled in a bed overlap: first a tighter test (head or body) from the front one back
+        var zz = nests();
+        for (var j = 0; j < list.length; j++) {
+          var q = list[j], sq = zz[q.id];
+          if (!q.asleep || !sq || !sq.bed) continue;
+          var rq = R(q), ks = petScale(q), Gq = geo(q.sp, q.stage, 'sleep');
+          var qx = (px - rq.x) / (ks * rq.face), qy = (py - rq.y) / ks;
+          if (Math.hypot(qx - Gq.hx, qy - Gq.hy) < Gq.hr * 1.3 || Math.pow((qx - Gq.cx) / (Gq.rx + 3), 2) + Math.pow((qy - Gq.cy) / (Gq.ry + 3), 2) < 1) return q;
+        }
         for (var i = 0; i < list.length; i++) {
           var p = list[i], r = R(p), s = petScale(p), G = geo(p.sp, p.stage, poseOf(p));
           var lx = (px - r.x) / (s * r.face), ly = (py - petY(p)) / s;
@@ -4401,7 +4497,7 @@
       }
       function sleepTick(p, r, dt) {
         p.needs.sleep = Math.min(100, p.needs.sleep + SLEEP_GAIN_S * upV('bed') * dt);
-        var sp = sleepSpot(p); moveTo(p, r, sp.x, sp.y, dt, 2.5); r.walking = false;
+        var sp = sleepSpot(p); if (moveTo(p, r, sp.x, sp.y, dt, 2.5) && sp.face) r.face = sp.face; r.walking = false;
         r.zT -= dt;
         if (r.zT <= 0) { r.zT = 1.1 + Math.random() * 0.3; var s = petScale(p); parts.push({ kind: 'z', x: r.x + 14 * s, y: r.y - 28 * s, vx: 14, vy: -26, t: 0, life: 2.4, r: 14 + Math.random() * 8 }); }
         if (p.needs.sleep >= 100 && r.wakeT < 0) r.wakeT = 1.6;
@@ -4734,13 +4830,17 @@
         } else {
           drawRoom();
           // pets and standing things by depth (a pet asleep in a bed: bed, pet, then the bed's front rim)
-          var ents = standing(), byItem = {};
+          var ents = standing(), byItem = {}, fronts = {};
           ents.forEach(function (e) { byItem[e.it.id] = e; });
           hp.forEach(function (p) {
             var r = R(p), e = { k: r.y, p: p };
             if (p.asleep) {
+              // pets snuggled in one bed: back ones first, then the front ones, then the bed's rim once
               var sp = sleepSpot(p), be = sp.bed && byItem[sp.bed];
-              if (be && Math.abs(r.x - sp.x) < 6 && Math.abs(r.y - sp.y) < 6) { e.k = be.k + 0.01; ents.push({ k: be.k + 0.02, front: be.it, ip: be.ip }); }
+              if (be && Math.abs(r.x - sp.x) < 6 && Math.abs(r.y - sp.y) < 6) {
+                e.k = be.k + 0.01 + sp.z * 0.001;
+                if (!fronts[sp.bed]) { fronts[sp.bed] = 1; ents.push({ k: be.k + 0.02, front: be.it, ip: be.ip }); }
+              }
             }
             ents.push(e);
           });
@@ -4916,6 +5016,18 @@
         burst('heart', R(first).x, R(first).y - 40 * petScale(first), 5);
         if (minNeed(first) < 45) { var lk0 = lowest(first); later(function () { if (mode === 'home' && !speech && !food && !first.asleep) say(first, needSay(lk0, first.needs[lk0]), 2.6); }, 3200); }
       } else if (first) say(first, pick(['Cześć!', 'Hej, to Ty!', 'Hura, jesteś!']), 1.8);
+      // a pet that ate in a restaurant (NG.petArt.feed) tells about it once it is home and awake
+      (function () {
+        var fed = homePets().filter(function (p) { return p.resto && !p.asleep; });
+        if (!fed.length || !save.seenLvl) return;
+        var p = fed.indexOf(first) >= 0 ? first : fed[0];
+        fed.forEach(function (q) { delete q.resto; });
+        later(function () {
+          if (mode !== 'home' || food || !p.home || p.asleep) return;
+          var r = R(p); r.hop = 0; r.happy = 1.6;
+          say(p, vb(p.name, 'Byłem', 'Byłam') + ' w restauracji! Mniam!', 2.6);
+        }, 2400);
+      })();
       persist();
 
       return {

@@ -8,7 +8,9 @@
  * oven until the needle is in the frame (Piec), swipe to cut (Krojenie), serve (Podaj). No fail state and no
  * timer that punishes: a slow pizza only misses a small bonus.
  * Economy: a shift costs 50 ★; every guest tips 2–6 ★ (ctx.refund), a perfect shift returns 30 ★.
- * Toppings unlock with shifts played (see TOPS[].at), orders grow slowly (pizzaOrder).
+ * Toppings unlock with shifts played (see TOPS[].at), orders grow slowly (pizzaOrder). From MARG_AT shifts some orders
+ * are a Margherita (no toppings); from ZAP_AT some are a zapiekanka (order.dish 'zap'): a baguette base ('bagietka'),
+ * cheese and mushrooms (ham, chives), the same oven, then a ketchup zig-zag at the Krojenie station (shown as "Keczup").
  * Every ticket has its own dish (ticket.item), so a second order can be started while the first one bakes:
  * tap a ticket on the rail, or just walk to a station (go() picks the ticket that has work there).
  * Other restaurants live in their own files (restauracje-burger.js, restauracje-lody.js) and join through
@@ -69,6 +71,7 @@
   function txt(g, s, x, y, size, col, align, base) {
     g.font = Math.round(size) + 'px ' + FONT; g.fillStyle = col || INK; g.textAlign = align || 'center'; g.textBaseline = base || 'middle'; g.fillText(s, x, y);
   }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function smallCanvas(w, h) { var dpr = Math.min(3, window.devicePixelRatio || 1), c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.width = w + 'px'; c.style.height = h + 'px'; var g = c.getContext('2d'); g.scale(dpr, dpr); return { c: c, g: g }; }
 
@@ -114,10 +117,19 @@
     { k: 'papryka', n: 'papryka', at: 2 },
     { k: 'szynka', n: 'szynka', at: 3 },
     { k: 'ananas', n: 'ananas', at: 4 },
+    { k: 'szczypior', n: 'szczypiorek', at: 5, zap: 1 },   // zap: only on zapiekanki
     { k: 'kukurydza', n: 'kukurydza', at: 6 },
     { k: 'bazylia', n: 'bazylia', at: 8 }
   ];
   var TOPB = {}; TOPS.forEach(function (t) { TOPB[t.k] = t; });
+  // Zapiekanka: half a baguette with cheese and mushrooms (ham, chives), baked, then a ketchup zig-zag instead of cutting
+  var ZAP_AT = 5, ZAP_P = 0.28, ZAP_TOPS = ['grzyby', 'szynka', 'szczypior'], MARG_AT = 2, MARG_P = 0.18, KETCHUP = '#d62a1e';
+  var BAG_H = 0.44;   // the baguette's half-height in pizza units (its half-length is 1)
+  var KETCHUP_ICON = '<path d="M12 6 a4 4 0 0 1 4 -4 h8 a4 4 0 0 1 4 4 v12 l-6 6 h-4 l-6 -6 z" fill="#d62a1e" stroke="#1d2f6f" stroke-width="2.5" stroke-linejoin="round"/><rect x="15" y="8" width="10" height="6" rx="2" fill="#fff"/><rect x="18" y="24" width="4" height="4" rx="1" fill="#fff" stroke="#1d2f6f" stroke-width="2"/><path d="M8 33 l6 -2 l6 4 l6 -4 l6 2" fill="none" stroke="#d62a1e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>';
+  function isZap(x) { return !!x && x.dish === 'zap'; }
+  // the dish's name in a sentence: 0 nominative, 1 accusative
+  function dn(x, c) { return isZap(x) ? ['Zapiekanka', 'zapiekankę'][c || 0] : ['Pizza', 'pizzę'][c || 0]; }
+  function isMarg(o) { return !!o && !isZap(o) && !o.tops.length; }
   var DONE = [{ n: 'lekko', c: 0.3, f: 1 }, { n: 'średnio', c: 0.55, f: 2 }, { n: 'mocno', c: 0.8, f: 3 }];
   var CRUST = [[0, '#f5ddb0'], [0.3, '#efc57e'], [0.55, '#de9f52'], [0.8, '#b8733a'], [1, '#8d5126']];
   function crustCol(b) {
@@ -126,6 +138,8 @@
     return CRUST[CRUST.length - 1][1];
   }
   function unlockedTops(shifts) { return TOPS.filter(function (t) { return shifts >= t.at; }); }
+  function pizzaTops(shifts) { return unlockedTops(shifts).filter(function (t) { return !t.zap; }); }
+  function zapTops(shifts) { return unlockedTops(shifts).filter(function (t) { return ZAP_TOPS.indexOf(t.k) >= 0; }); }
   // pizza bases: round, round with cheese baked into the rim, heart. at: shifts played before the base appears
   var BASES = [{ k: 'round', n: 'okrągła', at: 0 }, { k: 'wulkan', n: 'wulkan', at: 1 }, { k: 'serce', n: 'serce', at: 2 }];
   var BASEB = {}; BASES.forEach(function (b) { BASEB[b.k] = b; });
@@ -142,11 +156,13 @@
   })();
   // the outline of a base scaled to r, around (x, y)
   function basePath(g, base, x, y, r) {
+    if (base === 'bagietka') { var hh = r * BAG_H; rr(g, x - r, y - hh, 2 * r, 2 * hh, hh * 0.95); return; }
     if (base !== 'serce') { circle(g, x, y, r); return; }
     g.beginPath(); HEART.forEach(function (q, i) { g[i ? 'lineTo' : 'moveTo'](x + q[0] * r, y + q[1] * r); }); g.closePath();
   }
   // is (x, y) (pizza units) inside the base scaled to f
   function inBase(base, x, y, f) {
+    if (base === 'bagietka') { var hh = f * BAG_H; return Math.hypot(Math.max(0, Math.abs(x) - (f - hh)), y) <= hh; }
     if (base !== 'serce') return Math.hypot(x, y) <= f;
     x /= f; y /= f;
     for (var i = 0, j = HEART.length - 1, in_ = false; i < HEART.length; j = i++) {
@@ -209,6 +225,14 @@
         rr(g, p[0] * s - 0.4 * s, p[1] * s - 0.36 * s, 0.8 * s, 0.72 * s, 0.28 * s); g.fillStyle = '#ffd23f'; g.fill(); ink(g, lw * 0.85);
         circle(g, p[0] * s - 0.12 * s, p[1] * s - 0.1 * s, 0.1 * s); g.fillStyle = '#fff3b0'; g.fill();
       });
+    } else if (k === 'szczypior') {
+      // a pinch of chopped chives: little green rings
+      [[-0.45, 0.2, 0.3], [0.4, 0.28, -0.4], [0.02, -0.38, 1.1], [0.05, 0.42, 0.2]].forEach(function (p) {
+        g.save(); g.translate(p[0] * s, p[1] * s); g.rotate(p[2]);
+        rr(g, -0.36 * s, -0.2 * s, 0.72 * s, 0.4 * s, 0.2 * s); g.fillStyle = '#4fb34a'; g.fill(); ink(g, lw * 0.8);
+        g.beginPath(); g.ellipse(0.22 * s, 0, 0.09 * s, 0.13 * s, 0, 0, 7); g.fillStyle = '#b9e88f'; g.fill();
+        g.restore();
+      });
     } else if (k === 'bazylia') {
       g.beginPath(); g.moveTo(-s, 0.1 * s); g.bezierCurveTo(-0.4 * s, -0.85 * s, 0.6 * s, -0.7 * s, s, -0.05 * s);
       g.bezierCurveTo(0.5 * s, 0.7 * s, -0.5 * s, 0.75 * s, -s, 0.1 * s); g.closePath();
@@ -229,8 +253,39 @@
     sh.forEach(function (p, i) { g.save(); g.translate(x + p[0] * s, y + p[1] * s); g.rotate(p[2]); rr(g, -s * 0.22, -s * 0.07, s * 0.44, s * 0.14, s * 0.07); g.fillStyle = i % 2 ? '#ffe38a' : '#f9cc39'; g.fill(); g.restore(); });
   }
 
+  // a ketchup zig-zag along the baguette (pizza units), for order pictures and guides
+  function zigzag(n) { var p = []; for (var i = 0; i <= n; i++) p.push({ x: -0.78 + 1.56 * i / n, y: (i % 2 ? 1 : -1) * BAG_H * 0.5 }); return p; }
+  function drawKetchup(g, strokes, R, thin) {
+    var lw = R * (thin ? 0.045 : 0.065);
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+    [[lw + (thin ? 1.5 : 3), '#7a1612'], [lw, KETCHUP], [lw * 0.3, 'rgba(255,170,150,.75)']].forEach(function (pen, j) {
+      g.strokeStyle = pen[1]; g.lineWidth = Math.max(j === 2 ? 1 : 2, pen[0]);
+      strokes.forEach(function (s) {
+        if (!s.length) return;
+        g.beginPath(); s.forEach(function (p, i) { g[i ? 'lineTo' : 'moveTo'](p.x * R + (j === 2 ? -R * 0.012 : 0), p.y * R + (j === 2 ? -R * 0.015 : 0)); });
+        if (s.length === 1) g.lineTo(s[0].x * R + 0.1, s[0].y * R);
+        g.stroke();
+      });
+    });
+    g.restore();
+  }
+  // the ordered zapiekanka as a picture: baguette, cheese, toppings in two rows, ketchup on top
+  function drawOrderZap(g, o, x, y, R) {
+    var b = DONE[o.done].c;
+    basePath(g, 'bagietka', x, y, R); g.fillStyle = crustCol(b + 0.15); g.fill(); ink(g, Math.max(1.5, R * 0.05));
+    basePath(g, 'bagietka', x, y, R * 0.86); g.fillStyle = mix('#ffd95a', '#e2a24a', b * 0.6); g.fill();
+    var list = []; o.tops.forEach(function (t) { for (var j = 0; j < t.n; j++) list.push(t.k); });
+    var n = list.length, pr = R * (n > 8 ? 0.14 : 0.16);
+    list.forEach(function (k, i) {
+      var row = i % 2, col = Math.floor(i / 2), cols = Math.ceil(n / 2);
+      var px = x + R * (cols > 1 ? -0.7 + 1.4 * col / (cols - 1) : 0) + (row ? R * 0.1 : 0), py = y + (row ? 1 : -1) * R * BAG_H * 0.38;
+      g.save(); g.translate(px, py); g.rotate(i * 1.3); drawTop(g, k, pr); g.restore();
+    });
+    g.save(); g.translate(x, y); drawKetchup(g, [zigzag(5)], R * 0.9, true); g.restore();
+  }
   // the ordered pizza as a picture (tickets, the speech bubble)
   function drawOrderPizza(g, o, x, y, R) {
+    if (isZap(o)) { drawOrderZap(g, o, x, y, R); return; }
     var b = DONE[o.done].c, base = o.base || 'round', heart = base === 'serce';
     basePath(g, base, x, y, R); g.fillStyle = crustCol(b); g.fill(); ink(g, Math.max(1.5, R * 0.05));
     basePath(g, base, x, y, R * INNER); g.fillStyle = SAUCE; g.fill();
@@ -259,18 +314,37 @@
   function drawOrder(g, o, w, h, opt) {
     opt = opt || {};
     var pad = Math.max(4, h * 0.06), R = Math.min(h / 2 - pad - h * 0.04, w * 0.27);
-    var px = pad + R + 2, py = h / 2 - h * 0.04;
-    drawOrderPizza(g, o, px, py, R);
-    // flames badge (bottom-left of the pizza)
+    var px = pad + R + 2, py = h / 2 - h * 0.04, zap = isZap(o);
     var fs = R * 0.2, bw = fs * 6.4, bh = fs * 2.5, bx = px - R * 0.95, by = py + R * 0.62;
+    if (zap) {
+      // the name on top, the baguette in the middle, the flames under it
+      var ls = Math.min(h * 0.19, R * 0.46);
+      txt(g, 'Zapiekanka', pad, pad + ls * 0.55, ls, '#b5532a', 'left');
+      py = clamp(h * 0.53, pad + ls + R * BAG_H + 2, h - pad - bh - R * BAG_H - 2);
+      drawOrderPizza(g, o, px, py, R);
+      by = Math.min(h - pad - bh, py + R * BAG_H + 3);
+    } else drawOrderPizza(g, o, px, py, R);
+    // flames badge (bottom-left of the pizza)
     rr(g, bx, by, bw, bh, bh / 2); g.fillStyle = '#fff'; g.fill(); ink(g, Math.max(1, fs * 0.22));
     for (var i = 0; i < 3; i++) flame(g, bx + bh * 0.5 + i * fs * 1.9, by + bh * 0.5, fs * 0.82, i < DONE[o.done].f);
     // slices badge (bottom-right)
-    var sr = R * 0.36, sx = px + R * 0.78, sy = py + R * 0.74;
-    circle(g, sx, sy, sr); g.fillStyle = '#fff'; g.fill(); ink(g, Math.max(1, sr * 0.12));
-    txt(g, String(o.slices), sx, sy + sr * 0.06, sr * 1.45, INK);
+    if (!zap) {
+      var sr = R * 0.36, sx = px + R * 0.78, sy = py + R * 0.74;
+      circle(g, sx, sy, sr); g.fillStyle = '#fff'; g.fill(); ink(g, Math.max(1, sr * 0.12));
+      txt(g, String(o.slices), sx, sy + sr * 0.06, sr * 1.45, INK);
+    }
     // topping rows
     var x0 = px + R + pad * 1.6, cw = w - x0 - pad, n = o.tops.length, rowH = Math.min((h - pad * 2) / Math.max(2, n), h * 0.36);
+    if (!n) {
+      // Margherita: just sauce and cheese
+      var ms = Math.min(h * 0.2, cw / 5.2), my = h / 2 + ms * 0.1;
+      txt(g, 'Margherita', x0, my - ms * 0.7, ms, '#c8432d', 'left');
+      var ic = Math.min(ms * 0.55, cw * 0.12);
+      drawSauceIcon(g, x0 + ic * 1.1, my + ms * 0.75, ic);
+      txt(g, '+', x0 + ic * 2.75, my + ms * 0.8, ms * 0.8, MUTED);
+      drawCheeseIcon(g, x0 + ic * 4.4, my + ms * 0.75, ic);
+      return;
+    }
     var y0 = h / 2 - rowH * n / 2;
     o.tops.forEach(function (t, j) {
       var cy = y0 + rowH * (j + 0.5), ir = Math.min(rowH * 0.36, cw * 0.2);
@@ -287,6 +361,7 @@
   function newPizza(o) {
     function layer() { var c = document.createElement('canvas'); c.width = c.height = LAYER; return c; }
     var it = { stage: 'top', base: null, sauce: layer(), cheese: layer(), sg: new Uint8Array(GRID * GRID), cg: new Uint8Array(GRID * GRID), tops: [], bake: 0, baked: null, cuts: [], cutT: [], insT: 0, seed: Math.random() * 100, spots: null };
+    if (isZap(o)) { it.dish = 'zap'; it.ketchup = []; }   // ketchup: strokes of points (pizza units)
     if (!o || !o.choose) setBase(it, (o && o.base) || 'round');
     return it;
   }
@@ -327,7 +402,7 @@
   }
   function drawPizza(g, it, R, bakeOverride) {
     var b = bakeOverride != null ? bakeOverride : it.bake, base = it.base || 'round';
-    basePath(g, base, 0, 0, R); g.fillStyle = crustCol(b); g.fill();
+    basePath(g, base, 0, 0, R); g.fillStyle = crustCol(base === 'bagietka' ? 0.35 + b * 0.6 : b); g.fill();   // a baguette is golden already
     basePath(g, base, 0, 0, R * INNER); g.fillStyle = mix('#fbe9c6', '#e8c286', b); g.fill();
     g.drawImage(it.sauce, -R, -R, 2 * R, 2 * R);
     g.drawImage(it.cheese, -R, -R, 2 * R, 2 * R);
@@ -351,6 +426,7 @@
     }
     basePath(g, base, 0, 0, R); ink(g, Math.max(2, R * 0.025));
     basePath(g, base, 0, 0, R * INNER); g.strokeStyle = 'rgba(160,100,40,.35)'; g.lineWidth = Math.max(1, R * 0.015); g.stroke();
+    if (it.ketchup && it.ketchup.length) drawKetchup(g, it.ketchup, R);
   }
   // cut pizza: wedges pulled apart by gap px
   function drawCutPizza(g, it, R, gap, bake) {
@@ -377,21 +453,38 @@
   }
   function countTops(it) { var h = {}; it.tops.forEach(function (p) { h[p.k] = (h[p.k] || 0) + 1; }); return h; }
 
+  // a zapiekanka: always mushrooms, sometimes ham and chives; no base to pick, no slices
+  function zapOrder(shifts) {
+    var have = zapTops(shifts).map(function (t) { return t.k; }), list = [{ k: 'grzyby', n: rint(3, 5) }];
+    if (have.indexOf('szynka') >= 0 && Math.random() < 0.5) list.push({ k: 'szynka', n: rint(2, 3) });
+    if (have.indexOf('szczypior') >= 0 && Math.random() < (shifts - ZAP_AT < 2 ? 0.6 : 0.4)) list.push({ k: 'szczypior', n: rint(2, 3) });
+    return { dish: 'zap', name: 'Zapiekanka', tops: list, base: 'bagietka', choose: false, done: pick([1, 1, 2]) };
+  }
   function pizzaOrder(shifts) {
-    var tops = unlockedTops(shifts).map(function (t) { return t.k; });
+    if (shifts >= ZAP_AT && Math.random() < ZAP_P) return zapOrder(shifts);
+    var bases = basesFor(shifts), base = bases.length > 1 && Math.random() < 0.5 ? pick(bases.slice(1)).k : 'round';
+    var slices = shifts < 1 ? 4 : shifts < 3 ? pick([4, 6]) : pick([4, 6, 8]);
+    if (shifts >= MARG_AT && Math.random() < MARG_P) return { name: 'Margherita', tops: [], base: base, choose: bases.length > 1, done: rint(0, 2), slices: slices };
+    var tops = pizzaTops(shifts).map(function (t) { return t.k; });
     var maxK = shifts < 2 ? 1 : shifts < 5 ? 2 : 3;
     var nk = shifts < 2 ? 1 : rint(1, maxK);
     if (shifts >= 4 && Math.random() < 0.5) nk = maxK;
     nk = Math.min(nk, tops.length);
     var kinds = shuffle(tops.slice()).slice(0, nk);
-    var newest = unlockedTops(shifts).sort(function (a, b) { return b.at - a.at; })[0];
+    var newest = pizzaTops(shifts).sort(function (a, b) { return b.at - a.at; })[0];
     if (newest && newest.at > 0 && shifts - newest.at < 3 && kinds.indexOf(newest.k) < 0 && Math.random() < 0.45) kinds[0] = newest.k;
     var list = kinds.map(function (k) {
       var n = shifts < 1 ? rint(3, 4) : nk === 1 ? rint(3, 6) : nk === 2 ? rint(2, 4) : rint(2, 3);
       return { k: k, n: n };
     });
-    var bases = basesFor(shifts), base = bases.length > 1 && Math.random() < 0.5 ? pick(bases.slice(1)).k : 'round';
-    return { tops: list, base: base, choose: bases.length > 1, done: shifts < 1 ? 1 : rint(0, 2), slices: shifts < 1 ? 4 : shifts < 3 ? pick([4, 6]) : pick([4, 6, 8]) };
+    return { tops: list, base: base, choose: bases.length > 1, done: shifts < 1 ? 1 : rint(0, 2), slices: slices };
+  }
+  // how much of the baguette's length has ketchup on it (0..1)
+  var KBINS = 12;
+  function ketchupCover(it) {
+    var bins = {}, n = 0;
+    (it.ketchup || []).forEach(function (s) { s.forEach(function (p) { var i = Math.floor((p.x + 0.86) / 1.72 * KBINS); if (i >= 0 && i < KBINS && !bins[i]) { bins[i] = 1; n++; } }); });
+    return n / KBINS;
   }
 
   // scores 0..1 for the three kitchen parts
@@ -401,6 +494,8 @@
     o.tops.forEach(function (t) { want[t.k] = t.n; var d = Math.abs((have[t.k] || 0) - t.n); kinds += d === 0 ? 1 : d === 1 ? 0.6 : d === 2 ? 0.3 : 0; });
     kinds /= Math.max(1, o.tops.length);
     for (k in have) if (!want[k]) wrong += have[k];
+    var marg = !o.tops.length, zap = isZap(o);
+    if (marg) kinds = clamp(1 - 0.35 * wrong, 0, 1);   // Margherita: right when there are no toppings at all
     var pts = it.tops, spread = 1;
     if (pts.length >= 2) {
       var mx = 0, my = 0; pts.forEach(function (p) { mx += p.x; my += p.y; }); mx /= pts.length; my /= pts.length;
@@ -411,18 +506,28 @@
         if (!inBase(it.base, p.x, p.y, 0.9)) outer++;
       });
       spread = clamp(0.5 * s1 + 0.5 * (1 - close / pts.length) - 0.5 * outer / pts.length, 0, 1);
-    } else if (!pts.length) spread = 0;
+    } else if (!pts.length) spread = marg ? 1 : 0;
     var badBase = (o.base || 'round') !== (it.base || 'round');
-    var top = clamp(0.15 * sS + 0.15 * sC + 0.5 * kinds + 0.2 * spread - 0.12 * wrong - (badBase ? 0.4 : 0), 0, 1);
+    // a zapiekanka has no tomato sauce: the cheese counts twice
+    var top = clamp((zap ? 0.3 * sC : 0.15 * sS + 0.15 * sC) + 0.5 * kinds + 0.2 * spread - 0.12 * wrong - (badBase ? 0.4 : 0), 0, 1);
     var b = it.baked == null ? it.bake : it.baked, d = Math.abs(b - DONE[o.done].c);
     var bake = d <= ZONE ? 1 : clamp(1 - (d - ZONE) / 0.3, 0.1, 1);
-    var n = it.cuts.length, slices = n ? n * 2 : 1, even = cutEvenness(it.cuts);
-    var cut = slices === o.slices ? 0.55 + 0.45 * even : Math.abs(slices - o.slices) === 2 ? 0.35 + 0.15 * even : n ? 0.2 : 0.1;
-    var st = PIZZERIA.stations;
+    var st = PIZZERIA.stations, dish = dn(o, 1);
+    var topTip = badBase ? 'Wybierz spód taki, jak na karteczce.' : marg && wrong ? 'Margherita to tylko sos i ser, bez dodatków.' : kinds < 1 ? 'Policz dodatki: ma być tyle, ile na karteczce.' : wrong ? 'Kładź tylko dodatki z karteczki.' :
+      zap ? (sC < 1 ? 'Posyp serem całą zapiekankę.' : 'Rozłóż dodatki równo po całej zapiekance.') : sS < 1 || sC < 1 ? 'Posmaruj sosem i posyp serem całą pizzę.' : 'Rozłóż dodatki równo po całej pizzy.';
+    var last;
+    if (zap) {
+      var kc = ketchupCover(it), kv = kc >= 0.85 ? 1 : kc >= 0.5 ? 0.6 + (kc - 0.5) * 0.6 : 0.15 + kc * 0.9;
+      last = { k: 'cut', n: 'Keczup', icon: KETCHUP_ICON, v: kv, tip: kc ? 'Polej keczupem całą zapiekankę, od końca do końca.' : 'Zapiekanka lubi keczup: zrób zygzak palcem.' };
+    } else {
+      var n = it.cuts.length, slices = n ? n * 2 : 1, even = cutEvenness(it.cuts);
+      var cut = slices === o.slices ? 0.55 + 0.45 * even : Math.abs(slices - o.slices) === 2 ? 0.35 + 0.15 * even : n ? 0.2 : 0.1;
+      last = { k: 'cut', n: 'Krojenie', icon: st[2].icon, v: cut, tip: slices !== o.slices ? 'Policz kawałki: ma być tyle, ile na karteczce.' : 'Krój przez sam środek, na równe kawałki.' };
+    }
     return [
-      { k: 'top', n: 'Dodatki', icon: st[0].icon, v: top, tip: badBase ? 'Wybierz spód taki, jak na karteczce.' : kinds < 1 ? 'Policz dodatki: ma być tyle, ile na karteczce.' : wrong ? 'Kładź tylko dodatki z karteczki.' : sS < 1 || sC < 1 ? 'Posmaruj sosem i posyp serem całą pizzę.' : 'Rozłóż dodatki równo po całej pizzy.' },
-      { k: 'bake', n: 'Pieczenie', icon: st[1].icon, v: bake, tip: b < DONE[o.done].c ? 'Potrzymaj pizzę w piecu trochę dłużej.' : 'Wyjmij pizzę z pieca trochę wcześniej.' },
-      { k: 'cut', n: 'Krojenie', icon: st[2].icon, v: cut, tip: slices !== o.slices ? 'Policz kawałki: ma być tyle, ile na karteczce.' : 'Krój przez sam środek, na równe kawałki.' }
+      { k: 'top', n: 'Dodatki', icon: st[0].icon, v: top, tip: topTip },
+      { k: 'bake', n: 'Pieczenie', icon: st[1].icon, v: bake, tip: b < DONE[o.done].c ? 'Potrzymaj ' + dish + ' w piecu trochę dłużej.' : 'Wyjmij ' + dish + ' z pieca trochę wcześniej.' },
+      last
     ];
   }
 
@@ -468,7 +573,8 @@
    *   newOrder(shifts), newItem(order), drawOrder(g, order, w, h), drawServe(g, item, x, y, R, order)
    *   score(order, item) -> three parts { n, icon, v: 0..1, tip }
    *   where(item) -> station that has the next work ('podaj' when ready), at(item, k) optional, ready(item)
-   *   whereText{}, back(item) -> { label, k } (undo "ready"), update(dt, S), hud(S) -> tab badges, badge(item, order) -> ticket chip
+   *   whereText{}, back(item) -> { label, k } (undo "ready"), backLabel (string or function(item)), update(dt, S), hud(S) -> tab badges, badge(item, order) -> ticket chip
+   *   optional per-dish texts: txFor(item) -> tx, whereTextFor(item, k), tabFor(k, item) -> { n, icon } renames a station tab
    *   init(S), onTicket(S), started(item), onServe(order, item, ctx)
    *   unlockN, unlockWord, unlockRow(g, w, h, shifts), nextUnlock(shifts), newUnlocks(shifts), board(g, x, y, s), card(g, w, h)
    */
@@ -484,13 +590,17 @@
     init: function (S) { S.tool = 'sauce'; S.guides = S.shifts < 3; },
     onTicket: function (S) { PIZZERIA.dodatki.enter(S); },
     started: function (it) { return it.tops.length > 0 || it.stage !== 'top'; },
-    back: function (it) { it.stage = 'cut'; return { label: '← Krojenie', k: 'krojenie' }; },
-    backLabel: '← Krojenie',
-    onServe: function (o, it, ctx) { if (o.slices === 8 && it.cuts.length === 4) ctx.sticker('eight'); },
+    back: function (it) { it.stage = 'cut'; return { label: PIZZERIA.backLabel(it), k: 'krojenie' }; },
+    backLabel: function (it) { return isZap(it) ? '← Keczup' : '← Krojenie'; },
+    // optional engine hooks: texts and the third tab follow the dish of the current ticket
+    txFor: function (it) { return isZap(it) ? { make: 'Zrób zapiekankę w kuchni.', serve: 'Podaj zapiekankę', first: 'Najpierw zrób zapiekankę.' } : PIZZERIA.tx; },
+    whereTextFor: function (it, w) { return wtext(it, w); },
+    tabFor: function (k, it) { return k === 'krojenie' && isZap(it) ? { n: 'Keczup', icon: KETCHUP_ICON } : null; },
+    onServe: function (o, it, ctx) { if (o.slices === 8 && it.cuts.length === 4) ctx.sticker('eight'); if (isZap(o)) ctx.sticker('zap'); },
     badge: function (it, o) {
       if (it.stage === 'top') return null;
       if (it.stage === 'oven') return Math.abs(it.bake - DONE[o.done].c) <= ZONE ? 'Wyjmij!' : 'Piec ' + Math.round(it.bake * 100) + '%';
-      return it.stage === 'plate' ? 'Gotowa' : it.stage === 'cut' ? 'Krojenie' : 'Upieczona';
+      return it.stage === 'plate' ? 'Gotowa' : it.stage === 'cut' ? (isZap(it) ? 'Keczup' : 'Krojenie') : 'Upieczona';
     },
     unlockN: TOPS.length, unlockWord: 'Nowy dodatek',
     unlockRow: function (g, w, h, shifts) {
@@ -502,7 +612,7 @@
       });
     },
     nextUnlock: function (shifts) { var t = TOPS.filter(function (x) { return x.at > shifts; })[0]; return t ? t.at - shifts : 0; },
-    newUnlocks: function (shifts) { return TOPS.filter(function (t) { return t.at === shifts; }).map(function (t) { return t.n; }).concat(BASES.filter(function (b) { return b.at && b.at === shifts; }).map(function (b) { return 'pizza ' + b.n; })); },
+    newUnlocks: function (shifts) { return TOPS.filter(function (t) { return t.at === shifts; }).map(function (t) { return t.n; }).concat(BASES.filter(function (b) { return b.at && b.at === shifts; }).map(function (b) { return 'pizza ' + b.n; })).concat(shifts === ZAP_AT ? ['zapiekanki'] : []); },
     unlocked: function (shifts) { return unlockedTops(shifts).length; },
     board: function (g, x, y, s) {
       g.beginPath(); g.moveTo(x - s, y - s * 0.7); g.lineTo(x + s, y - s * 0.7); g.lineTo(x, y + s); g.closePath(); g.fillStyle = '#ffd95a'; g.fill(); ink(g, 2);
@@ -521,8 +631,17 @@
     where: function (it) { return it.stage === 'top' ? 'dodatki' : it.stage === 'oven' || it.stage === 'baked' ? 'piec' : it.stage === 'cut' ? 'krojenie' : 'podaj'; },
     ready: function (it) { return it.stage === 'plate'; },
     whereText: { dodatki: 'Pizza czeka przy dodatkach.', piec: 'Pizza jest w piecu.', krojenie: 'Pizza czeka na krojenie.', podaj: 'Pizza czeka na podanie.' },
+    whereZap: { dodatki: 'Zapiekanka czeka przy dodatkach.', piec: 'Zapiekanka jest w piecu.', krojenie: 'Zapiekanka czeka na keczup.', podaj: 'Zapiekanka czeka na podanie.' },
     // the finished pizza on the counter
     drawServe: function (g, it, x, y, R) {
+      if (isZap(it)) {
+        // a long plate, the zapiekanka seen a little from above
+        g.save(); g.translate(x, y);
+        rr(g, -R * 1.3, -R * 0.42 + R * 0.08, R * 2.6, R * 0.84, R * 0.4); g.fillStyle = 'rgba(29,47,111,.15)'; g.fill();
+        rr(g, -R * 1.3, -R * 0.42, R * 2.6, R * 0.84, R * 0.4); g.fillStyle = '#fff'; g.fill(); ink(g, 2.5);
+        g.scale(1, 0.75); drawPizza(g, it, R * 1.1); g.restore();
+        return;
+      }
       g.save(); g.translate(x, y); g.scale(1, 0.5); g.lineWidth = 1;
       circle(g, 0, R * 0.12, R * 1.18); g.fillStyle = 'rgba(29,47,111,.15)'; g.fill();
       circle(g, 0, 0, R * 1.16); g.fillStyle = '#fff'; g.fill(); ink(g, 2.5);
@@ -541,7 +660,7 @@
             // with two orders taken the pizza bakes 5 s longer, so there is time to work on the other one
             var c = DONE[t.order.done].c, busy = S.tickets.length > 1 ? BUSY_S / c : 0;
             it.bake = Math.min(1, it.bake + dt / (BAKE_S + busy));
-            if (was < c - ZONE && it.bake >= c - ZONE) { S.sfx('tick'); S.flash('piec'); if (S.view !== 'piec' || t !== S.ticket) S.say('Pizza w piecu gotowa!'); }
+            if (was < c - ZONE && it.bake >= c - ZONE) { S.sfx('tick'); S.flash('piec'); if (S.view !== 'piec' || t !== S.ticket) S.say(dn(it) + ' w piecu gotowa!'); }
           }
         }
         for (var i = it.cutT.length - 1; i >= 0; i--) { it.cutT[i].t += dt; if (it.cutT[i].t > 0.45) it.cutT.splice(i, 1); }
@@ -559,16 +678,29 @@
     }
   };
 
+  function wtext(it, w) { return (isZap(it) ? PIZZERIA.whereZap : PIZZERIA.whereText)[w]; }
+  // a long wooden board under a zapiekanka, centred at (0, 0)
+  function woodBoard(g, R) {
+    var bw = R * 2.3, bh = R * (2 * BAG_H + 0.36);
+    rr(g, -bw / 2 + 4, -bh / 2 + 8, bw, bh, R * 0.12); g.fillStyle = 'rgba(29,47,111,.12)'; g.fill();
+    rr(g, -bw / 2, -bh / 2, bw, bh, R * 0.12); g.fillStyle = '#d9a466'; g.fill(); ink(g, 3);
+    g.strokeStyle = 'rgba(140,90,40,.3)'; g.lineWidth = 2;
+    for (var k = -2; k <= 2; k++) { var y = k * bh * 0.2; g.beginPath(); g.moveTo(-bw * 0.44, y); g.quadraticCurveTo(0, y + 6, bw * 0.44, y); g.stroke(); }
+    circle(g, bw / 2 - R * 0.1, 0, R * 0.035); g.fillStyle = '#8a5a33'; g.fill();
+  }
+
   // ----- station: Dodatki -----
   PIZZERIA.dodatki = {
     layout: function (S) {
-      var W = S.W, H = S.H, u = S.u, L = S.L = {}, tops = unlockedTops(S.shifts);
-      var bins = [{ k: 'sauce' }, { k: 'cheese' }].concat(tops.map(function (t) { return { k: t.k }; }));
+      // a zapiekanka gets only cheese and its own toppings (no tomato sauce); a pizza never gets the chives
+      var W = S.W, H = S.H, u = S.u, L = S.L = {}, zap = isZap(S.item), tops = zap ? zapTops(S.shifts) : pizzaTops(S.shifts);
+      var bins = (zap ? [{ k: 'cheese' }] : [{ k: 'sauce' }, { k: 'cheese' }]).concat(tops.map(function (t) { return { k: t.k }; }));
       var n = bins.length;
+      L.zap = zap;
       if (W > H * 1.2) {
         // pizza in the middle, bins in two groups (rows of two) on its sides
         var per = Math.ceil(n / 2), cols = per > 3 ? 2 : 1, rows = Math.ceil(per / cols);
-        L.R = Math.min(H * 0.42, W * 0.24);
+        L.R = zap ? Math.min(H * 0.6, W * 0.27) : Math.min(H * 0.42, W * 0.24);
         L.cx = W / 2; L.cy = H * 0.5;
         var side = W / 2 - L.R - 40, b = Math.max(56, Math.min(124, (H - 30) / rows - 26, side / cols - 16)), gap = b + 24;
         bins.forEach(function (bn, i) {
@@ -584,6 +716,7 @@
         L.R = Math.max(90, Math.min(W * 0.43, (H - binsH - 30) / 2));
         if (H - binsH - L.R * 2 - 30 < 0) { b2 = Math.max(52, (H - L.R * 2 - 36) / rows2 - 10); binsH = rows2 * (b2 + 10) + 6; }
         L.cx = W / 2; L.cy = 14 + L.R + Math.max(0, (H - binsH - L.R * 2 - 28) / 2);
+        if (zap) { L.R = Math.max(80, Math.min(W * 0.41, (H - binsH - 30) / (2 * BAG_H + 0.4))); L.cy = (H - binsH) / 2; }
         bins.forEach(function (bn, i) {
           var r = Math.floor(i / cols2), c = i % cols2, inRow = Math.min(cols2, n - r * cols2);
           bn.x = W / 2 + (c - (inRow - 1) / 2) * (b2 + 8); bn.y = H - binsH + r * (b2 + 10) + b2 / 2 + 2; bn.s = b2;
@@ -592,11 +725,11 @@
       L.bins = bins;
       var bs = basesFor(S.shifts), cr = Math.min(L.R * 0.42, W / (bs.length * 2) - 18);
       L.choice = bs.map(function (b, i) { return { k: b.k, n: b.n, x: L.cx + (i - (bs.length - 1) / 2) * Math.min(L.R * 0.95, W / bs.length), y: L.cy - cr * 0.15, r: cr }; });
-      if (!S.tool || (S.tool !== 'sauce' && S.tool !== 'cheese' && !tops.some(function (t) { return t.k === S.tool; }))) S.tool = 'sauce';
+      if (!bins.some(function (bn) { return bn.k === S.tool; })) S.tool = bins[0].k;
     },
     enter: function (S) {
       var it = S.item; if (!it || it.stage !== 'top') return;
-      if (coverage(it.sg) < 0.6) S.tool = 'sauce'; else if (coverage(it.cg) < 0.6) S.tool = 'cheese';
+      if (!isZap(it) && coverage(it.sg) < 0.6) S.tool = 'sauce'; else if (coverage(it.cg) < 0.6) S.tool = 'cheese';
       else { var have = countTops(it), need = S.ticket.order.tops.filter(function (t) { return (have[t.k] || 0) < t.n; })[0]; if (need) S.tool = need.k; }
     },
     draw: function (g, S) {
@@ -607,9 +740,12 @@
       for (var i = 0; i < 9; i++) { g.beginPath(); var y0 = (i * 97) % H; g.moveTo(0, y0); g.bezierCurveTo(W * 0.3, y0 + 40, W * 0.6, y0 - 50, W, y0 + 20); g.stroke(); }
       var R = L.R;
       g.save(); g.translate(L.cx, L.cy);
-      circle(g, 4, 8, R * 1.1); g.fillStyle = 'rgba(29,47,111,.12)'; g.fill();
-      circle(g, 0, 0, R * 1.1); g.fillStyle = '#d9a466'; g.fill(); ink(g, 3);
-      g.strokeStyle = 'rgba(140,90,40,.3)'; g.lineWidth = 2; for (var k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(-R * 0.9, k * R * 0.28); g.quadraticCurveTo(0, k * R * 0.28 + 8, R * 0.9, k * R * 0.28); g.stroke(); }
+      if (L.zap) woodBoard(g, R);
+      else {
+        circle(g, 4, 8, R * 1.1); g.fillStyle = 'rgba(29,47,111,.12)'; g.fill();
+        circle(g, 0, 0, R * 1.1); g.fillStyle = '#d9a466'; g.fill(); ink(g, 3);
+        g.strokeStyle = 'rgba(140,90,40,.3)'; g.lineWidth = 2; for (var k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(-R * 0.9, k * R * 0.28); g.quadraticCurveTo(0, k * R * 0.28 + 8, R * 0.9, k * R * 0.28); g.stroke(); }
+      }
       var choosing = it && it.stage === 'top' && !it.base;
       if (it && it.stage === 'top' && !choosing) drawPizza(g, it, R);
       else if (!it) { circle(g, 0, 0, R * 0.92); g.fillStyle = 'rgba(255,255,255,.35)'; g.fill(); }
@@ -662,6 +798,7 @@
       S.sfx('pop'); S.pop(S.L.cx + p.x * S.L.R, S.L.cy + p.y * S.L.R);
       var o = S.ticket.order, want = 0; o.tops.forEach(function (t) { if (t.k === k) want = t.n; });
       if (want && countTops(it)[k] === want) { S.sfx('star'); S.say('Gotowe: ' + TOPB[k].n + '!'); }
+      else if (isMarg(o)) S.say('Margherita jest bez dodatków!');
       return true;
     },
     paint: function (S, a, b) {
@@ -719,22 +856,25 @@
     },
     hint: function (S) {
       var it = S.item; if (!it) return 'Najpierw przyjmij zamówienie przy ladzie.';
-      if (it.stage !== 'top') return PIZZERIA.whereText[PIZZERIA.where(it)];
+      if (it.stage !== 'top') return wtext(it, PIZZERIA.where(it));
       if (!it.base) return 'Wybierz spód: taki, jak na karteczce.';
-      if (coverage(it.sg) < 0.7) return S.tool === 'sauce' ? 'Rozsmaruj sos palcem po pizzy.' : 'Wybierz sos i rozsmaruj go.';
-      if (coverage(it.cg) < 0.7) return S.tool === 'cheese' ? 'Posyp pizzę serem: pomaluj palcem.' : 'Wybierz ser i posyp pizzę.';
-      if (!this.complete(S)) return 'Połóż dodatki jak na karteczce.';
+      var zap = isZap(it), marg = isMarg(S.ticket.order);
+      if (!zap && coverage(it.sg) < 0.7) return S.tool === 'sauce' ? 'Rozsmaruj sos palcem po pizzy.' : 'Wybierz sos i rozsmaruj go.';
+      if (coverage(it.cg) < 0.7) return S.tool === 'cheese' ? (zap ? 'Posyp bagietkę serem: pomaluj palcem.' : 'Posyp pizzę serem: pomaluj palcem.') : 'Wybierz ser i posyp ' + (zap ? 'bagietkę.' : 'pizzę.');
+      if (marg) return it.tops.length ? 'Margherita jest bez dodatków. Zdejmij je z pizzy.' : 'Margherita: tylko sos i ser. Do pieca!';
+      if (!this.complete(S)) return zap ? 'Połóż na zapiekance to, co na karteczce.' : 'Połóż dodatki jak na karteczce.';
       return 'Wszystko jest! Do pieca!';
     },
-    complete: function (S) { var have = countTops(S.item); return S.ticket.order.tops.every(function (t) { return have[t.k] === t.n; }); },
+    // Margherita is complete with no toppings at all; other orders when every ordered topping has its count
+    complete: function (S) { var have = countTops(S.item), o = S.ticket.order; return isMarg(o) ? !S.item.tops.length : o.tops.every(function (t) { return have[t.k] === t.n; }); },
     buttons: function (S) {
       var it = S.item;
       if (!it) return [{ id: 'goLada', label: '← Do lady', main: true, on: function () { S.go('lada'); } }];
       if (it.stage !== 'top') { var w = PIZZERIA.where(it); return [{ id: 'goWhere', label: 'Idź: ' + S.stationName(w) + ' →', main: true, on: function () { S.go(w); } }]; }
       if (!it.base) return [];
-      var ready = coverage(it.sg) >= 0.5 && coverage(it.cg) >= 0.5 && this.complete(S);
+      var ready = (isZap(it) || coverage(it.sg) >= 0.5) && coverage(it.cg) >= 0.5 && this.complete(S);
       return [
-        { id: 'clear', label: '↺ Od nowa', on: function () { S.replaceItem(); S.sfx('whoosh'); S.tool = 'sauce'; } },
+        { id: 'clear', label: '↺ Od nowa', on: function () { S.replaceItem(); S.sfx('whoosh'); S.tool = isZap(it) ? 'cheese' : 'sauce'; } },
         { id: 'oven', label: 'Do pieca →', main: true, pulse: ready, on: function () { it.stage = 'oven'; it.insT = 0; S.sfx('whoosh'); S.go('piec'); } }
       ];
     }
@@ -783,12 +923,12 @@
       // another ticket's pizza baking at the back
       S.tickets.forEach(function (t) {
         if (t === S.ticket || !t.item || t.item.stage !== 'oven') return;
-        g.save(); g.translate(mx - mw * 0.24, my - mh * 0.3); g.scale(1, 0.42); drawPizza(g, t.item, L.pr * 0.62); g.restore();
+        g.save(); g.translate(mx - mw * 0.24, my - mh * 0.3); g.scale(1, isZap(t.item) ? 0.7 : 0.42); drawPizza(g, t.item, L.pr * 0.62); g.restore();
       });
       // pizza inside
       if (it && it.stage === 'oven') {
         var e = it.insT, py = lerp(H + L.pr, my - mh * 0.12, 1 - Math.pow(1 - e, 3));
-        g.save(); g.translate(mx + mw * 0.08, py); g.scale(1, 0.42); drawPizza(g, it, L.pr); g.restore();
+        g.save(); g.translate(mx + mw * 0.08, py); g.scale(1, isZap(it) ? 0.7 : 0.42); drawPizza(g, it, L.pr); g.restore();
       }
       g.restore();
       // oven floor lip
@@ -800,7 +940,7 @@
         var pr2 = L.pr * 1.25, py2 = my - mh * 0.25;
         g.save(); g.translate(mx, py2);
         rr(g, -pr2 * 0.16, pr2 * 0.4, pr2 * 0.32, H, 6); g.fillStyle = '#c99257'; g.fill(); ink(g, 2.5);
-        g.scale(1, 0.62); circle(g, 0, 0, pr2 * 1.12); g.fillStyle = '#d9a466'; g.fill(); ink(g, 3);
+        g.scale(1, isZap(it) ? 0.85 : 0.62); circle(g, 0, 0, pr2 * 1.12); g.fillStyle = '#d9a466'; g.fill(); ink(g, 3);
         drawPizza(g, it, pr2); g.restore();
       }
       // gauge
@@ -855,29 +995,112 @@
     },
     hint: function (S) {
       var it = S.item; if (!it) return 'Najpierw przyjmij zamówienie przy ladzie.';
-      if (it.stage === 'top') return 'Najpierw połóż dodatki. Albo włóż pizzę od razu.';
-      if (it.stage === 'oven') return S.tickets.some(function (t) { return t !== S.ticket && t.item.stage === 'top'; }) ? 'Pizza się piecze. Możesz zacząć następną: dotknij jej karteczki.' : 'Wyjmij pizzę, gdy wskazówka będzie w ramce.';
-      if (it.stage === 'baked') return this.pale(S) ? 'Trochę blada. Możesz ją dopiec.' : 'Upieczona! Teraz krojenie.';
-      return PIZZERIA.whereText[PIZZERIA.where(it)];
+      if (it.stage === 'top') return 'Najpierw połóż dodatki. Albo włóż ' + dn(it, 1) + ' od razu.';
+      if (it.stage === 'oven') return S.tickets.some(function (t) { return t !== S.ticket && t.item.stage === 'top'; }) ? dn(it) + ' się piecze. Możesz zacząć następne danie: dotknij jego karteczki.' : 'Wyjmij ' + dn(it, 1) + ', gdy wskazówka będzie w ramce.';
+      if (it.stage === 'baked') return this.pale(S) ? 'Trochę blada. Możesz ją dopiec.' : isZap(it) ? 'Upieczona! Teraz keczup.' : 'Upieczona! Teraz krojenie.';
+      return wtext(it, PIZZERIA.where(it));
     },
     buttons: function (S) {
       var it = S.item, me = this;
       if (!it) return [{ id: 'goLada', label: '← Do lady', main: true, on: function () { S.go('lada'); } }];
-      if (it.stage === 'top') return !it.base ? [{ id: 'goTop', label: '← Dodatki', main: true, on: function () { S.go('dodatki'); } }] : [{ id: 'goTop', label: '← Dodatki', on: function () { S.go('dodatki'); } }, { id: 'in', label: 'Włóż pizzę', main: true, on: function () { it.stage = 'oven'; it.insT = 0; S.sfx('whoosh'); } }];
+      if (it.stage === 'top') return !it.base ? [{ id: 'goTop', label: '← Dodatki', main: true, on: function () { S.go('dodatki'); } }] : [{ id: 'goTop', label: '← Dodatki', on: function () { S.go('dodatki'); } }, { id: 'in', label: 'Włóż ' + dn(it, 1), main: true, on: function () { it.stage = 'oven'; it.insT = 0; S.sfx('whoosh'); } }];
       if (it.stage === 'oven') { var c = DONE[S.ticket.order.done].c; return [{ id: 'out', label: 'Wyjmij!', main: true, pulse: Math.abs(it.bake - c) <= ZONE, disabled: it.insT < 1, on: function () { me.takeOut(S); } }]; }
-      if (it.stage === 'baked') return (this.pale(S) ? [{ id: 'again', label: '← Dopiecz', on: function () { me.again(S); } }] : []).concat([{ id: 'cut', label: 'Do krojenia →', main: true, pulse: true, on: function () { it.stage = 'cut'; S.go('krojenie'); } }]);
+      if (it.stage === 'baked') return (this.pale(S) ? [{ id: 'again', label: '← Dopiecz', on: function () { me.again(S); } }] : []).concat([{ id: 'cut', label: isZap(it) ? 'Keczup →' : 'Do krojenia →', main: true, pulse: true, on: function () { it.stage = 'cut'; S.go('krojenie'); } }]);
       var w = PIZZERIA.where(it); return [{ id: 'goWhere', label: 'Idź: ' + S.stationName(w) + ' →', main: true, on: function () { S.go(w); } }];
     }
   };
 
-  // ----- station: Krojenie -----
+  // ----- the ketchup step of a zapiekanka (the Krojenie station hands over to it) -----
+  // an upside-down ketchup bottle with its nozzle at (x, y)
+  function drawBottle(g, x, y, s, tilt) {
+    g.save(); g.translate(x, y); g.rotate(tilt || 0);
+    rr(g, -0.12 * s, -0.5 * s, 0.24 * s, 0.5 * s, 0.08 * s); g.fillStyle = '#fff'; g.fill(); ink(g, Math.max(1.5, s * 0.06));
+    g.beginPath(); g.moveTo(-0.16 * s, -0.42 * s); g.lineTo(-0.5 * s, -0.9 * s); g.lineTo(-0.5 * s, -2.1 * s); g.quadraticCurveTo(-0.5 * s, -2.35 * s, -0.25 * s, -2.35 * s);
+    g.lineTo(0.25 * s, -2.35 * s); g.quadraticCurveTo(0.5 * s, -2.35 * s, 0.5 * s, -2.1 * s); g.lineTo(0.5 * s, -0.9 * s); g.lineTo(0.16 * s, -0.42 * s); g.closePath();
+    g.fillStyle = KETCHUP; g.fill(); ink(g, Math.max(2, s * 0.08));
+    rr(g, -0.36 * s, -1.75 * s, 0.72 * s, 0.5 * s, 0.1 * s); g.fillStyle = '#fff'; g.fill();
+    txt(g, 'K', 0, -1.49 * s, s * 0.42, KETCHUP);
+    g.beginPath(); g.moveTo(-0.3 * s, -2.15 * s); g.lineTo(-0.3 * s, -1.95 * s); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = s * 0.08; g.stroke();
+    g.restore();
+  }
+  var KECZUP = {
+    layout: function (S) {
+      var W = S.W, H = S.H, L = S.L = {};
+      L.R = Math.max(60, Math.min(W * 0.4, (H - 90) / (2 * BAG_H + 0.6), 380)); L.cx = W / 2; L.cy = H / 2 - 6;
+      L.bar = { w: Math.min(W - 40, L.R * 1.8), h: 22, y: L.cy + L.R * (BAG_H + 0.18) + 22 };
+    },
+    draw: function (g, S) {
+      var L = S.L, W = S.W, H = S.H, u = S.u, it = S.item, R = L.R;
+      kitchenBg(g, W, H, u);
+      g.save(); g.translate(L.cx, L.cy); woodBoard(g, R);
+      if (it && it.stage === 'cut') {
+        drawPizza(g, it, R);
+        // the zig-zag to follow
+        if (S.kGuides !== false && ketchupCover(it) < 0.85) {   // on by default, separate from the cutting lines
+          g.setLineDash([10, 9]); g.strokeStyle = 'rgba(29,47,111,.5)'; g.lineWidth = 3; g.lineJoin = 'round';
+          g.beginPath(); zigzag(7).forEach(function (p, i) { g[i ? 'lineTo' : 'moveTo'](p.x * R, p.y * R); }); g.stroke(); g.setLineDash([]);
+        }
+      } else if (!it || it.stage === 'top' || it.stage === 'oven') {
+        basePath(g, 'bagietka', 0, 0, R * 0.9); g.setLineDash([12, 10]); g.strokeStyle = 'rgba(29,47,111,.3)'; g.lineWidth = 3; g.stroke(); g.setLineDash([]);
+      }
+      g.restore();
+      if (!it || it.stage !== 'cut') return;
+      // the bottle: in the hand while squeezing, otherwise standing beside the board
+      if (S.drag && S.drag.ketchup) drawBottle(g, S.drag.x, S.drag.y - 4, Math.max(26, R * 0.2), 0.25);
+      else drawBottle(g, Math.min(W - R * 0.12 - 6, L.cx + R * 1.05), L.cy - R * BAG_H - 10 + (REDUCED ? 0 : Math.sin(S.T * 3) * 3), Math.max(22, R * 0.16), -0.5);
+      // how much of the zapiekanka has ketchup
+      var b = L.bar, k = ketchupCover(it), bx = L.cx - b.w / 2, ok = k >= 0.85;
+      rr(g, bx, b.y, b.w, b.h, b.h / 2); g.fillStyle = '#fff'; g.fill();
+      if (k > 0) { rr(g, bx, b.y, Math.max(b.h, b.w * k), b.h, b.h / 2); g.fillStyle = ok ? '#4fb34a' : KETCHUP; g.fill(); }
+      rr(g, bx, b.y, b.w, b.h, b.h / 2); ink(g, 2.5);
+      if (ok) txt(g, '✓', bx + b.w + 16, b.y + b.h / 2, 26, GREEN);
+    },
+    add: function (S, x, y) {
+      var it = S.item, L = S.L, d = S.drag, p = { x: (x - L.cx) / L.R, y: (y - L.cy) / L.R };
+      d.x = x; d.y = y;
+      if (!inBase('bagietka', p.x, p.y, 0.92)) { d.cur = null; return; }
+      if (it.kN >= 900) { if (!d.full) { d.full = true; S.say('Wystarczy keczupu!'); } return; }
+      if (!d.cur) { d.cur = []; it.ketchup.push(d.cur); }
+      var s = d.cur, last = s[s.length - 1];
+      if (last) {
+        var dist = Math.hypot(p.x - last.x, p.y - last.y); if (dist < 0.03) return;
+        for (var i = 1, n = Math.ceil(dist / 0.05); i < n; i++) s.push({ x: lerp(last.x, p.x, i / n), y: lerp(last.y, p.y, i / n) });
+      }
+      s.push(p); it.kN = (it.kN || 0) + 1;
+      if (S.T - (S.lastPaint || 0) > 0.12) { S.lastPaint = S.T; S.sfx('paint'); }
+      if (!it.kDone && ketchupCover(it) >= 0.85) { it.kDone = true; S.sfx('star'); S.say('Pyszny keczup!'); S.sparkle(L.cx, L.cy); }
+    },
+    down: function (S, x, y) { var it = S.item; if (!it || it.stage !== 'cut') return; S.drag = { ketchup: true, cur: null, x: x, y: y }; this.add(S, x, y); },
+    move: function (S, x, y) { if (S.drag && S.drag.ketchup) this.add(S, x, y); },
+    up: function (S) { S.drag = null; },
+    hint: function (S) {
+      var it = S.item;
+      if (it.stage === 'top' || it.stage === 'oven') return 'Najpierw upiecz zapiekankę.';
+      if (it.stage !== 'cut') return wtext(it, PIZZERIA.where(it));
+      return ketchupCover(it) >= 0.85 ? 'Pyszna! Podaj gościowi.' : 'Polej keczupem: przeciągnij palcem zygzakiem po całej zapiekance.';
+    },
+    buttons: function (S) {
+      var it = S.item;
+      if (it.stage === 'top' || it.stage === 'oven') { var w = PIZZERIA.where(it); return [{ id: 'goWhere', label: 'Idź: ' + S.stationName(w) + ' →', main: true, on: function () { S.go(w); } }]; }
+      if (it.stage === 'baked') return [{ id: 'take', label: 'Połóż na desce', main: true, on: function () { it.stage = 'cut'; } }];
+      return [
+        { id: 'guides', label: S.kGuides !== false ? 'Wzór: tak' : 'Wzór: nie', on: function () { S.kGuides = S.kGuides === false; S.sfx('tap'); } },
+        { id: 'undo', label: '↺ Wytrzyj', disabled: !it.ketchup.length, on: function () { it.ketchup = []; it.kN = 0; it.kDone = false; S.sfx('pop'); } },
+        { id: 'serve', label: 'Podaj →', main: true, pulse: ketchupCover(it) >= 0.85, on: function () { it.stage = 'plate'; S.sfx('whoosh'); S.go('podaj'); } }
+      ];
+    }
+  };
+
+  // ----- station: Krojenie (a zapiekanka gets ketchup here instead) -----
   PIZZERIA.krojenie = {
     layout: function (S) {
+      if (isZap(S.item)) { KECZUP.layout(S); return; }
       var W = S.W, H = S.H, L = S.L = {};
       L.R = Math.min(W * 0.4, H * 0.4, 280); L.cx = W / 2; L.cy = H / 2 + 4;
     },
     enter: function (S) { if (S.item && S.item.stage === 'baked') S.item.stage = 'cut'; },
     draw: function (g, S) {
+      if (isZap(S.item)) { KECZUP.draw(g, S); return; }
       var L = S.L, W = S.W, H = S.H, u = S.u, it = S.item, T = S.T, o = S.ticket && S.ticket.order;
       kitchenBg(g, W, H, u);
       var R = L.R;
@@ -921,8 +1144,8 @@
         txt(g, 'kawałki', bx, by + bs * 0.62 + 14, 20, MUTED);
       }
     },
-    down: function (S, x, y) { var it = S.item; if (!it || it.stage !== 'cut') return; S.drag = { cut: true, x0: x, y0: y, x: x, y: y }; },
-    move: function (S, x, y) { if (S.drag && S.drag.cut) { S.drag.x = x; S.drag.y = y; } },
+    down: function (S, x, y) { if (isZap(S.item)) { KECZUP.down(S, x, y); return; } var it = S.item; if (!it || it.stage !== 'cut') return; S.drag = { cut: true, x0: x, y0: y, x: x, y: y }; },
+    move: function (S, x, y) { if (S.drag && S.drag.ketchup) { KECZUP.move(S, x, y); return; } if (S.drag && S.drag.cut) { S.drag.x = x; S.drag.y = y; } },
     up: function (S, x, y) {
       var d = S.drag; S.drag = null; if (!d || !d.cut) return;
       var it = S.item, L = S.L, R = L.R, dx = x - d.x0, dy = y - d.y0, len = Math.hypot(dx, dy);
@@ -947,8 +1170,9 @@
     },
     hint: function (S) {
       var it = S.item; if (!it) return 'Najpierw przyjmij zamówienie przy ladzie.';
+      if (isZap(it)) return KECZUP.hint(S);
       if (it.stage === 'top' || it.stage === 'oven') return 'Najpierw upiecz pizzę.';
-      if (it.stage !== 'cut') return PIZZERIA.whereText[PIZZERIA.where(it)];
+      if (it.stage !== 'cut') return wtext(it, PIZZERIA.where(it));
       var o = S.ticket.order, n = it.cuts.length * 2;
       if (n === o.slices) return 'Pokrojona! Podaj gościowi.';
       return 'Przeciągnij palcem przez środek pizzy. Potrzeba ' + o.slices + ' kawałków.';
@@ -956,6 +1180,7 @@
     buttons: function (S) {
       var it = S.item;
       if (!it) return [{ id: 'goLada', label: '← Do lady', main: true, on: function () { S.go('lada'); } }];
+      if (isZap(it)) return KECZUP.buttons(S);
       if (it.stage === 'top' || it.stage === 'oven') { var w = PIZZERIA.where(it); return [{ id: 'goWhere', label: 'Idź: ' + S.stationName(w) + ' →', main: true, on: function () { S.go(w); } }]; }
       if (it.stage === 'baked') return [{ id: 'take', label: 'Połóż na desce', main: true, on: function () { it.stage = 'cut'; } }];
       var o = S.ticket.order;
@@ -1083,6 +1308,8 @@
     '.rs-tip{display:flex;align-items:center;gap:10px;font-size:1.6rem}',
     '.rs-tip b{font-weight:400;color:' + GOLD + '}',
     '.rs-tip small{display:block;font-size:1rem;color:' + MUTED + '}',
+    '.rs-fed{font-size:1.2rem;line-height:1.15;text-align:center;background:#e6f6df;border:2px solid ' + GREEN + ';border-radius:12px;padding:4px 10px}',
+    '.rs-fed b{font-weight:400;color:' + GREEN + '}',
     '.rs-advice{font-size:1.1rem;line-height:1.15;text-align:center;background:#fff4d6;border:2px solid ' + GOLD + ';border-radius:12px;padding:4px 10px}',
     '@keyframes rspin{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}',
     '@keyframes rspulse{50%{transform:scale(1.07)}}',
@@ -1142,10 +1369,12 @@
       { id: 'pet', emoji: '🏡', name: 'Mój zwierzak w pizzerii' },
       { id: 'eight', emoji: '🔪', name: 'Osiem kawałków' },
       { id: 'tops', emoji: '🫒', name: 'Wszystkie dodatki' },
+      { id: 'zap', emoji: '🥖', name: 'Pierwsza zapiekanka' },
       { id: 'guests', emoji: '🐾', name: 'Wszyscy goście' },
       { id: 'burger', emoji: '🍔', name: 'Pierwszy burger' },
       { id: 'tower', emoji: '🗼', name: 'Prosta wieża' },
       { id: 'btops', emoji: '🥓', name: 'Wszystkie składniki' },
+      { id: 'kids', emoji: '🎁', name: 'Zestaw dziecięcy' },
       { id: 'lody', emoji: '🍦', name: 'Pierwsze lody' },
       { id: 'three', emoji: '🍨', name: 'Trzy gałki' },
       { id: 'ltops', emoji: '🍒', name: 'Wszystkie smaki' },
@@ -1277,6 +1506,7 @@
         views.forEach(function (v) {
           var b = el('button', 'rs-tab', svg(v.icon) + '<span>' + v.n + '</span><i class="bd"></i><i class="here"><svg viewBox="0 0 24 24">' + R.hereIcon + '</svg></i>'); b.type = 'button';
           b.onclick = function () { if (S && S.view !== v.k) { ctx.sfx('swap'); S.go(v.k); } };
+          b._def = { n: v.n, icon: v.icon }; b._cur = v.n;
           tabsEl.appendChild(b); tabBtns[v.k] = b;
         });
 
@@ -1284,10 +1514,10 @@
           R: R, d: d, shifts: d.shifts, view: 'lada', W: 1, H: 1, u: 1, T: 0, t: 0,
           done: d.open.done, hearts: d.open.hearts, tips: d.open.tips, spawned: d.open.done, spawnT: 0,
           custs: [], tickets: [], ticket: null, fx: [], drag: null,
-          petUsed: false, flashT: {}, sig: '', tsig: '', lastNow: 0, ended: false,
+          petsUsed: [], flashT: {}, sig: '', tsig: '', lastNow: 0, ended: false,
           sfx: function (n) { ctx.sfx(n); },
           go: go,
-          stationName: function (k) { var v = views.filter(function (x) { return x.k === k; })[0]; return v ? v.n : k; },
+          stationName: function (k) { var tf = R.tabFor && R.tabFor(k, S.item); if (tf) return tf.n; var v = views.filter(function (x) { return x.k === k; })[0]; return v ? v.n : k; },
           say: function (text) { S.fx = S.fx.filter(function (f) { return f.kind !== 'say'; }); S.fx.push({ kind: 'say', text: text, life: 1.8, max: 1.8 }); },
           pop: function (x, y) { if (REDUCED) return; for (var i = 0; i < 6; i++) { var a = rnd(0, 7); S.fx.push({ kind: 'dot', x: x, y: y, vx: Math.cos(a) * rnd(60, 140), vy: Math.sin(a) * rnd(60, 140), life: 0.4, max: 0.4, col: pick(['#ffd85a', '#fff', '#f39a2a']) }); } },
           crumb: function (x, y, col) { S.fx.push({ kind: 'dot', x: x + rnd(-10, 10), y: y - 20, vx: rnd(-20, 20), vy: rnd(40, 90), life: 0.3, max: 0.3, col: col }); },
@@ -1342,10 +1572,14 @@
       function spawn() {
         S.spawned++; S.spawnT = 0;
         var pet = null, name, fem = false, vip = false;
+        // the child's own pets visit now and then: one per shift, two (different ones) when there are two or more
         var A = petArt(), mine = A && A.pets ? A.pets() : [];
-        if (mine.length && !S.petUsed && Math.random() < 0.3) {
-          var p = pick(mine); S.petUsed = true; vip = true;
+        var petKey = function (q) { return q.id != null ? 'i' + q.id : 'n' + q.name; };
+        var avail = mine.filter(function (q) { return S.petsUsed.indexOf(petKey(q)) < 0; });
+        if (avail.length && S.petsUsed.length < (mine.length >= 2 ? 2 : 1) && !S.custs.some(function (o) { return o.vip && o.state !== 'out'; }) && Math.random() < 0.36) {
+          var p = pick(avail); S.petsUsed.push(petKey(p)); vip = true;
           pet = { sp: p.sp, stage: p.stage, wear: p.wear || {}, name: p.name }; name = p.name; fem = A.fem ? A.fem(pet) : /a$/.test(name);
+          if (p.id != null) pet.id = p.id;   // for NG.petArt.feed when served
         } else {
           var seen = S.custs.map(function (c) { return c.pet.sp; }).concat(S.usedSp || []);
           var pool = SPECIES.filter(function (k) { return seen.indexOf(k) < 0; });
@@ -1406,9 +1640,13 @@
         if (!c.vip) st.guests[c.pet.sp] = (st.guests[c.pet.sp] || 0) + 1;
         save();
         ctx.stat(S.R.stat, 1); ctx.stat('meals', 1);
-        if (perfect) { ctx.stat('perfect', 1); if (S.R.id === 'pizzeria') ctx.sticker('perfect'); }
-        if (S.R.id === 'pizzeria') ctx.sticker('first');
+        var pizza = S.R.id === 'pizzeria' && !isZap(t.order);   // the pizza stickers are not for a zapiekanka
+        if (perfect) { ctx.stat('perfect', 1); if (pizza) ctx.sticker('perfect'); }
+        if (pizza) ctx.sticker('first');
         if (c.vip) ctx.sticker('pet');
+        // the child's own pet ate here: its tummy in Zwierzątko fills up
+        var fed = false;
+        if (c.vip && c.pet.id != null && NG.petArt && NG.petArt.feed) { try { NG.petArt.feed(c.pet.id, hearts); fed = true; } catch (er) {} }
         if (S.R.onServe) S.R.onServe(t.order, t.item, ctx, parts);
         if (SPECIES.every(function (k) { return st.guests[k]; })) ctx.sticker('guests');
         // reaction
@@ -1417,13 +1655,13 @@
         var pos = custPos(c);
         if (!REDUCED) for (var i = 0; i < hearts * 2 + 1; i++) S.fx.push({ kind: 'heart', x: pos.x + (i % 2 ? 1 : -1) * rnd(60, 110) * S.u, y: pos.y - rnd(40, 110) * S.u, vx: rnd(-30, 30), vy: -rnd(50, 90), life: 1.6 + i * 0.1, max: 1.6 + i * 0.1 });
         S.served = t; S.tickets = S.tickets.filter(function (x) { return x !== t; }); S.ticket = null;
-        later(function () { if (S) showScore(c, parts, hearts, tip); }, REDUCED ? 300 : 1100);
+        later(function () { if (S) showScore(c, parts, hearts, tip, fed); }, REDUCED ? 300 : 1100);
         renderRail(true); S.sig = ''; refresh();
       }
       var laterT = [];
       function later(fn, ms) { var id = setTimeout(function () { laterT = laterT.filter(function (x) { return x !== id; }); if (!destroyed) fn(); }, ms); laterT.push(id); }
 
-      function showScore(c, parts, hearts, tip) {
+      function showScore(c, parts, hearts, tip, fed) {
         S.card = true;
         scoreEl = el('div', 'rs-score');
         var sc = el('div', 'rs-sc'); scoreEl.appendChild(sc);
@@ -1440,6 +1678,7 @@
         // one piece of advice: for the weakest kitchen part that lost a star
         var weak = parts.filter(function (p) { return p.tip && p.v < 0.82; }).sort(function (a, b) { return a.v - b.v; })[0];
         if (weak) sc.appendChild(el('div', 'rs-advice', weak.tip));
+        if (fed) sc.appendChild(el('div', 'rs-fed', '<b>' + esc(c.name) + '</b> ' + (c.fem ? 'najadła' : 'najadł') + ' się! Brzuszek pełny.'));
         var tipEl = el('div', 'rs-tip'), jar = smallCanvas(64, 70); tipEl.appendChild(jar.c);
         tipEl.appendChild(el('div', '', 'Napiwek: <b>+' + tip + ' ★</b><small>w słoiku: ' + S.tips + ' ★</small>'));
         sc.appendChild(tipEl);
@@ -1699,17 +1938,19 @@
         var orderC = S.custs.filter(function (c) { return c.state === 'order' && atSpot(c); })[0];
         if (S.view === 'lada') {
           if (orderC) return { hint: 'Dotknij gościa albo przycisku, żeby przyjąć zamówienie.', b: [{ id: 'take', label: 'Przyjmij zamówienie', main: true, pulse: true, on: function () { takeOrder(orderC); } }] };
-          if (S.item) { var w = S.R.where(S.item); return { hint: S.R.tx.make, b: [{ id: 'kitchen', label: 'Do kuchni →', main: true, pulse: !S.R.started(S.item), on: function () { go(w); } }] }; }
+          if (S.item) { var w = S.R.where(S.item); return { hint: txOf(S.item).make, b: [{ id: 'kitchen', label: 'Do kuchni →', main: true, pulse: !S.R.started(S.item), on: function () { go(w); } }] }; }
           return { hint: S.spawned < SHIFT_N ? 'Czekamy na gościa…' : 'Już prawie koniec zmiany!', b: [] };
         }
         // podaj
         var t = S.ticket, it = S.item;
         if (S.card || S.served) return { hint: '', b: [] };
         if (!t || !it) return { hint: orderC ? 'Ktoś czeka przy ladzie.' : 'Najpierw przyjmij zamówienie.', b: [{ id: 'goLada', label: '← Do lady', main: true, on: function () { go('lada'); } }] };
-        if (!S.R.ready(it)) { var w2 = S.R.where(it); return { hint: S.R.tx.first + ' ' + S.R.whereText[w2], b: [{ id: 'goWhere', label: 'Idź: ' + S.stationName(w2) + ' →', main: true, on: function () { go(w2); } }] }; }
+        if (!S.R.ready(it)) { var w2 = S.R.where(it); return { hint: txOf(it).first + ' ' + (S.R.whereTextFor ? S.R.whereTextFor(it, w2) : S.R.whereText[w2]), b: [{ id: 'goWhere', label: 'Idź: ' + S.stationName(w2) + ' →', main: true, on: function () { go(w2); } }] }; }
         var c = t.cust, here = c.state === 'pickup' && atSpot(c);
-        return { hint: here ? S.R.tx.serve + ': ' + c.name + '.' : c.name + ' już idzie…', b: [{ id: 'back', label: S.R.backLabel, on: function () { go(S.R.back(it).k); } }, { id: 'serve', label: 'Podaj!', main: true, pulse: here, disabled: !here, on: serve }] };
+        return { hint: here ? txOf(it).serve + ': ' + c.name + '.' : c.name + ' już idzie…', b: [{ id: 'back', label: typeof S.R.backLabel === 'function' ? S.R.backLabel(it) : S.R.backLabel, on: function () { go(S.R.back(it).k); } }, { id: 'serve', label: 'Podaj!', main: true, pulse: here, disabled: !here, on: serve }] };
       }
+      // texts that may depend on the dish (Pizzeria: pizza or zapiekanka)
+      function txOf(it) { return S.R.txFor ? S.R.txFor(it) : S.R.tx; }
       var curBtns = [];
       function refresh() {
         if (!S) return;
@@ -1734,6 +1975,14 @@
         var fl = Object.keys(tabBtns).filter(function (k) { return S.flashT[k] > 0 && S.view !== k; }).join();
         var sig = JSON.stringify(badges) + where + fl;
         refreshChips();
+        // a module may rename a station for the current dish (Pizzeria: Krojenie -> Keczup for a zapiekanka)
+        if (S.R.tabFor) Object.keys(tabBtns).forEach(function (k) {
+          var b = tabBtns[k], tf = S.R.tabFor(k, S.item) || b._def;
+          if (!b._def || b._cur === tf.n) return;
+          b._cur = tf.n;
+          var tmp = el('span', '', svg(tf.icon)); b.replaceChild(tmp.firstChild, b.firstChild);
+          b.querySelector('span').textContent = tf.n;
+        });
         if (sig === S.tsig) return; S.tsig = sig;
         Object.keys(tabBtns).forEach(function (k) {
           var b = tabBtns[k], bd = b.querySelector('.bd'), v = badges[k];

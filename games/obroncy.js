@@ -8,6 +8,8 @@
  * then the boss of the land (mole / boar / toad). Beating the boss wins the land and opens the next one.
  * Heroes (hedgehog, fennec, rabbit, turtle, squirrel) differ in health, speed and the first weapon; the last three
  * open by playing (see `need` in HEROES), not for stars.
+ * Heroes look like the Zwierzątko pets (NG.petArt, see heroLook); if the child has a pet of that species, the hero
+ *   is that pet (its name, stage and clothes). The turtle has no Zwierzątko species and is drawn here in the same style.
  * Stronger bugs are the same bugs in another colour (TIERS): blue = tougher, red = the toughest; they come later in a run.
  * 50 ★ per run, nothing is paid back: stars come from learning.
  * Save (naukagry.obroncy): hero, arena (last chosen), won { '<arena id>': true }, best { '<arena id>': seconds }, runs.
@@ -82,14 +84,90 @@
     ball(g, 13, -23, 1.9, INK, 0); ball(g, 18.6, -19.5, 1.7, '#e77f96', 0);
     line(g, [16, -17, 21, -17.5], 1, INK); line(g, [16, -16, 21, -14.5], 1, INK);
   }
-  function drawTurtle(g, ph, mv) {
-    line(g, [-17, -4, -22, -2], 3, '#7fbf6a');
-    feet(g, ph, mv, -9, 9, '#7fbf6a');
-    ball(g, 19, -10, 6.5, '#9bd486', 2);
-    g.beginPath(); g.moveTo(-18, -4); g.quadraticCurveTo(-18, -25, 0, -25); g.quadraticCurveTo(16, -25, 16, -4); g.closePath();
-    g.fillStyle = '#3f8f55'; g.fill(); outline(g, 2);
-    line(g, [-10, -5, -7, -15, 3, -15, 7, -5], 1.6, '#2c6e3f'); line(g, [-7, -15, -4, -24], 1.6, '#2c6e3f'); line(g, [3, -15, 2, -24.5], 1.6, '#2c6e3f');
-    ball(g, 21, -12, 1.8, INK, 0); line(g, [20, -7, 24, -7.5], 1.2, INK);
+  // ---------- the turtle: Zwierzątko has no turtle, so it is drawn here in Zwierzątko's style ----------
+  // (pet units like NG.petArt: side view facing right, feet at (0,0); one thick ink silhouette under the fills,
+  // legs = ink stroke under a colour stroke with a round paw, far legs darker, the pets' eye, blush and smile)
+  var TURTLE_GEO = { x0: -34, x1: 41, top: -41 };
+  var shades = {};
+  function shade(hex, f) {
+    var k = hex + f; if (shades[k]) return shades[k];
+    var n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, gg = (n >> 8) & 255, b = n & 255;
+    function c(v) { return Math.round(f < 1 ? v * f : v + (255 - v) * (f - 1)); }
+    return (shades[k] = 'rgb(' + c(r) + ',' + c(gg) + ',' + c(b) + ')');
+  }
+  function petLeg(g, x0, y0, x1, y1, w, col) {
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    function limb() { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); }
+    function paw() { g.beginPath(); g.ellipse(x1 + w * 0.42, y1 + w * 0.02, w * 0.86, w * 0.52, 0, 0, TAU); }
+    limb(); g.lineWidth = w + 3.6; g.strokeStyle = INK; g.stroke();
+    paw(); g.lineWidth = 3.6; g.stroke();
+    limb(); g.lineWidth = w; g.strokeStyle = col; g.stroke();
+    paw(); g.fillStyle = col; g.fill();
+  }
+  function petEye(g, x, y, r, mode, blink) {
+    var lw = Math.max(1.3, r * 0.68);
+    g.beginPath();
+    if (mode === 'happy') { g.moveTo(x - r * 0.95, y + r * 0.35); g.quadraticCurveTo(x, y - r * 1.25, x + r * 0.95, y + r * 0.35); outline(g, lw); return; }
+    if (mode === 'closed' || blink) { g.moveTo(x - r * 0.95, y); g.quadraticCurveTo(x, y + r * 0.7, x + r * 0.95, y); outline(g, lw); return; }
+    g.arc(x, y, r, 0, TAU); g.fillStyle = INK; g.fill();
+    g.beginPath(); g.arc(x + r * 0.3, y - r * 0.35, r * 0.36, 0, TAU); g.fillStyle = '#fff'; g.fill();
+    g.beginPath(); g.arc(x - r * 0.32, y + r * 0.35, r * 0.15, 0, TAU); g.fill();
+    if (mode === 'sad') { g.beginPath(); g.moveTo(x - r * 1.15, y - r * 1.45); g.lineTo(x + r * 1.15, y - r * 2.3); outline(g, lw * 0.85); }
+  }
+  function petMouth(g, x, y, mouth) {
+    g.beginPath();
+    if (mouth === 'open') {
+      g.ellipse(x, y + 0.4, 2.4, 2.1, 0, 0, TAU); g.fillStyle = '#b8352a'; g.fill(); outline(g, 1.3);
+      g.beginPath(); g.ellipse(x, y + 1.4, 1.3, 0.8, 0, 0, TAU); g.fillStyle = '#ff8ca0'; g.fill();
+    } else if (mouth === 'frown') { g.moveTo(x - 2.3, y + 1); g.quadraticCurveTo(x, y - 1, x + 2.3, y + 1); outline(g, 1.4); }
+    else { g.moveTo(x - 2.4, y - 0.4); g.quadraticCurveTo(x, y + 1.6, x + 2.4, y - 0.4); outline(g, 1.4); }
+  }
+  function drawTurtle(g, st) {
+    var SKIN = '#a6d585', LOW = '#dcefc6', SHELL = '#4f9d5c', PLATE = '#74bf74', RIM = '#ecd68f';
+    var t = st.t || 0, sw = Math.sin(st.legs || 0) * 3, lw = 7.5, far = shade(SKIN, 0.78), fo = 4;
+    var blink = (t % 3.6) > 3.45;
+    // far legs and the little tail, behind
+    petLeg(g, -15 + fo, -14, -15 + fo + sw, -4.5, lw, far); petLeg(g, 9 + fo, -14, 9 + fo - sw, -4.5, lw, far);
+    // the shell stands on its legs, 4 units up
+    g.save(); g.translate(0, -4);
+    g.beginPath(); g.moveTo(-22, -14); g.quadraticCurveTo(-31, -13, -34, -8); g.quadraticCurveTo(-28, -7.5, -21, -9); g.closePath();
+    g.fillStyle = SKIN; g.fill(); outline(g, 1.8);
+    g.restore();
+    // near legs
+    petLeg(g, -15, -14, -15 - sw, -3.5, lw, SKIN); petLeg(g, 9, -14, 9 + sw, -3.5, lw, SKIN);
+    g.save(); g.translate(0, -4);
+    // one silhouette: shell dome + rim + neck + head, stroked thick under the fills
+    function dome() { g.moveTo(-26, -12); g.bezierCurveTo(-26, -40, 22, -40, 22, -12); g.closePath(); }
+    function rim() { g.moveTo(-28, -13); g.lineTo(24, -13); g.quadraticCurveTo(26, -8, 22, -6.5); g.lineTo(-25, -6.5); g.quadraticCurveTo(-30, -8, -28, -13); g.closePath(); }
+    function neck() { g.moveTo(14, -10); g.quadraticCurveTo(20, -8, 24, -14); g.lineTo(28, -21); g.lineTo(20, -24); g.quadraticCurveTo(15, -20, 12, -17); g.closePath(); }
+    function head() { g.moveTo(39, -22); g.ellipse(29, -23, 10.5, 9.2, -0.1, 0, TAU); }
+    g.beginPath(); dome(); rim(); neck(); head();
+    g.lineWidth = 4.4; g.strokeStyle = INK; g.lineJoin = 'round'; g.stroke();
+    g.beginPath(); neck(); g.fillStyle = SKIN; g.fill();
+    g.beginPath(); head(); g.fill();
+    // the head's lighter chin, clipped to the head
+    g.save(); g.beginPath(); head(); g.clip();
+    g.beginPath(); g.ellipse(31, -15, 10, 5.2, -0.12, 0, TAU); g.fillStyle = LOW; g.fill(); g.restore();
+    // shell: plates, then the rim
+    g.beginPath(); dome(); g.fillStyle = SHELL; g.fill();
+    g.save(); g.beginPath(); dome(); g.clip();
+    g.fillStyle = PLATE;
+    g.beginPath(); g.moveTo(-9, -14); g.lineTo(-11, -24); g.lineTo(-2, -30); g.lineTo(7, -24); g.lineTo(5, -14); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(-23, -14); g.lineTo(-14, -14); g.lineTo(-16, -24); g.lineTo(-22, -26); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(19, -14); g.lineTo(10, -14); g.lineTo(11, -24); g.lineTo(17, -26); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(-14, -31); g.lineTo(-6, -33.5); g.lineTo(2, -33.5); g.lineTo(9, -31); g.lineTo(3, -29); g.lineTo(-7, -29); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(-17, -25); g.quadraticCurveTo(-13, -34, -3, -35); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+    g.restore();
+    g.beginPath(); rim(); g.fillStyle = RIM; g.fill();
+    g.beginPath(); for (var i = 0; i < 6; i++) { var rx = -19 + i * 8.4; g.moveTo(rx, -12.5); g.lineTo(rx - 0.6, -7); }
+    g.strokeStyle = shade(RIM, 0.8); g.lineWidth = 1.4; g.stroke();
+    g.beginPath(); g.moveTo(-28, -13); g.lineTo(24, -13); outline(g, 2);
+    // face: blush, eye, nostril, smile
+    g.beginPath(); g.arc(28, -17.5, 2.8, 0, TAU); g.fillStyle = 'rgba(255,120,140,.45)'; g.fill();
+    petEye(g, 31.5, -25, 2.9, st.eye, blink);
+    g.beginPath(); g.arc(38.4, -24.5, 0.9, 0, TAU); g.fillStyle = INK; g.fill();
+    petMouth(g, 35.6, -18.6, st.mouth);
+    g.restore();
   }
   function drawSquirrel(g, ph, mv) {
     g.beginPath(); g.moveTo(-8, -3); g.bezierCurveTo(-30, -4, -28, -36, -10, -34); g.bezierCurveTo(-2, -33, -3, -24, -9, -25); g.bezierCurveTo(-15, -22, -8, -10, -4, -8); g.closePath();
@@ -349,13 +427,43 @@
     szyszka: { n: [1, 1, 2, 2, 3], rad: [48, 64, 64, 64, 68], dmg: [16, 17, 17, 27, 30], cd: [2, 2, 2, 2, 2] }
   };
 
+  // sp: the Zwierzątko species drawn by NG.petArt (draw/ps/px: the old drawing, only when NG.petArt is missing);
+  // art: drawn here in pet units (the turtle); fem: the name is feminine (Polish past tense / "sama")
   var HEROES = [
-    { id: 'jezyk', name: 'Jeżyk', hp: 100, spd: 118, w: 'kolce', info: 'Strzela kolcami', draw: drawHog },
-    { id: 'fenek', name: 'Fenek', hp: 90, spd: 134, w: 'wir', info: 'Zwinny, puszcza piaskowe wiry', draw: drawFennec, ps: 1.08, px: 41 },
-    { id: 'krolik', name: 'Królik', hp: 85, spd: 142, w: 'marchew', info: 'Szybki, rzuca marchewką', draw: drawRabbit, ps: 1.15, need: { stat: 'best', at: 120, text: 'Wytrzymaj 2 minuty' } },
-    { id: 'zolw', name: 'Żółw', hp: 150, spd: 98, w: 'tup', info: 'Twardy, tupie aż ziemia drży', draw: drawTurtle, need: { stat: 'bugs', at: 400, text: 'Przegoń 400 robaczków' } },
-    { id: 'wiewiorka', name: 'Wiewiórka', hp: 90, spd: 128, w: 'zoledzie', mag: 1.5, info: 'Kręci żołędziami, zbiera rosę z daleka', draw: drawSquirrel, need: { stat: 'arenas', at: 1, text: 'Obroń Łąkę' } }
+    { id: 'jezyk', name: 'Jeżyk', hp: 100, spd: 118, w: 'kolce', info: 'Strzela kolcami', sp: 'jez', draw: drawHog },
+    { id: 'fenek', name: 'Fenek', hp: 90, spd: 134, w: 'wir', info: 'Zwinny, puszcza piaskowe wiry', sp: 'fenek', draw: drawFennec, ps: 1.08, px: 41 },
+    { id: 'krolik', name: 'Królik', hp: 85, spd: 142, w: 'marchew', info: 'Szybki, rzuca marchewką', sp: 'krolik', draw: drawRabbit, ps: 1.15, need: { stat: 'best', at: 120, text: 'Wytrzymaj 2 minuty' } },
+    { id: 'zolw', name: 'Żółw', hp: 150, spd: 98, w: 'tup', info: 'Twardy, tupie aż ziemia drży', art: drawTurtle, geo: TURTLE_GEO, need: { stat: 'bugs', at: 400, text: 'Przegoń 400 robaczków' } },
+    { id: 'wiewiorka', name: 'Wiewiórka', hp: 90, spd: 128, w: 'zoledzie', mag: 1.5, info: 'Kręci żołędziami, zbiera rosę z daleka', sp: 'wiew', fem: true, draw: drawSquirrel, need: { stat: 'arenas', at: 1, text: 'Obroń Łąkę' } }
   ];
+  // pet units -> world units: the hedgehog keeps its old footprint; other species are scaled by sqrt of Zwierzątko's
+  // own size factor (a fennec with its ears and tail is drawn smaller there), so all heroes stay about as big as before
+  var HERO_K = 0.75, TURTLE_K = 0.7;
+  function petArt() { var A = NG.petArt; return A && A.draw && A.geo && A.size ? A : null; }
+  // how a hero looks: { k, x0, x1, top (pet units), hop, name, fem, paint(g, st) }, or null = the old drawing.
+  // mine: NG.petArt.pets(); if the child has a pet of that species in Zwierzątko, the hero is that pet
+  // (its name, stage and clothes), the one at home and the most grown-up first
+  function heroLook(h, mine) {
+    if (h.art) return { k: TURTLE_K, x0: h.geo.x0, x1: h.geo.x1, top: h.geo.top, hop: false, name: h.name, fem: !!h.fem, paint: h.art };
+    var A = petArt();
+    if (!A || !h.sp || !A.spec || !A.spec(h.sp)) return null;
+    var own = (mine || []).filter(function (p) { return p.sp === h.sp; }).sort(function (a, b) { return (b.home - a.home) || (b.stage - a.stage); })[0];
+    var pet = own ? { sp: h.sp, stage: own.stage, wear: own.wear || {}, name: own.name } : { sp: h.sp, stage: 2, wear: {}, name: h.name };
+    var G, G2, k;
+    try { G = A.geo(pet, 'stand'); G2 = A.geo({ sp: h.sp, stage: 2 }, 'stand'); k = HERO_K * Math.sqrt(A.size(pet)); } catch (e) { return null; }
+    // a young pet is drawn about as wide as a grown one (a bit bigger head, same place in the game)
+    k *= clamp((G2.x1 - G2.x0) / (G.x1 - G.x0), 1, 1.45);
+    return {
+      k: k, x0: G.x0, x1: G.x1, top: G.top - (pet.wear.head ? 12 : 0), hop: !!(A.hops && A.hops(pet)), name: own ? pet.name : h.name,
+      fem: own ? (A.fem ? A.fem(pet) : /a$/i.test(pet.name)) : !!h.fem,
+      paint: function (g, st) { A.draw(g, pet, st); }
+    };
+  }
+  // st: { t, legs, moving, eye, mouth, wag }; feet at (0,0), facing right, in world units
+  function paintHero(g, h, look, st) {
+    if (!look) { if (h.draw) h.draw(g, st.legs || 0, !!st.moving); return; }
+    g.save(); g.scale(look.k, look.k); look.paint(g, st); g.restore();
+  }
   var HB = {}; HEROES.forEach(function (h) { HB[h.id] = h; });
 
   // kb: how much a knock-back moves it; air: flies (drawn with a shadow, bobbing)
@@ -491,12 +599,22 @@
       }
 
       function heroOpen(h) { return !h.need || ctx.getStat(h.need.stat) >= h.need.at; }
+      // the heroes drawn as the child's own Zwierzątko pets (re-read every time the menu opens)
+      var looks = {};
+      function readLooks() {
+        var A = petArt(), mine = [];
+        if (A && A.pets) { try { mine = A.pets(); } catch (e) { mine = []; } }
+        HEROES.forEach(function (h) { looks[h.id] = heroLook(h, mine); });
+      }
+      readLooks();
+      function heroName(h) { var L = looks[h.id]; return L ? L.name : h.name; }
+      function heroFem(h) { var L = looks[h.id]; return L ? L.fem : !!h.fem; }
       function arenaOpen(i) { return i === 0 || !!save.won[ARENAS[i - 1].id]; }
       function wonCount() { return ARENAS.filter(function (a) { return save.won[a.id]; }).length; }
 
       function newRun(hero, arena) {
         R = {
-          hero: hero, arena: arena, t: 0, x: 0, y: 0, hp: hero.hp, maxHp: hero.hp, face: 1, ax: 1, ay: 0, walk: 0, moving: false, inv: 0,
+          hero: hero, look: looks[hero.id], arena: arena, t: 0, x: 0, y: 0, hp: hero.hp, maxHp: hero.hp, face: 1, ax: 1, ay: 0, walk: 0, moving: false, inv: 0, ouch: 0,
           lvl: 1, xp: 0, need: needFor(1), kills: 0, ups: {}, order: [], cd: {}, orbA: 0,
           en: [], shots: [], eshots: [], gems: [], drops: [], fx: [], lobs: [], zones: [], seen: {},
           spawnAcc: 0, swarmT: 40, eliteIdx: 0, boss: null, bossCame: false, pending: [], shake: 0, nextId: 1,
@@ -622,7 +740,7 @@
       function damageHero(d) {
         if (R.inv > 0 || god || state !== 'run') return;
         d = Math.max(2, d * R.arena.hurt - R.armor);
-        R.hp -= d; R.inv = 0.9; R.shake = 0.25;
+        R.hp -= d; R.inv = 0.9; R.ouch = 0.45; R.shake = 0.25;
         sfx('hit');
         // being hurt shoves the bugs away, so nobody gets stuck in the middle of a crowd
         for (var i = 0; i < R.en.length; i++) {
@@ -975,6 +1093,7 @@
           if (Math.abs(mx) > 0.15) R.face = mx > 0 ? 1 : -1;
         }
         if (R.inv > 0) R.inv -= dt;
+        if (R.ouch > 0) R.ouch -= dt;
         if (R.regen) R.hp = Math.min(R.maxHp, R.hp + R.regen * dt);
         spawnStep(dt);
         weapons(dt);
@@ -1047,14 +1166,20 @@
         if (e.elite && e.hp < e.maxHp) { g.fillStyle = '#fff'; g.fillRect(e.x - 18, e.y + e.r + 6, 36, 5); g.fillStyle = RED; g.fillRect(e.x - 18, e.y + e.r + 6, 36 * clamp(e.hp / e.maxHp, 0, 1), 5); g.lineWidth = 1.2; g.strokeStyle = INK; g.strokeRect(e.x - 18, e.y + e.r + 6, 36, 5); }
       }
       function drawHero() {
-        shadow(R.x, R.y + 1, 15);
+        var L = R.look;
+        shadow(R.x, R.y + 1, L ? clamp((L.x1 - L.x0) * L.k * 0.34, 13, 19) : 15);
         g.save(); g.translate(R.x, R.y);
         if (state === 'down') { g.rotate(Math.min(1.5, R.endT * 3) * R.face); g.translate(0, -4); }
         if (R.inv > 0 && state === 'run' && Math.floor(R.inv * 12) % 2) g.globalAlpha = 0.45;
         g.scale(R.face, 1);
-        var bob = R.moving && !reduced ? -Math.abs(Math.sin(R.walk)) * 2 : 0;
+        // a rabbit hops along (as in Zwierzątko), the others bob a little
+        var bob = !R.moving || reduced ? 0 : L && L.hop ? -Math.abs(Math.sin(R.walk * 0.55)) * 7 * L.k : -Math.abs(Math.sin(R.walk)) * 2;
         g.translate(0, bob);
-        R.hero.draw(g, R.walk, R.moving);
+        var down = state === 'down', win = state === 'win', ouch = R.ouch > 0 && state === 'run';
+        paintHero(g, R.hero, L, {
+          t: R.t, legs: R.moving ? R.walk : 0, moving: R.moving, wag: R.moving || win ? 0.6 : 0.2,
+          eye: down ? 'closed' : win ? 'happy' : ouch ? 'sad' : 'open', mouth: down || ouch ? 'frown' : win ? 'open' : 'smile'
+        });
         g.restore();
         if (R.hp < R.maxHp && state === 'run') {
           g.fillStyle = '#fff'; g.fillRect(R.x - 16, R.y + 8, 32, 5); g.fillStyle = '#3fae5f'; g.fillRect(R.x - 16, R.y + 8, 32 * R.hp / R.maxHp, 5);
@@ -1194,7 +1319,7 @@
         if (R.t < 6 && state === 'run') {
           g.globalAlpha = clamp((6 - R.t) / 0.8, 0, 1);
           text('Przeciągnij palcem, żeby biegać', LW / 2, LH * 0.7, Math.min(24, LW / 16), INK, 'center', 6);
-          text(R.hero.name + ' atakuje sam!', LW / 2, LH * 0.7 + 28, Math.min(20, LW / 19), PURPLE, 'center', 5);
+          text(heroName(R.hero) + ' atakuje ' + (heroFem(R.hero) ? 'sama' : 'sam') + '!', LW / 2, LH * 0.7 + 28, Math.min(20, LW / 19), PURPLE, 'center', 5);
           g.globalAlpha = 1;
         }
         if (state === 'win') text('Brawo! ' + R.arena.name + ' obroniona!', LW / 2, LH * 0.3, Math.min(38, LW / 10), GOLD, 'center', 8);
@@ -1218,6 +1343,14 @@
       function closeOverlay() { if (overlay) { overlay.remove(); overlay = null; } opts = null; }
       function closePanel() { if (panel) { panel.close(); panel = null; } }
       function mk(tag, cls, txt) { var n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+      // a hero standing in a w x h box (the picker): fitted to the box from its pet geometry
+      function heroIcon(c, h, w, hh) {
+        var L = looks[h.id];
+        if (!L) { c.translate(h.px || 36, 56); c.scale(h.ps || 1.35, h.ps || 1.35); if (h.draw) h.draw(c, 0, false); return; }
+        var s = Math.min((w - 6) / (L.x1 - L.x0), (hh - 8) / -L.top);
+        c.translate(w / 2 - (L.x0 + L.x1) / 2 * s, hh - 4); c.scale(s, s);
+        L.paint(c, { t: 0, legs: 0, eye: 'open', mouth: 'smile', wag: 0.2 });
+      }
       function iconCanvas(size, paint) {
         var c = document.createElement('canvas'), d = Math.min(3, window.devicePixelRatio || 1);
         c.width = Math.round(size[0] * d); c.height = Math.round(size[1] * d);
@@ -1233,7 +1366,7 @@
       }
 
       function showMenu() {
-        state = 'menu'; R = null; ctx.music(ARENAS[save.arena].music);
+        state = 'menu'; R = null; ctx.music(ARENAS[save.arena].music); readLooks();
         var card = openOverlay();
         function build() {
           card.innerHTML = '';
@@ -1243,8 +1376,8 @@
           HEROES.forEach(function (h) {
             var open = heroOpen(h), b = mk('button', 'ob-hero' + (open ? '' : ' lock') + (save.hero === h.id ? ' sel' : ''));
             b.type = 'button';
-            b.appendChild(iconCanvas([76, 62], function (c) { c.translate(h.px || 36, 56); c.scale(h.ps || 1.35, h.ps || 1.35); h.draw(c, 0, false); }));
-            b.appendChild(mk('b', '', h.name));
+            b.appendChild(iconCanvas([76, 62], function (c) { heroIcon(c, h, 76, 62); }));
+            b.appendChild(mk('b', '', open ? heroName(h) : h.name));
             b.appendChild(mk('small', '', open ? h.info : '🔒 ' + h.need.text));
             b.onclick = function () {
               if (!open) { ctx.sfx('error'); ctx.toast(h.name + ': ' + h.need.text.toLowerCase() + ', a dołączy do drużyny.'); return; }
@@ -1383,7 +1516,7 @@
         if (!won) lines.push({ text: R.t >= RUN_T ? 'Boss był już blisko ucieczki. Jeszcze raz!' : 'Do bossa zabrakło ' + fmtT(RUN_T - R.t) + '.', muted: true });
         closeOverlay();
         panel = ctx.panel({
-          big: won ? '🏆' : '💤', title: won ? a.name + ' obroniona!' : R.hero.name + ' musi odpocząć',
+          big: won ? '🏆' : '💤', title: won ? a.name + ' obroniona!' : heroName(R.hero) + ' musi odpocząć',
           lines: lines, medals: true, price: PRICE, button: 'Jeszcze raz', note: 'wyprawa: ' + a.name,
           onPlay: function () { panel = null; start(); },
           secondary: [{ label: 'Zmień obrońcę', onClick: function () { panel = null; showMenu(); } }, { label: 'Wróć do gier', onClick: function () { panel = null; ctx.exit(); } }]

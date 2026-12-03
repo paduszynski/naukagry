@@ -3,6 +3,7 @@
  * 40 ★ za piosenkę (wybór: 4 albo 5–6 klawiszy, tempo Wolno / Normalnie / Szybko).
  * Wynik: celność %, 1–3 gwiazdki, najdłuższa seria. „Graj sam”: darmowa klawiatura do zabawy.
  * Piosenki: polskie i światowe melodie ludowe / z domeny publicznej, zapisane ręcznie (nazwa nuty + długość w ćwierćnutach).
+ * Menu dzieli je na grupy: Piosenki, Kolędy i zima, Klasyka (pole grp w SONG_DEFS).
  */
 (function () {
   'use strict';
@@ -50,24 +51,87 @@
   var ODA_A2 = 'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4*1.5 C4*.5 C4*2';
   var ODA_B = 'D4 D4 E4 C4 D4 E4*.5 F4*.5 E4 C4 D4 E4*.5 F4*.5 E4 D4 C4 D4 G3*2';
   var JINGLE_A = 'E4 E4 E4*2 E4 E4 E4*2 E4 G4 C4*1.5 D4*.5 E4*4 F4 F4 F4*1.5 F4*.5 F4 E4 E4 E4*.5 E4*.5';
+  // more songs: melodies checked against the scores on pl.wikipedia / pl.wikibooks (Śpiewnik), transposed to C (or A minor)
+  var WSROD_A = 'C4 D4*.5 B3*.5 C4 G3 E4*.5 E4*.5 F4*.5 D4*.5 E4 r';
+  var WSROD_B = 'C4*.5 E4*.5 C4*.5 E4*.5 F4*.75 D4*.25 B3*.5 G3*.5 C4*.5 E4*.5 C4*.5 E4*.5 F4*.75 D4*.25 B3*.5 G3*.5 C4*.5 C4*.5 D4*.5 D4*.5 C4 r';
+  var LULAJ_A = 'E4 E4 E4 F4 F4*1.5 E4*.5 D4 D4 D4 F4 E4 r C4 C4 C4 D4 D4*1.5 C4*.5 B3 A3 B3 D4 C4 r';
+  var LULAJ_B = 'G4 G4 G4 A4 A4*1.5 G4*.5 F4 F4 A4 A4 G4 r E4 E4 E4 F4 F4*1.5 E4*.5 D4 G4*1.5 F4*.5 F4 E4 r';
+  var BETLEJEM_A = 'C4 C4*.5 G3*.5 C4*.5 D4*.5 E4 E4*.5 D4*.5 E4*.5 F4*.5 G4*.5 A4*.5 G4 F4 E4 D4 r';
+  var BETLEJEM_B = 'G4 G4*.5 F4*.5 E4*.5 D4*.5 C4 C4*.5 G3*.5 C4*.5 E4*.5 G4 G4*.5 F4*.5 E4*.5 D4*.5 C4 C4*.5 G3*.5 C4*.5 E4*.5 ' +
+    'F4*.5 A4*.5 G4*.5 F4*.5 E4*.5 F4*.5 F4*.5 A4*.5 G4*.5 F4*.5 E4*.5 F4*.5 G4*.5 G4*.5 A4 G4 F4 E4 D4 C4*2 r';
+  var PRZYB_A = 'C4*.5 B3*.5 C4*.5 D4*.5 E4*.5 D4*.5 E4*.5 F4*.5 G4 A4 G4*2';
+  var PRZYB_B = 'C5 G4*.5 G4*.5 A4*.5 G4*.5 F4*.5 E4*.5 F4 F4*.5 F4*.5 G4*.5 F4*.5 E4*.5 D4*.5 E4 F4 G4*2 E4 D4 C4*2';
+  var CHRYSTUS_A = 'G4 E4 C5*1.5 A4*.5 A4*2 G4 r E4 E4 F4*1.5 D4*.5 D4*2 C4 r';
+  var CHRYSTUS_B = 'D4 D4 F4 D4 E4 E4 G4 E4 D4 D4 F4 D4 E4 E4 G4 E4 G4*1.5 G4*.5 G4*2 A4*1.5 A4*.5 A4*2 B4*1.5 B4*.5 B4*2 A4 G4 A4 F4 E4*2 D4*2 C4*3';
+  var MALUSI_A = 'C5*.5 B4*.5 A4 G#4*.5 A4*.5 B4 E4*2';
+  var MALUSI_B = 'D4*.5 E4*.5 F4 F4 E4*.5 F4*.5 G4 G4 A4*.5 G4*.5 F4 E4 D4 C4*2';
+  var BOG_A = 'C4*.5 C5*.5 C5 B4*.5 A4*.5 A4*.5 A4*.5 A4 G4*.5 F4*.5 E4*.5 G4*.5 C5*.5 G4*.5 F4*.5 E4*.5 E4 D4 r';
+  var BOG_B = 'F4*1.5 D4*.5 E4*.5 F4*.5 G4*.5 G4*.5 E4 G4';
+  var ZLOB_A = 'G3*.5 G3*.5 C4*.5 D4*.5 E4 D4*.5 C4*.5 D4*.5 E4*.5 F4 E4*.5 F4*.5 G4 F4 E4*.5 D4*.5 C4*2';
+  var ZLOB_B = 'G4*1.5 E4*.5 F4*.5 G4*.5 A4*.5 G4*.5 F4*.5 E4*.5 F4 F4*1.5 D4*.5 E4*.5 F4*.5 G4*.5 F4*.5 E4*.5 D4*.5 E4 E4*.5 F4*.5 G4 F4 E4*.5 D4*.5 C4*2';
+  var CICHA = 'G4*.75 A4*.25 G4*.5 E4*1.5 G4*.75 A4*.25 G4*.5 E4*1.5 D5 D5*.5 B4*1.5 C5 C5*.5 G4*1.5 ' +
+    'A4 A4*.5 C5*.75 B4*.25 A4*.5 G4*.75 A4*.25 G4*.5 E4*1.5 A4 A4*.5 C5*.75 B4*.25 A4*.5 G4*.75 A4*.25 G4*.5 E4*1.5 ' +
+    'D5 D5*.5 F5*.75 D5*.25 B4*.5 C5*1.5 E5*1.5 C5*.75 G4*.25 E4*.5 G4*.75 F4*.25 D4*.5 C4*3';
+  var CHOINKA_C = 'G3*.5 C4*.75 C4*.25 C4 D4 E4*.75 E4*.25 E4*1.5 E4*.5 D4*.5 E4*.5 F4 B3 D4 C4 r*.5';
+  var CHOINKA_V = 'G4*.5 G4*.5 E4*.5 A4*1.5 G4*.5 G4*.5 F4*.5 F4*1.5 F4*.5 F4*.5 D4*.5 G4*1.5 F4*.5 F4*.5 E4*.5 E4 r*.5';
+  var KOTKI = 'E4*.5 D4*.5 E4*.5 D4*.5 C4*.5 D4*.5 C4 B3*.5 C4*.5 D4*.5 E4*.5 D4*.5 D4*.5 C4 ' +
+    'E4*.5 E4*.5 F4*.5 F4*.5 D4*.5 D4*.5 C4*.5 C4*.5 B3*.5 C4*.5 D4*.5 E4*.5 D4*.5 D4*.5 C4 r';
+  var LOW_A = 'C4*.5 D4*.5 E4*.5 F4*.5 G4 E4*.5 r*.5 G4 E4*.5 r*.5 E4*.5 E4*.5 D4*.5 D4*.5 C4 r';
+  var LOW_B = 'E4*.5 E4*.5 D4*.5 D4*.5 E4*.5 E4*.5 F4 E4*.5 E4*.5 D4*.5 D4*.5 E4*.5 E4*.5 F4 E4*.5 E4*.5 D4*.5 D4*.5 C4 r';
+  var URODZINY = 'G3*.75 G3*.25 A3 G3 C4 B3*2 G3*.75 G3*.25 A3 G3 D4 C4*2 G3*.75 G3*.25 G4 E4 C4 B3 A3 F4*.75 F4*.25 E4 C4 D4 C4*2 r';
+  var LONDYN = 'G4*.75 A4*.25 G4*.5 F4*.5 E4*.5 F4*.5 G4 D4*.5 E4*.5 F4 E4*.5 F4*.5 G4 ' +
+    'G4*.75 A4*.25 G4*.5 F4*.5 E4*.5 F4*.5 G4 D4 G4 E4*.5 C4*1.5';
+  var LODKA = 'C4*1.5 C4*1.5 C4 D4*.5 E4*1.5 E4 D4*.5 E4 F4*.5 G4*3 ' +
+    'C5*.5 C5*.5 C5*.5 G4*.5 G4*.5 G4*.5 E4*.5 E4*.5 E4*.5 C4*.5 C4*.5 C4*.5 G4 F4*.5 E4 D4*.5 C4*3';
+  var AUGUST_A = 'G4*1.5 A4*.5 G4*.5 F4*.5 E4 C4 C4 D4 G3 G3';
+  var AUGUST_B = 'D4 G3 G3 E4 C4 C4 D4 G3 G3 E4 C4 C4';
+  var ELIZA_A = 'E5*.5 D#5*.5 E5*.5 D#5*.5 E5*.5 B4*.5 D5*.5 C5*.5 A4 r*.5 C4*.5 E4*.5 A4*.5 B4 r*.5 E4*.5 G#4*.5 B4*.5 C5 r*.5 E4*.5 ' +
+    'E5*.5 D#5*.5 E5*.5 D#5*.5 E5*.5 B4*.5 D5*.5 C5*.5 A4 r*.5 C4*.5 E4*.5 A4*.5 B4 r*.5 E4*.5 C5*.5 B4*.5 A4*2';
+  var BRAHMS = 'E4*.5 E4*.5 G4*1.5 E4*.5 E4 G4 r E4*.5 G4*.5 C5 B4*1.5 A4*.5 A4 G4 D4*.5 E4*.5 F4 D4 D4*.5 E4*.5 F4 r D4*.5 F4*.5 ' +
+    'B4*.5 A4*.5 G4 B4 C5 r C4*.5 C4*.5 C5*2 A4*.5 F4*.5 G4*2 E4*.5 C4*.5 F4 G4 A4 G4*2 C4*.5 C4*.5 ' +
+    'C5*2 A4*.5 F4*.5 G4*2 E4*.5 C4*.5 F4 E4 D4 C4*2';
+
+  // grp: p = piosenki, k = kolędy i zima, c = klasyka
+  var GROUPS = [{ id: 'p', name: 'Piosenki' }, { id: 'k', name: 'Kolędy i zima' }, { id: 'c', name: 'Klasyka' }];
   var SONG_DEFS = [
-    { id: 'kotek', name: 'Wlazł kotek na płotek', lvl: 1, bpm: 100, col: '#f39a3c',
+    { id: 'kotek', name: 'Wlazł kotek na płotek', grp: 'p', lvl: 1, bpm: 100, col: '#f39a3c',
       src: rep(KOTEK_A + ' ' + KOTEK_B, 3) },
-    { id: 'owieczka', name: 'Mała owieczka', lvl: 1, bpm: 104, col: '#5cbf6a', src: rep(OWCA, 3) },
-    { id: 'gwiazdka', name: 'Błyszcz, gwiazdko', lvl: 1, bpm: 96, col: '#4f9be0',
+    { id: 'owieczka', name: 'Mała owieczka', grp: 'p', lvl: 1, bpm: 104, col: '#5cbf6a', src: rep(OWCA, 3) },
+    { id: 'gwiazdka', name: 'Błyszcz, gwiazdko', grp: 'p', lvl: 1, bpm: 96, col: '#4f9be0',
       src: rep('C4 C4 G4 G4 A4 A4 G4*2 F4 F4 E4 E4 D4 D4 C4*2 G4 G4 F4 F4 E4 E4 D4*2 G4 G4 F4 F4 E4 E4 D4*2 C4 C4 G4 G4 A4 A4 G4*2 F4 F4 E4 E4 D4 D4 C4*2', 2) },
-    { id: 'janie', name: 'Panie Janie', lvl: 2, bpm: 100, col: '#ef6a5b', src: rep(JANIE, 3) },
-    { id: 'donald', name: 'Stary Donald farmę miał', lvl: 2, bpm: 112, col: '#9a6ad8', src: rep(DONALD, 3) },
-    { id: 'oda', name: 'Oda do radości', lvl: 3, bpm: 108, col: '#f2c230',
+    { id: 'kotki', name: 'Aaa, kotki dwa', grp: 'p', lvl: 1, bpm: 84, col: '#d46ab8', src: rep(KOTKI, 3) },
+    { id: 'janie', name: 'Panie Janie', grp: 'p', lvl: 2, bpm: 100, col: '#ef6a5b', src: rep(JANIE, 3) },
+    { id: 'donald', name: 'Stary Donald farmę miał', grp: 'p', lvl: 2, bpm: 112, col: '#9a6ad8', src: rep(DONALD, 3) },
+    { id: 'low', name: 'Pojedziemy na łów', grp: 'p', lvl: 2, bpm: 112, col: '#5cbf6a', src: rep(LOW_A + ' ' + LOW_B, 3) },
+    { id: 'augustyn', name: 'Ach, mój drogi Augustynie', grp: 'p', lvl: 2, bpm: 132, col: '#f2c230',
+      src: rep([AUGUST_A, 'E4 C4 C4', AUGUST_A, 'C4*3', AUGUST_B, AUGUST_A, 'C4*3 r'].join(' '), 2) },
+    { id: 'urodziny', name: 'Happy Birthday', grp: 'p', lvl: 2, bpm: 96, col: '#ef6a5b', src: rep(URODZINY, 3) },
+    { id: 'lodka', name: 'Płyń, łódeczko (Row Your Boat)', grp: 'p', lvl: 2, bpm: 104, col: '#2a9ab0', src: rep(LODKA, 3) },
+    { id: 'londyn', name: 'Most w Londynie (London Bridge)', grp: 'p', lvl: 2, bpm: 100, col: '#f39a3c', src: rep(LONDYN, 4) },
+    { id: 'dzwonki', name: 'Dzwoneczki (Jingle Bells)', grp: 'k', lvl: 3, bpm: 120, col: '#2a9ab0',
+      src: rep(JINGLE_A + ' E4 D4 D4 E4 D4*2 G4*2 ' + JINGLE_A + ' G4 G4 F4 D4 C4*4', 2) },
+    { id: 'lulajze', name: 'Lulajże, Jezuniu', grp: 'k', lvl: 1, bpm: 92, col: '#4f9be0', src: [LULAJ_A, LULAJ_B, LULAJ_B].join(' ') },
+    { id: 'wsrod', name: 'Wśród nocnej ciszy', grp: 'k', lvl: 2, bpm: 92, col: '#9a6ad8', src: rep([WSROD_A, WSROD_A, WSROD_B, WSROD_B].join(' '), 2) },
+    { id: 'przybiezeli', name: 'Przybieżeli do Betlejem', grp: 'k', lvl: 2, bpm: 104, col: '#f2c230',
+      src: rep([PRZYB_A, PRZYB_A, PRZYB_B, PRZYB_B].join(' ') + ' r', 2) },
+    { id: 'chrystus', name: 'Gdy się Chrystus rodzi', grp: 'k', lvl: 2, bpm: 104, col: '#ef6a5b', src: [CHRYSTUS_A, CHRYSTUS_A, CHRYSTUS_B].join(' ') },
+    { id: 'zlob', name: 'W żłobie leży', grp: 'k', lvl: 2, bpm: 96, col: '#5cbf6a', src: [ZLOB_A, ZLOB_A, ZLOB_B, ZLOB_B].join(' ') },
+    { id: 'choinka', name: 'O choinko', grp: 'k', lvl: 2, bpm: 96, col: '#2a8a56', src: rep([CHOINKA_C, CHOINKA_V, CHOINKA_C].join(' '), 2) },
+    { id: 'cicha', name: 'Cicha noc', grp: 'k', lvl: 2, bpm: 80, col: '#7a6ad8', src: rep(CICHA + ' r', 2) },
+    { id: 'malusienki', name: 'Jezus malusieńki', grp: 'k', lvl: 3, bpm: 88, col: '#d46ab8', src: rep([MALUSI_A, MALUSI_A, MALUSI_B, MALUSI_B].join(' '), 2) },
+    { id: 'betlejem', name: 'Dzisiaj w Betlejem', grp: 'k', lvl: 3, bpm: 108, col: '#f39a3c', src: rep([BETLEJEM_A, BETLEJEM_A, BETLEJEM_B].join(' '), 2) },
+    { id: 'bogsierodzi', name: 'Bóg się rodzi', grp: 'k', lvl: 3, bpm: 96, col: '#e3a008',
+      src: rep([BOG_A, BOG_A, BOG_B, BOG_B, BOG_B, 'F4*1.5 D4*.5 E4*.5 F4*.5 G4*.5 B3*.5 D4 C4 r'].join(' '), 2) },
+    { id: 'brahms', name: 'Kołysanka Brahmsa', grp: 'c', lvl: 2, bpm: 88, col: '#4f9be0', src: BRAHMS },
+    { id: 'oda', name: 'Oda do radości', grp: 'c', lvl: 3, bpm: 108, col: '#f2c230',
       src: [ODA_A, ODA_A2, ODA_B, ODA_A2, ODA_B, ODA_A2].join(' ') },
-    { id: 'dzwonki', name: 'Dzwoneczki (Jingle Bells)', lvl: 3, bpm: 120, col: '#2a9ab0',
-      src: rep(JINGLE_A + ' E4 D4 D4 E4 D4*2 G4*2 ' + JINGLE_A + ' G4 G4 F4 D4 C4*4', 2) }
+    { id: 'eliza', name: 'Dla Elizy (Beethoven)', grp: 'c', lvl: 3, bpm: 108, col: '#9a6ad8', src: rep(ELIZA_A + ' r', 3) }
   ];
   var SONGS = SONG_DEFS.map(function (d) {
     var p = parse(d.src), pitches = [];
     p.notes.forEach(function (n) { if (pitches.indexOf(n.midi) < 0) pitches.push(n.midi); });
     pitches.sort(function (a, b) { return a - b; });
-    return { id: d.id, name: d.name, lvl: d.lvl, bpm: d.bpm, col: d.col, notes: p.notes, beats: p.beats, pitches: pitches };
+    return { id: d.id, name: d.name, grp: d.grp, lvl: d.lvl, bpm: d.bpm, col: d.col, notes: p.notes, beats: p.beats, pitches: pitches };
   });
 
   // lanes: higher note -> same or further-right lane, so the melody's shape stays visible
@@ -142,6 +206,8 @@
     '.pk-seg button{flex:1;min-height:46px;border:3px solid #1d2f6f;border-radius:14px;background:#fff;font-size:1.15rem;padding:4px 6px;line-height:1.05}',
     '.pk-seg button.on{background:#7a4fc4;color:#fff}',
     '.pk-seg button small{display:block;font-size:.85rem;opacity:.85}',
+    '.pk-grp{margin:6px 4px -4px;font-weight:400;font-size:1.6rem;line-height:1;color:#1d2f6f}',
+    '.pk-grp small{font-size:1.1rem;color:#5a6690}',
     '.pk-songs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}',
     '.pk-song{position:relative;text-align:left;background:#fff;border:3px solid #1d2f6f;border-radius:18px;padding:10px 12px 10px 20px;min-height:84px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;box-shadow:0 4px 0 rgba(29,47,111,.18);overflow:hidden}',
     '.pk-song:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(29,47,111,.18)}',
@@ -279,8 +345,29 @@
       })));
       inn.appendChild(opt);
 
+      GROUPS.forEach(function (gr) {
+        var songs = SONGS.filter(function (x) { return x.grp === gr.id; });
+        if (!songs.length) return;
+        var h = document.createElement('h3'); h.className = 'pk-grp';
+        h.textContent = gr.name;
+        var cnt = document.createElement('small'); cnt.textContent = ' · ' + songs.length;
+        h.appendChild(cnt);
+        inn.appendChild(h);
+        inn.appendChild(songList(songs));
+      });
+
+      var btns = document.createElement('div'); btns.className = 'pk-btns';
+      var fb = document.createElement('button'); fb.type = 'button'; fb.className = 'ng-btn pk-free'; fb.textContent = '🎹 Graj sam · za darmo';
+      fb.onclick = function () { ctx.sfx('open'); startFree(); };
+      var back = document.createElement('button'); back.type = 'button'; back.className = 'ng-btn sec'; back.textContent = 'Wróć do gier';
+      back.onclick = function () { ctx.exit(); };
+      btns.appendChild(fb); btns.appendChild(back);
+      inn.appendChild(btns);
+      draw();
+    }
+    function songList(songs) {
       var list = document.createElement('div'); list.className = 'pk-songs';
-      SONGS.forEach(function (song) {
+      songs.forEach(function (song) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'pk-song';
         b.dataset.song = song.id;
         var best = save.best[song.id];
@@ -292,16 +379,7 @@
         b.onclick = function () { ctx.sfx('tap'); askSong(song); };
         list.appendChild(b);
       });
-      inn.appendChild(list);
-
-      var btns = document.createElement('div'); btns.className = 'pk-btns';
-      var fb = document.createElement('button'); fb.type = 'button'; fb.className = 'ng-btn pk-free'; fb.textContent = '🎹 Graj sam · za darmo';
-      fb.onclick = function () { ctx.sfx('open'); startFree(); };
-      var back = document.createElement('button'); back.type = 'button'; back.className = 'ng-btn sec'; back.textContent = 'Wróć do gier';
-      back.onclick = function () { ctx.exit(); };
-      btns.appendChild(fb); btns.appendChild(back);
-      inn.appendChild(btns);
-      draw();
+      return list;
     }
     function label(t) { var d = document.createElement('div'); d.className = 'pk-lbl'; d.textContent = t; return d; }
     function seg(items) {
