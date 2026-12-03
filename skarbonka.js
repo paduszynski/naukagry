@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  var SKARBONKA_VERSION = '2.6';
+  var SKARBONKA_VERSION = '2.7';
   var KEY = 'skarbonka.v1';
   // economy v2 (2026-11-16): set bonus scales with set length, prices about half of v1
   // v2.3: per-app answer points; a clean 10-question set from a cold streak pays
@@ -19,6 +19,8 @@
     polski: { base: 5, step: 1, retry: 2 },
     _: { base: 5, step: 1, retry: 2 }
   };
+  // v2.7 (2026-12-03): everything earned by learning (answers, corrections, sets, the daily bonus) x2
+  var LEARN_MUL = 2;
   var TIER_AT = [1, 3, 5, 10]; // streak length where streak tier 0/1/2/3 starts
   var RATE = 2;           // stored state is migrated once from v1 numbers (divided by 5)
   var BASE = 60, GROW = 1.1;
@@ -86,7 +88,7 @@
   }
   function tierOf(streak) { return streak >= 10 ? 3 : streak >= 5 ? 2 : streak >= 3 ? 1 : 0; }
   function rateOf(app) { return RATES[app] || RATES._; }
-  function pointsForStreak(streak, app) { var r = rateOf(app); return r.base + r.step * tierOf(streak); }
+  function pointsForStreak(streak, app) { var r = rateOf(app); return (r.base + r.step * tierOf(streak)) * LEARN_MUL; }
   // a wrong answer drops the streak one tier down instead of to zero
   function streakAfterWrong(streak) { var k = tierOf(streak); return k <= 1 ? 0 : TIER_AT[k - 1] - 1; }
 
@@ -168,7 +170,7 @@
     s.days.streak = gap === 1 ? s.days.streak + 1 : 1;
     s.days.last = t;
     write(s);
-    var bonus = Math.min(5 + (s.days.streak - 1), 10);
+    var bonus = Math.min(5 + (s.days.streak - 1), 10) * LEARN_MUL;
     earn(bonus, app, 'pierwszy zestaw dnia (' + s.days.streak + ' dz. z rzędu)');
     return bonus;
   }
@@ -683,12 +685,12 @@
         return p;
       },
       wrong: function () { st.streak = streakAfterWrong(st.streak); st.clean = false; st.answered++; jadd(app, { bad: 1 }); render(); return 0; },
-      retry: function () { var p = rate.retry; jadd(app, { fix: 1 }); earn(p, app, 'poprawka'); fire(p, 'poprawka'); render(); return p; },
+      retry: function () { var p = rate.retry * LEARN_MUL; jadd(app, { fix: 1 }); earn(p, app, 'poprawka'); fire(p, 'poprawka'); render(); return p; },
       setDone: function () {
         if (st.answered === 0) return 0;
         var ts = read(); bumpToday(ts, 'sets', 1); write(ts);
         jadd(app, { sets: 1, clean: st.clean ? 1 : 0 });
-        var half = Math.ceil(st.answered / 2), b = half + (st.clean ? half : 0);
+        var half = Math.ceil(st.answered / 2), b = (half + (st.clean ? half : 0)) * LEARN_MUL;
         earn(b, app, st.clean ? 'zestaw bez błędu' : 'zestaw ukończony');
         var d = dailyBonus(app);
         fire(b + d, st.clean ? 'zestaw bez błędu!' : 'zestaw ukończony');

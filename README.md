@@ -6,9 +6,10 @@ Gry za gwiazdki zdobyte w [Matmie](https://paduszynski.github.io/matma/), [Angie
 
 `skarbonka.js` to wspólny portfel. Wszystkie aplikacje są pod `paduszynski.github.io`, więc dzielą `localStorage` (klucz `skarbonka.v1`). Kanoniczna kopia jest tutaj; Matma, Angielski i Polski mają identyczną kopię `skarbonka.js` (po zmianie skopiuj plik do wszystkich trzech repo).
 
-- Dobra odpowiedź za pierwszym razem (`RATES` w `skarbonka.js`): Angielski i Polski 5 ★, seria 3–4: 6 ★, 5–9: 7 ★, 10+: 8 ★; Matma 6 / 8 / 10 / 12 ★. Błąd obniża serię o jeden stopień (np. z 10+ do 5–9), nic nie zabiera. Poprawka po błędzie: 2 ★ (Matma 3 ★). W fiszkach ocenianych samemu „Umiem!” szybciej niż 0,5 s od pojawienia się karty nie daje gwiazdek.
-- Koniec zestawu: +1 ★ za każde 2 odpowiedzi, podwójnie bez błędu (10 pytań: +5, bez błędu +10). Pierwszy zestaw dnia: +5 ★, każdy kolejny dzień z rzędu +1, max +10.
-- Czysty zestaw 10 pytań od zera: Angielski i Polski 75 ★, Matma 100 ★ (plus bonus dnia).
+- Wszystko, co daje nauka, jest mnożone przez `LEARN_MUL` = 2 (od grudnia 2026); liczby poniżej już z mnożnikiem.
+- Dobra odpowiedź za pierwszym razem (`RATES` × `LEARN_MUL` w `skarbonka.js`): Angielski i Polski 10 ★, seria 3–4: 12 ★, 5–9: 14 ★, 10+: 16 ★; Matma 12 / 16 / 20 / 24 ★. Błąd obniża serię o jeden stopień (np. z 10+ do 5–9), nic nie zabiera. Poprawka po błędzie: 4 ★ (Matma 6 ★). W fiszkach ocenianych samemu „Umiem!” szybciej niż 0,5 s od pojawienia się karty nie daje gwiazdek.
+- Koniec zestawu: +2 ★ za każde 2 odpowiedzi, podwójnie bez błędu (10 pytań: +10, bez błędu +20). Pierwszy zestaw dnia: +10 ★, każdy kolejny dzień z rzędu +2, max +20.
+- Czysty zestaw 10 pytań od zera: Angielski i Polski 150 ★, Matma 200 ★ (plus bonus dnia).
 - Poziom liczy się od sumy zdobytych gwiazdek (wydawanie nie cofa poziomu). Próg z poziomu 1 na 2 to 60 ★, każdy następny ×1,1 (zaokrąglony do 5). Co 5 poziomów prezent +20 ★ (do salda, nie do poziomu).
 - Ceny: runda gry 50 ★ (Trójki 40 ★ za poziom), nasiona i rybki od 25 ★.
 - Ekonomia v2 (listopad 2026): stan z v1 jest jednorazowo dzielony przez 5 (`rate: 2` w `skarbonka.v1`), więc poziom zostaje.
