@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Gry za gwiazdki</title>
-<meta name="version" content="2.30">
+<meta name="version" content="2.31">
 <meta name="description" content="Gry dla dzieci za gwiazdki zdobyte w Matmie, Angielskim i Polskim.">
 <meta name="theme-color" content="#3f86d8">
 <link rel="manifest" href="manifest.webmanifest">
@@ -90,7 +90,8 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
 #stage > .ng-toast{inset:auto;top:14px;left:50%;white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center}
 @media (max-width:440px){#g-wallet .skb-bar{display:none} #g-wallet .skb{gap:6px;padding:3px 9px 3px 7px} .g-top .snd button{width:30px;height:32px;font-size:.85rem} .g-top .snd{gap:4px} .g-back{padding:3px 8px}}
 @media (max-width:380px){.g-top #g-wallet .skb-lvl{display:none} .g-name{font-size:1.15rem}}
-#stage canvas{display:block;width:100%;height:100%}
+/* :where() keeps this a fallback: a game's own canvas size (icons in cards) must win, or the bitmap gets stretched and blurry */
+:where(#stage) canvas{display:block;width:100%;height:100%}
 
 /* shared panel for start / end screens (ctx.panel) */
 .ng-panel{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(29,47,111,.35)}

@@ -587,7 +587,7 @@
         '.ts-skins{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}',
         '@media (max-width:620px){.ts-skins{grid-template-columns:repeat(4,1fr);gap:6px}}',
         '.ts-skin{border:2.5px solid ' + INK + ';border-radius:16px;background:#f6f9ff;padding:6px 3px;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.05;min-width:0}',
-        '.ts-skin canvas{width:64px;height:70px;max-width:100%;object-fit:contain}',
+        '.ts-skin canvas{width:100%;max-width:96px;height:auto}',
         '.ts-skin b{font-weight:400;font-size:1.05rem}',
         '.ts-skin small{font-size:.88rem;color:#5a6690}',
         '.ts-skin.sel{background:#ffe9a8;box-shadow:0 3px 0 ' + INK + '}',
@@ -1180,8 +1180,9 @@
             var own = !!save.own[sk.id], can = !own && save.coins >= sk.price;
             var b = mk('button', 'ts-skin' + (own ? '' : ' lock') + (can ? ' can' : '') + (save.skin === sk.id ? ' sel' : ''));
             b.type = 'button';
-            var c = document.createElement('canvas'), d = Math.min(3, window.devicePixelRatio || 1);
-            c.width = 64 * d; c.height = 70 * d;
+            // drawn in a 64 x 70 box, rendered 1.5x bigger so it stays sharp at the card's width
+            var c = document.createElement('canvas'), d = Math.min(3, window.devicePixelRatio || 1) * 1.5;
+            c.width = Math.round(64 * d); c.height = Math.round(70 * d);
             var c2 = c.getContext('2d'); c2.scale(d, d); c2.translate(32, 66); c2.scale(0.8, 0.8); drawRunner(c2, sk, 0, false);
             b.appendChild(c);
             b.appendChild(mk('b', '', sk.name));

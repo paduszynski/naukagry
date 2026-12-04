@@ -544,9 +544,9 @@
         '.ob-card p{margin:0;font-size:1.1rem}',
         '.ob-card .mut{color:#5a6690;font-size:1rem}',
         '.ob-heroes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}',
-        '@media (max-width:520px){.ob-heroes{grid-template-columns:repeat(3,1fr)}.ob-hero canvas{width:64px;height:52px}}',
+        '@media (max-width:520px){.ob-heroes{grid-template-columns:repeat(3,1fr)}}',
         '.ob-hero{border:2.5px solid ' + INK + ';border-radius:16px;background:#f6f9ff;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.05;min-width:0}',
-        '.ob-hero canvas{width:76px;height:62px}',
+        '.ob-hero canvas{width:100%;max-width:100px;height:auto}',
         '.ob-hero b{font-weight:400;font-size:1.2rem}',
         '.ob-hero small{font-size:.86rem;color:#5a6690}',
         '.ob-hero.sel{background:#ffe9a8;box-shadow:0 3px 0 ' + INK + '}',
@@ -1351,8 +1351,9 @@
         c.translate(w / 2 - (L.x0 + L.x1) / 2 * s, hh - 4); c.scale(s, s);
         L.paint(c, { t: 0, legs: 0, eye: 'open', mouth: 'smile', wag: 0.2 });
       }
-      function iconCanvas(size, paint) {
-        var c = document.createElement('canvas'), d = Math.min(3, window.devicePixelRatio || 1);
+      // zoom: drawn in a size[0] x size[1] box, shown (and rendered) that many times bigger
+      function iconCanvas(size, paint, zoom) {
+        var c = document.createElement('canvas'), d = Math.min(3, window.devicePixelRatio || 1) * (zoom || 1);
         c.width = Math.round(size[0] * d); c.height = Math.round(size[1] * d);
         var c2 = c.getContext('2d'); c2.scale(d, d); paint(c2);
         return c;
@@ -1376,7 +1377,7 @@
           HEROES.forEach(function (h) {
             var open = heroOpen(h), b = mk('button', 'ob-hero' + (open ? '' : ' lock') + (save.hero === h.id ? ' sel' : ''));
             b.type = 'button';
-            b.appendChild(iconCanvas([76, 62], function (c) { heroIcon(c, h, 76, 62); }));
+            b.appendChild(iconCanvas([76, 62], function (c) { heroIcon(c, h, 76, 62); }, 100 / 76));
             b.appendChild(mk('b', '', open ? heroName(h) : h.name));
             b.appendChild(mk('small', '', open ? h.info : '🔒 ' + h.need.text));
             b.onclick = function () {
