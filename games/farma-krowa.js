@@ -31,6 +31,7 @@
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
   function KU() { return NG.farma && NG.farma.kury; }
+  function PO() { return NG.farma && NG.farma.pory; }   // the seasons (Farma 5)
 
   // ---------- pure logic ----------
   function krowaInit(st, now) {
@@ -252,6 +253,7 @@
     g.beginPath();
     cowSpot(g, -30, -82, 14, 0.4); cowSpot(g, 6, -54, 10.5, -0.6); cowSpot(g, 34, -90, 9, 0.9); cowSpot(g, -58, -50, 9, 0.2); cowSpot(g, -6, -96, 6.5, 0);
     g.fillStyle = C.SPOT; g.fill();
+    if (o.blanket && PO()) PO().blanket(g);   // a warm blanket in winter
     g.restore();
     // the collar around the neck, the bell hangs straight down from its lower side
     var dx = P.hx - P.nx, dy = P.hy - P.ny, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, px = -uy, py = ux, f = 0.58;
@@ -342,15 +344,23 @@
     rr(g, -20, -5, 40, 8, 3); g.fillStyle = '#8e9bb8'; g.fill(); ink(g, 2);
     for (var i = -16; i <= 16; i += 8) { g.beginPath(); g.moveTo(i, 3); g.lineTo(i, 12); ink(g, 2.4); }
   }
-  // a round tree (base centre at 0,0, ~100 tall), apples when fruit
-  function drawTree(g, s, fruit, dark) {
+  // a round tree (base centre at 0,0, ~100 tall), apples when fruit; se: the season (snowy, orange, blossoming crown)
+  function drawTree(g, s, fruit, dark, se) {
     g.save(); g.scale(s, s);
     rr(g, -7, -42, 14, 42, 4); g.fillStyle = '#8a5a33'; g.fill(); ink(g, 2.2);
-    var c1 = dark ? '#4f9f3f' : '#5cbc4b', c2 = dark ? '#3f8a35' : '#4aa63f';
+    var P = se && PO(), cr = P ? P.CROWN[se] : null;
+    var c1 = cr ? cr[0] : dark ? '#4f9f3f' : '#5cbc4b', c2 = cr ? cr[1] : dark ? '#3f8a35' : '#4aa63f';
+    if (cr && dark && se !== 'zima') { c1 = mixC(c1, '#2f6a2a', 0.18); c2 = mixC(c2, '#2f6a2a', 0.18); }
     [[-18, -58, 20], [16, -60, 21], [0, -78, 26], [-2, -54, 18]].forEach(function (b, i) { ell(g, b[0], b[1], b[2], b[2], 0, i % 2 ? c2 : c1, 2.2); });
-    g.beginPath(); g.arc(-6, -80, 6, Math.PI, Math.PI * 1.6); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.45)'; g.stroke();
-    if (fruit) [[-16, -60], [12, -68], [2, -88], [18, -54], [-6, -66]].forEach(function (a) { ell(g, a[0], a[1], 4, 4, 0, '#e2402f', 1.6); });
+    g.beginPath(); g.arc(-6, -80, 6, Math.PI, Math.PI * 1.6); g.lineWidth = 2; g.strokeStyle = se === 'zima' ? 'rgba(160,190,225,.8)' : 'rgba(255,255,255,.45)'; g.stroke();
+    if (se === 'wiosna') [[-20, -62], [12, -70], [0, -90], [18, -52], [-8, -72], [-24, -50], [8, -58]].forEach(function (a, i) { ell(g, a[0], a[1], 3.4, 3.4, 0, i % 2 ? '#ffffff' : '#f9b8d4', 1.2); });
+    else if (fruit && se !== 'zima') [[-16, -60], [12, -68], [2, -88], [18, -54], [-6, -66]].forEach(function (a) { ell(g, a[0], a[1], 4, 4, 0, '#e2402f', 1.6); });
     g.restore();
+  }
+  function mixC(a, b, t) {
+    var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16), o = 0;
+    [16, 8, 0].forEach(function (sh) { o |= Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t) << sh; });
+    return '#' + (o | 1 << 24).toString(16).slice(1);
   }
   // a wooden sign on a post, base centre at 0,0; text lines on the board
   function drawSign(g, lines, w, kk) {
@@ -383,23 +393,35 @@
     var y;
     for (y = y0; y <= y1 + 20; y += 20) b.lineTo(sx + side * sw / 2 + Math.sin(y / 70 + side) * 6 * kk, y);
   }
-  function drawStream(b, sx, sw, y0, y1, kk) {
+  // se: the season (frozen in winter, leaves floating in autumn)
+  function drawStream(b, sx, sw, y0, y1, kk, se) {
     b.beginPath();
-    var y, pts = [];
+    var y, pts = [], ice = se === 'zima', n = 0;
     for (y = y0; y <= y1 + 20; y += 20) pts.push([sx - sw / 2 + Math.sin(y / 70) * 6 * kk, y]);
     for (y = y1 + 20; y >= y0; y -= 20) pts.push([sx + sw / 2 + Math.sin(y / 70 + 1) * 6 * kk, y]);
     pts.forEach(function (p, i) { if (i) b.lineTo(p[0], p[1]); else b.moveTo(p[0], p[1]); });
-    b.closePath(); b.fillStyle = '#8fd3f5'; b.fill();
+    b.closePath(); b.fillStyle = ice ? '#d3ebf8' : '#8fd3f5'; b.fill();
     [-1, 1].forEach(function (s) { streamPath(b, sx, sw, y0, y1, s, kk); b.lineWidth = 2.5; b.strokeStyle = INK; b.stroke(); });
-    b.strokeStyle = 'rgba(255,255,255,.7)'; b.lineWidth = 2;
-    for (y = y0 + 30; y < y1; y += 46 * kk) { var x = sx + Math.sin(y / 33) * sw * 0.2; b.beginPath(); b.moveTo(x - 8 * kk, y); b.quadraticCurveTo(x, y - 4 * kk, x + 8 * kk, y); b.stroke(); }
+    for (y = y0 + 30; y < y1; y += 46 * kk, n++) {
+      var x = sx + Math.sin(y / 33) * sw * 0.2;
+      b.strokeStyle = ice ? 'rgba(120,170,210,.7)' : 'rgba(255,255,255,.7)'; b.lineWidth = ice ? 1.6 : 2;
+      b.beginPath();
+      if (ice) { b.moveTo(x - 10 * kk, y); b.lineTo(x - 2 * kk, y + 6 * kk); b.lineTo(x + 6 * kk, y + 2 * kk); b.lineTo(x + 12 * kk, y + 9 * kk); }
+      else { b.moveTo(x - 8 * kk, y); b.quadraticCurveTo(x, y - 4 * kk, x + 8 * kk, y); }
+      b.stroke();
+      if (se === 'jesien' && PO() && n % 3 === 1) PO().leafShape(b, x + 6 * kk, y + 16 * kk, kk, n, n % 2 ? '#e2533f' : '#f08a24');
+    }
     // a few stones on the banks
     for (y = y0 + 40; y < y1; y += 120 * kk) [-1, 1].forEach(function (s) { ell(b, sx + s * (sw / 2 + 4 * kk), y + s * 30 * kk, 6 * kk, 4 * kk, 0, '#b8bccb', 1.6); });
   }
   // a wooden rail fence along y from x0 to x1
-  function railFence(b, x0, x1, y, kk) {
+  function railFence(b, x0, x1, y, kk, se) {
     for (var x = x0; x <= x1; x += 70 * kk) { rr(b, x - 4 * kk, y - 34 * kk, 8 * kk, 36 * kk, 2); b.fillStyle = '#a8743f'; b.fill(); ink(b, 2); }
     [-26, -12].forEach(function (d) { b.beginPath(); b.moveTo(x0 - 4 * kk, y + d * kk); b.lineTo(x1 + 4 * kk, y + d * kk); b.lineWidth = 7 * Math.min(1.4, kk); b.strokeStyle = INK; b.stroke(); b.lineWidth = 4 * Math.min(1.4, kk); b.strokeStyle = '#c98b4f'; b.stroke(); });
+    if (se === 'zima' && PO()) {
+      PO().snowCap(b, x0 - 4 * kk, x1 + 4 * kk, y - 29 * kk, 4 * kk, 1.6);
+      for (x = x0; x <= x1; x += 70 * kk) PO().snowCap(b, x - 5 * kk, x + 5 * kk, y - 34 * kk, 3.5 * kk, 1.4);
+    }
   }
 
   // pictures (dataURL) for the shop, the pantry and the board
@@ -432,6 +454,7 @@
       // the jug stands left of the cow, on a phone right of her (the haystack is on the left there)
       if (portrait) L.gauge.x = fx1 - 36 * kk;
       else if (L.gauge.x - 40 * kk < Math.max(30 * kk, stackX + 62 * kk)) L.gauge.x = Math.min(cowX + 126 * kk, fx1 - 30 * kk);
+      L.man = manSpot();
       blades = null;
     }
     // grass clumps of the rakeable meadow (deterministic)
@@ -447,35 +470,47 @@
     }
     function bg(b, W, H, sky) {
       if (!L) layout();
-      var kk = L.k, K = KU();
+      var kk = L.k, K = KU(), se = env.season ? env.season() : '', P = PO();
       // trees and bushes along the horizon, a rail fence in front of them
       var seed = 17; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
       for (var x = 20 * kk; x < L.sx - L.sw; x += (110 + rnd() * 60) * kk) {
-        b.save(); b.translate(x, sky - 2); drawTree(b, kk * (0.55 + rnd() * 0.25), false, true); b.restore();
+        b.save(); b.translate(x, sky - 2); drawTree(b, kk * (0.55 + rnd() * 0.25), false, true, se); b.restore();
       }
-      railFence(b, 6, L.sx - L.sw / 2 - 8 * kk, sky + 8 * kk, kk * 0.8);
+      railFence(b, 6, L.sx - L.sw / 2 - 8 * kk, sky + 8 * kk, kk * 0.8, se);
       // the meadow to rake: a slightly darker patch of grass
       var G = L.grass;
-      b.fillStyle = 'rgba(60,150,60,.18)';
+      b.fillStyle = se === 'zima' ? 'rgba(120,160,150,.13)' : 'rgba(60,150,60,.18)';
       rr(b, G.x0 - 4 * kk, G.y0 - 6 * kk, G.x1 - G.x0 + 8 * kk, G.y1 - G.y0 + 10 * kk, 30 * kk); b.fill();
       // a big tree and flowers on a wide screen, right of the cow
       if (K && !L.portrait) {
         var tx = L.cowX + 220 * kk;
-        if (tx < L.signX - 70 * kk) { b.save(); b.translate(tx, L.cowY - 60 * kk); drawTree(b, kk * 1.4, false); b.restore(); }
+        if (tx < L.signX - 70 * kk) { b.save(); b.translate(tx, L.cowY - 60 * kk); drawTree(b, kk * 1.4, false, false, se); b.restore(); }
         var tx2 = L.stackX - 120 * kk;
-        if (tx2 > 60 * kk) { b.save(); b.translate(tx2, L.stackY + 10 * kk); drawTree(b, kk * 1.1, false); b.restore(); }
+        if (tx2 > 60 * kk) { b.save(); b.translate(tx2, L.stackY + 10 * kk); drawTree(b, kk * 1.1, false, false, se); b.restore(); }
         for (var f = 0; f < 8; f++) {
           var fx = L.fx0 + rnd() * (L.fx1 - L.fx0), fy = sky + 30 * kk + rnd() * (L.cowY - sky - 40 * kk);
           if (Math.abs(fx - L.cowX) < 130 * kk || Math.abs(fx - L.stackX) < 90 * kk || Math.abs(fx - L.gauge.x) < 50 * kk || Math.abs(fx - (L.cowX + 220 * kk)) < 110 * kk || Math.abs(fx - tx2) < 90 * kk) continue;
-          b.save(); b.translate(fx, fy); b.scale(kk, kk); K.drawFlowers(b, f); b.restore();
+          if (se === 'zima' && L.man && Math.abs(fx - L.man.x) < 70 * kk) continue;
+          b.save(); b.translate(fx, fy); b.scale(kk, kk); if (!(se && P && P.groundBit(b, se, f))) K.drawFlowers(b, f); b.restore();
         }
       }
+      // winter: a snowman on the meadow; autumn: pumpkins by the fence
+      if (se === 'zima' && P && L.man) { b.save(); b.translate(L.man.x, L.man.y); b.scale(L.man.s, L.man.s); P.snowman(b, 0); b.restore(); }
+      if (se === 'jesien' && P) for (var q = 0; q < 4; q++) { var px = L.fx0 + 50 * kk + q * 170 * kk; if (px < L.fx1 - 30 * kk && Math.abs(px - L.stackX) > 80 * kk) { b.save(); b.translate(px, sky + 30 * kk); P.pumpkin(b, kk * (0.9 + (q % 2) * 0.3)); b.restore(); } }
       // the stream, and the orchard glimpsed behind it
-      drawStream(b, L.sx, L.sw, sky - 4, H, kk);
+      drawStream(b, L.sx, L.sw, sky - 4, H, kk, se);
       var far = L.sx + L.sw / 2 + 8 * kk;
       if (W - far > 50 * kk) {
-        for (var ox = far + 40 * kk, i = 0; ox < W - 20 * kk; ox += 80 * kk, i++) { b.save(); b.translate(ox, sky + (60 + (i % 2) * 120) * kk); drawTree(b, kk * 0.8, true); b.restore(); }
+        for (var ox = far + 40 * kk, i = 0; ox < W - 20 * kk; ox += 80 * kk, i++) { b.save(); b.translate(ox, sky + (60 + (i % 2) * 120) * kk); drawTree(b, kk * 0.8, true, false, se); b.restore(); }
       }
+    }
+    // where the snowman stands: beside the cow if there is room, else near the haystack; never on things to tap
+    function manSpot() {
+      var kk = L.k;
+      function ok(x) { return x > L.fx0 + 40 * kk && x < L.fx1 - 40 * kk && Math.abs(x - L.stackX) > 90 * kk && (x < L.cowX - 100 * kk || x > L.cowX + 140 * kk) && Math.abs(x - L.signX) > 80 * kk && Math.abs(x - L.gauge.x) > 60 * kk; }
+      if (L.portrait) return { x: L.fx1 - 34 * kk, y: L.sky + 100 * kk, s: kk * 0.75 };
+      var c = [L.cowX + 170 * kk, L.stackX - 110 * kk, (L.stackX + L.cowX) / 2, L.cowX + 250 * kk].filter(ok)[0];
+      return c == null ? null : { x: c, y: L.cowY - 8 * kk, s: kk * 0.9 };
     }
     function bubble(g, x, y, r, fn) {
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#fff'; g.fill(); ink(g, 2);
@@ -514,7 +549,8 @@
       // the meadow grass: grows from short to tall in HAY_EVERY; raked grass behind the rake is short
       var grow = grassGrow(st, wall), ready = grow >= 1, rx = raking ? L.grass.x0 + (L.grass.x1 - L.grass.x0) * clamp((pt - raking.t0) / raking.dur, 0, 1) : -1;
       if (raking && pt - raking.t0 > raking.dur) raking = null;
-      var cols = ready ? ['#7fb84a', '#94c552', '#6aa843'] : ['#5fae4a', '#79c25a', '#4f9f3f'];
+      var se = env.season ? env.season() : '';
+      var cols = se === 'zima' ? ['#9fbf9e', '#b9d3b6', '#86a985'] : se === 'jesien' ? (ready ? ['#b8b44a', '#c9c25a', '#a39a3f'] : ['#9fae4a', '#b3bd5a', '#8a9a3f']) : ready ? ['#7fb84a', '#94c552', '#6aa843'] : ['#5fae4a', '#79c25a', '#4f9f3f'];
       g.lineCap = 'round';
       for (var ci = 0; ci < 3; ci++) {
         g.beginPath();
@@ -530,7 +566,7 @@
       if (grow > 0.6) blades.forEach(function (bl) {
         if (rx >= 0 && bl.x < rx) return;
         var hh = (5 + 24 * grow) * kk * bl.h;
-        if (bl.fl && K) { g.save(); g.translate(bl.x, bl.y - hh * 0.55); g.scale(kk * 0.6, kk * 0.6); K.drawFlowers(g, bl.fl); g.restore(); }
+        if (bl.fl && K && se !== 'zima' && se !== 'jesien') { g.save(); g.translate(bl.x, bl.y - hh * 0.55); g.scale(kk * 0.6, kk * 0.6); K.drawFlowers(g, bl.fl); g.restore(); }
         else if (ready && bl.c === 1) { g.beginPath(); g.ellipse(bl.x, bl.y - hh - 2 * kk, 2 * kk, 4 * kk, 0, 0, 7); g.fillStyle = '#e8c45a'; g.fill(); }
       });
       // the rake: leaning on the meadow when the grass is ready, sweeping while raking
@@ -550,7 +586,7 @@
         var c = F.cow, lift = cow.hop >= 0 ? Math.sin(Math.PI * cow.hop) * 10 * kk : 0;
         g.save(); g.translate(L.cowX + 10 * kk, L.cowY + 3 * kk); g.scale(kk * 1.05, kk * 0.3); g.beginPath(); g.arc(0, 0, 80, 0, 7); g.fillStyle = 'rgba(29,47,111,.12)'; g.fill(); g.restore();
         g.save(); g.translate(L.cowX, L.cowY - lift); g.scale(kk, kk);
-        drawCow(g, { graze: cow.graze, tail: cow.tail, chew: cow.chew, blink: Math.sin(t * 1.1) > 0.985 ? 1 : 0, udder: c.m / PAIL_CAP, happy: cow.happy > 0 || (milk && milk.hold) });
+        drawCow(g, { graze: cow.graze, tail: cow.tail, chew: cow.chew, blink: Math.sin(t * 1.1) > 0.985 ? 1 : 0, udder: c.m / PAIL_CAP, happy: cow.happy > 0 || (milk && milk.hold), blanket: se === 'zima' });
         g.restore();
         // the pail under the udder, milk streams while milking
         var pf = milk ? clamp(fillNow(pt), 0, 1) : 0;
@@ -589,7 +625,7 @@
         g.save(); g.translate(x, y); g.scale(kk * 0.35, kk * 0.35); drawStack(g, 4, 6); g.restore();
         return true;
       });
-      if (K) K.butterflies(g, L.sx - L.sw, L.sky, L.cowY + 40 * kk, kk, t, env.reduced);
+      if (K) K.butterflies(g, L.sx - L.sw, L.sky, L.cowY + 40 * kk, kk, t, env.reduced, se);
     }
     function drawBridgeAt(g, kk) {
       var st = env.st, parts = bridgeParts(st), done = st.farm.most.done && sadOpen();

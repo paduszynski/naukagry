@@ -119,6 +119,7 @@
   function KU() { return NG.farma && NG.farma.kury; }
   function KR() { return NG.farma && NG.farma.krowa; }
   function KS() { return NG.farma && NG.farma.sad; }
+  function PO() { return NG.farma && NG.farma.pory; }   // the seasons (Farma 5)
 
   // ---------- pure logic ----------
   function kuchniaInit(st, now) {
@@ -631,7 +632,7 @@
 
     function bg(b, W, H) {
       if (!L) layout();
-      var kk = L.k, ts = L.ts, fy = L.floorY, seed = 41;
+      var kk = L.k, ts = L.ts, fy = L.floorY, seed = 41, se = env.season ? env.season() : '';
       function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
       // the wall: warm cream with soft stripes and tiny flowers
       b.fillStyle = '#fbeacb'; b.fillRect(0, 0, W, fy);
@@ -670,7 +671,7 @@
           if (pipeTop < wTop + wH + 12 * kk && Math.abs(cx - pipeX) < outer / 2 + 18 * ts) cx = pipeX + (cx < pipeX ? -1 : 1) * (outer / 2 + 20 * ts);
           wins.push(cx);
         }
-        wins.forEach(function (cx, j) { drawWindow(b, cx, wTop, wW, wH, kk, j); });
+        wins.forEach(function (cx, j) { drawWindow(b, cx, wTop, wW, wH, kk, j, se); });
       }
       var gaps = [], edges = [0];
       wins.forEach(function (cx) { edges.push(cx - outer / 2, cx + outer / 2); });
@@ -694,7 +695,8 @@
         }
       }
       // a lamp from the ceiling, its warm light
-      var gl = b.createRadialGradient(lx, 60 * kk, 10, lx, 60 * kk, lr); gl.addColorStop(0, 'rgba(255,236,170,.35)'); gl.addColorStop(1, 'rgba(255,236,170,0)');
+      // in winter the lamp glows warmer (it is dark and frosty outside)
+      var gl = b.createRadialGradient(lx, 60 * kk, 10, lx, 60 * kk, lr); gl.addColorStop(0, se === 'zima' ? 'rgba(255,214,130,.55)' : 'rgba(255,236,170,.35)'); gl.addColorStop(1, 'rgba(255,236,170,0)');
       b.fillStyle = gl; b.fillRect(0, 0, W, H);
       b.beginPath(); b.moveTo(lx, 14 * kk); b.lineTo(lx, 34 * kk); b.strokeStyle = INK; b.lineWidth = 2; b.stroke();
       b.beginPath(); b.moveTo(lx - 22 * kk, 52 * kk); b.quadraticCurveTo(lx, 26 * kk, lx + 22 * kk, 52 * kk); b.closePath(); b.fillStyle = '#5cbc4b'; b.fill(); ink(b, 2);
@@ -715,18 +717,28 @@
         }
       }
     }
-    function drawWindow(b, cx, y, w, h, kk, i) {
-      var x = cx - w / 2;
-      // the view: sky, a hill, a little tree or the barn
+    function drawWindow(b, cx, y, w, h, kk, i, se) {
+      var x = cx - w / 2, P = PO(), pal = P && se ? P.PAL[se] : null, snow = se === 'zima';
+      // the view: sky, a hill, a little tree or flowers (in the season's colours)
       b.save(); rr(b, x, y, w, h, 8 * kk); b.clip();
-      var sky = b.createLinearGradient(0, y, 0, y + h); sky.addColorStop(0, '#9fd3ff'); sky.addColorStop(1, '#e4f4ff');
+      var sky = b.createLinearGradient(0, y, 0, y + h); sky.addColorStop(0, pal ? pal.sky0 : '#9fd3ff'); sky.addColorStop(1, pal ? pal.sky1 : '#e4f4ff');
       b.fillStyle = sky; b.fillRect(x, y, w, h);
       b.fillStyle = '#fff'; ell(b, x + w * 0.3, y + h * 0.22, w * 0.12, h * 0.05, 0, '#fff', 0); ell(b, x + w * 0.42, y + h * 0.19, w * 0.1, h * 0.06, 0, '#fff', 0);
-      b.fillStyle = '#9edb78'; b.beginPath(); b.moveTo(x, y + h * 0.7); b.quadraticCurveTo(x + w * 0.5, y + h * 0.5, x + w, y + h * 0.66); b.lineTo(x + w, y + h); b.lineTo(x, y + h); b.closePath(); b.fill();
-      b.fillStyle = '#7fc65c'; b.beginPath(); b.moveTo(x, y + h * 0.84); b.quadraticCurveTo(x + w * 0.6, y + h * 0.7, x + w, y + h * 0.8); b.lineTo(x + w, y + h); b.lineTo(x, y + h); b.closePath(); b.fill();
+      b.fillStyle = pal ? pal.hill : '#9edb78'; b.beginPath(); b.moveTo(x, y + h * 0.7); b.quadraticCurveTo(x + w * 0.5, y + h * 0.5, x + w, y + h * 0.66); b.lineTo(x + w, y + h); b.lineTo(x, y + h); b.closePath(); b.fill();
+      if (snow) { b.lineWidth = 1.4; b.strokeStyle = 'rgba(29,47,111,.3)'; b.stroke(); }
+      b.fillStyle = pal ? pal.gr1 : '#7fc65c'; b.beginPath(); b.moveTo(x, y + h * 0.84); b.quadraticCurveTo(x + w * 0.6, y + h * 0.7, x + w, y + h * 0.8); b.lineTo(x + w, y + h); b.lineTo(x, y + h); b.closePath(); b.fill();
       var KW = KR();
-      if (i % 2 === 0) { b.save(); b.translate(x + w * 0.72, y + h * 0.72); if (KW) KW.drawTree(b, w / 260, i % 4 === 0, false); b.restore(); }
-      else { b.save(); b.translate(x + w * 0.3, y + h * 0.78); b.scale(w / 320, w / 320); var K = KU(); if (K) K.drawFlowers(b, i); b.restore(); }
+      if (i % 2 === 0) { b.save(); b.translate(x + w * 0.72, y + h * 0.72); if (KW) KW.drawTree(b, w / 260, i % 4 === 0, false, se); b.restore(); }
+      else if (snow && P) { b.save(); b.translate(x + w * 0.3, y + h * 0.84); b.scale(w / 300, w / 300); P.snowman(b, 0); b.restore(); }
+      else { b.save(); b.translate(x + w * 0.3, y + h * 0.78); b.scale(w / 320, w / 320); var K = KU(); if (K && !(se && P && P.groundBit(b, se, i))) K.drawFlowers(b, i); b.restore(); }
+      if (snow && P) {
+        // snowflakes outside and frost in the corners of the glass
+        for (var f = 0; f < 7; f++) P.flake(b, x + w * ((f * 37) % 100) / 100, y + h * ((f * 53) % 70) / 100, f % 3 ? 2 : 4, f);
+        b.fillStyle = 'rgba(255,255,255,.75)';
+        [[x, y + h], [x + w, y + h], [x, y], [x + w, y]].forEach(function (c, j) {
+          for (var q = 0; q < 6; q++) { var a = q * 0.3 + (j % 2 ? Math.PI * 0.5 : 0), r = w * (0.1 + (q % 3) * 0.05); b.beginPath(); b.ellipse(c[0] + (j % 2 ? -1 : 1) * Math.cos(a) * r * 0.6, c[1] + (j < 2 ? -1 : 1) * Math.sin(a) * r * 0.5, r * 0.5, r * 0.22, a, 0, 7); b.fill(); }
+        });
+      }
       b.restore();
       // the frame and the cross bars
       rr(b, x, y, w, h, 8 * kk); b.lineWidth = 7 * kk; b.strokeStyle = '#fffaf0'; b.stroke(); ink(b, 2.2);
@@ -737,6 +749,18 @@
       b.beginPath(); b.moveTo(-12, 0); b.lineTo(-9, -18); b.lineTo(9, -18); b.lineTo(12, 0); b.closePath(); b.fillStyle = '#d9583f'; b.fill(); ink(b, 2);
       [[-6, -30, '#f47fb0'], [6, -32, '#ffd84a'], [0, -38, '#9a72d8']].forEach(function (f) { b.beginPath(); b.moveTo(0, -18); b.lineTo(f[0], f[1]); b.lineWidth = 2; b.strokeStyle = '#4f9f3f'; b.stroke(); ell(b, f[0], f[1], 5, 5, 0, f[2], 1.6); ell(b, f[0], f[1], 1.8, 1.8, 0, '#f7d23a', 0); });
       b.restore();
+      if (se === 'zima') {
+        // a warm little lamp on the sill
+        var lx2 = x + w * 0.78, ly2 = y + h - 2, ls = kk * 0.7;
+        var gw = b.createRadialGradient(lx2, ly2 - 22 * ls, 2, lx2, ly2 - 22 * ls, 46 * ls); gw.addColorStop(0, 'rgba(255,210,120,.75)'); gw.addColorStop(1, 'rgba(255,210,120,0)');
+        b.fillStyle = gw; b.beginPath(); b.arc(lx2, ly2 - 22 * ls, 46 * ls, 0, 7); b.fill();
+        b.save(); b.translate(lx2, ly2); b.scale(ls, ls);
+        rr(b, -9, -10, 18, 10, 3); b.fillStyle = '#e2533f'; b.fill(); ink(b, 1.8);
+        rr(b, -6, -30, 12, 20, 4); b.fillStyle = '#fff4c8'; b.fill(); ink(b, 1.8);
+        b.beginPath(); b.moveTo(0, -24); b.quadraticCurveTo(4, -18, 0, -14); b.quadraticCurveTo(-4, -18, 0, -24); b.fillStyle = '#f2b51d'; b.fill();
+        rr(b, -8, -34, 16, 5, 2); b.fillStyle = '#e2533f'; b.fill(); ink(b, 1.6);
+        b.restore();
+      }
       [-1, 1].forEach(function (sd) {
         var x0 = sd < 0 ? x - 16 * kk : x + w + 16 * kk, x1 = sd < 0 ? x + w * 0.16 : x + w * 0.84;
         b.beginPath(); b.moveTo(x0, y - 8 * kk); b.lineTo(x1, y - 8 * kk); b.quadraticCurveTo(x1 - sd * w * 0.04, y + h * 0.45, x0 + sd * w * 0.02, y + h * 0.62); b.lineTo(x0, y + h * 0.62); b.closePath();

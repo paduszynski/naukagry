@@ -39,6 +39,7 @@
   function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
   function KU() { return NG.farma && NG.farma.kury; }
   function KR() { return NG.farma && NG.farma.krowa; }
+  function PO() { return NG.farma && NG.farma.pory; }   // the seasons (Farma 5)
 
   // ---------- dates (local days, like the garden's watering) ----------
   function dstr(ms) { var d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -261,8 +262,28 @@
     });
     void s;
   }
+  // autumn colours of the crowns
+  var AUT = { jablon: ['#f2a33a', '#e07a2e'], grusza: ['#f4cf4f', '#e3a93a'], leszczyna: ['#e9b44a', '#c98a3a'] };
+  // winter: a bare crown, branches with a little snow
+  function bareCrown(g, K) {
+    var h = K.shrub ? 60 : K.top > 200 ? 84 : 72;
+    K.blobs.forEach(function (b, i) {
+      var sx = K.shrub ? b[0] * 0.45 : b[0] * 0.25, sy = K.shrub ? -50 : -h - 10;
+      g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo((sx + b[0]) / 2 + (i % 2 ? 8 : -8), (sy + b[1]) / 2, b[0], b[1]);
+      g.lineWidth = 6.5; g.strokeStyle = INK; g.lineCap = 'round'; g.stroke(); g.lineWidth = 3.4; g.strokeStyle = '#8a5a33'; g.stroke();
+      [-0.7, 0.6].forEach(function (a, j) {
+        var an = Math.atan2(b[1] - sy, b[0] - sx) + a, l = b[2] * (0.7 + 0.2 * j), ex = b[0] + Math.cos(an) * l, ey = b[1] + Math.sin(an) * l;
+        g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(ex, ey); g.lineWidth = 4.4; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2; g.strokeStyle = '#9a6a3e'; g.stroke();
+      });
+    });
+    // snow on the branches
+    K.blobs.forEach(function (b, i) { if (i % 2 === 0 || i === K.blobs.length - 1) { g.beginPath(); g.ellipse(b[0], b[1] - 3, 9, 4, (i % 3 - 1) * 0.3, 0, 7); g.fillStyle = '#fff'; g.fill(); ink(g, 1.6); } });
+  }
   function crown(g, K, o) {
+    if (o.se === 'zima') { bareCrown(g, K); return; }
     var dry = o.dry || 0, c1 = dry ? mix(K.c1, '#b5a957', dry * 0.45) : K.c1, c2 = dry ? mix(K.c2, '#9c8f45', dry * 0.45) : K.c2;
+    if (o.se === 'jesien' && AUT[o.k]) { c1 = mix(c1, AUT[o.k][0], 0.8); c2 = mix(c2, AUT[o.k][1], 0.8); }
+    else if (o.se === 'wiosna') { c1 = mix(c1, '#a8e08a', 0.3); c2 = mix(c2, '#8fd06b', 0.3); }
     // the outline of all the blobs first, then the fills over it: one cloud, not a pile of circles
     K.blobs.forEach(function (b) { g.beginPath(); g.arc(b[0], b[1], b[2] + 1.4, 0, 7); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); });
     K.blobs.forEach(function (b, i) { g.beginPath(); g.arc(b[0], b[1], b[2], 0, 7); g.fillStyle = i % 2 ? c2 : c1; g.fill(); });
@@ -318,8 +339,9 @@
     g.scale(s, s);
     trunk(g, K, s);
     g.save(); g.translate(0, -K.top * 0.55); g.rotate((o.wob || 0) * 0.06); g.translate(0, K.top * 0.55);
-    crown(g, K, o);
-    if (p < 1 && p >= 0.8) blossoms(g, K, k, (p - 0.8) / 0.2);
+    o.k = k; crown(g, K, o);
+    if (p < 1 && p >= 0.8 && o.se !== 'zima') blossoms(g, K, k, (p - 0.8) / 0.2);
+    else if (p >= 1 && o.se === 'wiosna') blossoms(g, K, k, 0.6);
     if (p >= 1) {
       var n = o.n | 0;
       for (var i = 0; i < n && i < K.fruit.length; i++) {
@@ -449,12 +471,13 @@
       var kk = L.k, K = KU(), KW = KR(), seed = 29;
       function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
       // far trees with fruit behind a rail fence, along the whole width
-      if (KW) for (var x = L.sx + L.sw; x < W; x += (110 + rnd() * 60) * kk) { b.save(); b.translate(x, sky - 2); KW.drawTree(b, kk * (0.55 + rnd() * 0.25), true, true); b.restore(); }
-      if (KW) KW.railFence(b, L.sx + L.sw / 2 + 8 * kk, W - 6, sky + 8 * kk, kk * 0.8);
+      var se = env.season ? env.season() : '';
+      if (KW) for (var x = L.sx + L.sw; x < W; x += (110 + rnd() * 60) * kk) { b.save(); b.translate(x, sky - 2); KW.drawTree(b, kk * (0.55 + rnd() * 0.25), true, true, se); b.restore(); }
+      if (KW) KW.railFence(b, L.sx + L.sw / 2 + 8 * kk, W - 6, sky + 8 * kk, kk * 0.8, se);
       // mown paths between the rows of trees
       b.fillStyle = 'rgba(255,255,255,.16)';
       for (var r = 0; r < L.rows; r++) { var py = L.spots[r * L.cols].y + 10 * L.ts; rr(b, L.x0 - 10 * kk, py - 4 * L.ts, L.x1 - L.x0 + 20 * kk, 40 * L.ts, 20 * L.ts); b.fill(); }
-      if (KW) KW.drawStream(b, L.sx, L.sw, sky - 4, H, kk);
+      if (KW) KW.drawStream(b, L.sx, L.sw, sky - 4, H, kk, se);
       // props in the gaps between the trees on a wide screen: a ladder, crates of fruit, a bench, a wheelbarrow
       var props = [drawLadder, drawCrates, drawBench, drawBarrow], pi = 0, pk = kk * 0.85;
       if (!L.portrait) {
@@ -470,7 +493,7 @@
       if (K) {
         var busy = [[0, L.sx + L.sw]];
         L.spots.forEach(function (s) { if (s.y > H - 90 * L.ts) busy.push([s.x - 120 * L.ts, s.x + 140 * L.ts]); });
-        K.flowerRow(b, H - 4 * kk, kk * 0.9, W, busy, 3);
+        K.flowerRow(b, H - 4 * kk, kk * 0.9, W, busy, 3, se);
       }
     }
     function badge(x, y, text, col) {
@@ -506,7 +529,7 @@
       if (!L) layout();
       var g = env.g, st = env.st, S = st.farm.sad, kk = L.k, ts = L.ts, wall = Date.now(), pt = env.now(), wet = st.wet;
       var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
-      var open = spotsOpen(st), objs = [];
+      var open = spotsOpen(st), objs = [], se = env.season ? env.season() : '';
       L.spots.forEach(function (s, i) {
         var tr = treeAt(st, i);
         if (!tr) {
@@ -536,7 +559,7 @@
         objs.push({ y: s.y, f: function () {
           var sway = env.reduced ? 0 : Math.sin(t * 1.1 + i * 1.7) * 0.12, sc = ts * (1 + Math.sin(pop * Math.PI) * 0.12);
           g.save(); g.translate(s.x, s.y); g.scale(sc, sc);
-          drawTree(g, tr.k, { p: p, n: tr.n, ripe: tr.m ? 1 - nextFruitIn(tr, wall) / FRUIT_EVERY : 0, t: env.reduced ? 0.3 : t + i, wob: wob + sway * (p >= 0.6 ? 0.25 : 0), dry: dry });
+          drawTree(g, tr.k, { p: p, n: tr.n, ripe: tr.m ? 1 - nextFruitIn(tr, wall) / FRUIT_EVERY : 0, t: env.reduced ? 0.3 : t + i, wob: wob + sway * (p >= 0.6 ? 0.25 : 0), dry: dry, se: se });
           g.restore();
           var top = s.y - treeH(tr, p) * ts;
           if (p >= 1 && tr.n && !env.reduced) for (var q = 0; q < 2; q++) { var aa = t * 0.8 + q * 3 + i; sparkle(g, s.x + Math.cos(aa) * 60 * ts, top + 50 * ts + Math.sin(aa * 1.3) * 30 * ts, (4 + 2 * Math.sin(t * 4 + q)) * Math.max(1, ts * 0.7), 0.5 + 0.5 * Math.sin(t * 3 + q * 2)); }
@@ -598,9 +621,9 @@
       }
       drawHog(g, t, dt);
       var K = KU();
-      if (K) K.butterflies(g, L.W, L.sky, L.H * 0.8, kk, t, env.reduced);
+      if (K) K.butterflies(g, L.W, L.sky, L.H * 0.8, kk, t, env.reduced, se);
       // bees around blossoming trees
-      if (!env.reduced) S.trees.forEach(function (tr) {
+      if (!env.reduced && se !== 'zima') S.trees.forEach(function (tr) {
         var p = treeProgress(tr, wet, wall); if (p < 0.8 || p >= 1) return;
         var s = sp(tr.s), bx = s.x + Math.sin(t * 1.7 + tr.id) * 50 * ts, by = s.y - 150 * ts + Math.cos(t * 2.3 + tr.id) * 24 * ts;
         ell(g, bx - 2, by - 4, 3, 2, -0.4, 'rgba(255,255,255,.9)', 1); ell(g, bx + 2, by - 4, 3, 2, 0.4, 'rgba(255,255,255,.9)', 1);

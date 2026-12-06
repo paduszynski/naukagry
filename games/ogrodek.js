@@ -17,6 +17,9 @@
  * Free seeds from other games arrive through localStorage['naukagry.ogrodek.inbox'] = [{kind, n, from}].
  * Upgrades (Sklep -> Ulepszenia, UPS, st.up): rain barrel (extra water, one can per 6 h up to its size, used when
  * the learning cans are empty), bigger can, compost, up to 3 extra beds, beehive (chance of a double crop), stall.
+ * Farma 5 (games/farma-pory.js): seasons from the calendar (every scene's palette and decor, falling snow / leaves /
+ * petals), seasonal plants (SEASONAL, in BY, sold only in their season), the season badge and card, the Christmas
+ * tree / Easter eggs on the farmyard and the Saturday Targ (ribbons, decorations); none of them pays stars.
  */
 (function () {
   'use strict';
@@ -174,6 +177,11 @@
     P.k = Hy.k; P.n = Hy.n; P.price = 0; P.hyb = 1; P.base = Hy.base; P.pa = Hy.pa; P.rare = 0; P.pet = 0; P.pc = Hy.pc || B.pc;
     HYBRIDS.push(P); BY[P.k] = P;
   });
+  // Farma 5 (games/farma-pory.js, loaded before this file): the seasonal plants are plants too (BY, SEASONAL), sold
+  // only in their season, with the same seed rules; pumpkins get a weight at the harvest (for the Targ's contest)
+  var PO = NG.farma && NG.farma.pory, SEASONAL = [];
+  if (PO) PO.PLANTS.forEach(function (S0) { var P = {}; for (var x in S0) P[x] = S0[x]; SEASONAL.push(P); BY[P.k] = P; });
+  BY.dynia.pump = 1;
   var FROM = { trojki: 'z Grządkowych trójek', 'Grządkowe trójki': 'z Grządkowych trójek', rury: 'z Rur do ogródka', 'Rury do ogródka': 'z Rur do ogródka' };
 
   // ---------- dates ----------
@@ -359,12 +367,17 @@
     leafy: function (P, p, sz, bud, ready) {
       var n = 7, L = 16 + 16 * sz;
       for (var i = 0; i < n; i++) {
-        var a = -Math.PI + (i + 0.5) * Math.PI / n, col = i % 2 ? '#5fb34a' : '#7cc95a';
+        var a = -Math.PI + (i + 0.5) * Math.PI / n, col = P.kale ? (i % 2 ? '#4f7a63' : '#6f9a7a') : i % 2 ? '#5fb34a' : '#7cc95a';
         leaf(0, -1, dl(a) + Math.sin(TT * 1.3 + i) * 0.03, L * (Math.abs(i - 3) === 3 ? 0.8 : 1), 9 + 5 * sz, D ? hexMix(col, '#b5a957', D * 0.45) : col);
       }
+      if (P.kale) {
+        // kale: no head, frilly upright leaves with a purple tint
+        if (bud >= 0 || ready) { var r0 = ready ? 1 : 0.45 + bud * 0.5; for (var j = 0; j < 5; j++) leaf(0, -2, dl(-Math.PI / 2 + (j - 2) * 0.42) + Math.sin(TT * 1.2 + j) * 0.03, (22 + 8 * (j % 2)) * r0, 7.5, j % 2 ? '#7a5aa8' : '#5f8f6c'); }
+        return;
+      }
       if (bud >= 0 || ready) {
-        var r = ready ? 1 : 0.4 + bud * 0.5;
-        ell(0, -10 * r - 3, 12 * r + 2, 10 * r + 2, 0, D ? hexMix('#c3ea8e', '#d8cf8a', D * 0.45) : '#c3ea8e');
+        var r = (ready ? 1 : 0.4 + bud * 0.5) * (P.hc ? 1.25 : 1), hc = P.hc || '#c3ea8e';
+        ell(0, -10 * r - 3, 12 * r + 2, 10 * r + 2, 0, D ? hexMix(hc, '#d8cf8a', D * 0.45) : hc);
         G.strokeStyle = 'rgba(63,154,63,.7)'; G.lineWidth = U;
         G.beginPath(); G.arc(-3 * r, -10 * r - 3, 6 * r, -2.4, -0.6); G.stroke();
         G.beginPath(); G.arc(3 * r, -8 * r - 2, 5 * r, -2.2, -0.4); G.stroke();
@@ -466,13 +479,23 @@
         G.restore();
       });
       if (ready) {
-        var x0 = 4, y0 = -11;
+        // a giant pumpkin is drawn bigger (scaled around its base), a watermelon striped
+        var x0 = 4, y0 = -11, gs = P.giant ? 1.6 : 1, U0 = U;
+        G.save(); G.translate(x0, 2); G.scale(gs, gs); G.translate(-x0, -2); U = U0 / gs;
         ell(x0, y0, 19, 13, 0, P.fc);
-        G.strokeStyle = 'rgba(29,47,111,.45)'; G.lineWidth = U;
-        G.beginPath(); G.ellipse(x0, y0, 10, 13, 0, 0, 7); G.stroke();
-        G.beginPath(); G.ellipse(x0, y0, 3.5, 13, 0, 0, 7); G.stroke();
-        shine(x0 - 11, y0 - 5, 2.2);
-        path(function () { G.moveTo(x0 - 1.5, y0 - 12); G.lineTo(x0 + 0.5, y0 - 18); G.lineTo(x0 + 3.5, y0 - 17); G.lineTo(x0 + 2, y0 - 12); G.closePath(); }, '#8a5a33');
+        if (P.melon) {
+          G.save(); G.beginPath(); G.ellipse(x0, y0, 19, 13, 0, 0, 7); G.clip();
+          G.strokeStyle = '#1f6b2e'; G.lineWidth = 3; for (var mx = -15; mx <= 15; mx += 6) { G.beginPath(); G.moveTo(x0 + mx, y0 - 14); G.quadraticCurveTo(x0 + mx * 1.35, y0, x0 + mx, y0 + 14); G.stroke(); }
+          G.restore(); path(function () { G.ellipse(x0, y0, 19, 13, 0, 0, 7); }, null);
+          shine(x0 - 11, y0 - 5, 2.2);
+        } else {
+          G.strokeStyle = 'rgba(29,47,111,.45)'; G.lineWidth = U;
+          G.beginPath(); G.ellipse(x0, y0, 10, 13, 0, 0, 7); G.stroke();
+          G.beginPath(); G.ellipse(x0, y0, 3.5, 13, 0, 0, 7); G.stroke();
+          shine(x0 - 11, y0 - 5, 2.2);
+          path(function () { G.moveTo(x0 - 1.5, y0 - 12); G.lineTo(x0 + 0.5, y0 - 18); G.lineTo(x0 + 3.5, y0 - 17); G.lineTo(x0 + 2, y0 - 12); G.closePath(); }, '#8a5a33');
+        }
+        U = U0; G.restore();
       } else if (bud >= 0) {
         if (bud < 0.5) {
           G.save(); G.translate(10, -10); G.rotate(-0.4);
@@ -594,6 +617,10 @@
       for (i = 0; i < 7; i++) { a = -Math.PI / 2 + i * Math.PI * 2 / 7; ell(Math.cos(a) * 10, Math.sin(a) * 10, 5.5, 8.5, a + Math.PI / 2, RAINBOW[i]); }
       circ(0, 0, 7.5, '#fff3a8');
       face(0, 0, 0.9);
+    } else if (P.head === 'daffodil') {
+      // a daffodil: six pale petals and an orange trumpet
+      for (i = 0; i < 6; i++) { a = i * Math.PI / 3; ell(Math.cos(a) * 8, Math.sin(a) * 8, 6.5, 4.2, a, P.pc); }
+      circ(0, 0, 5.4, P.cc); circ(0, 0, 2.8, hexMix(P.cc, '#000000', 0.18)); shine(-1.8, -1.8, 1.1);
     }
   }
 
@@ -621,8 +648,8 @@
     if (p < 0.4) return [12 + 16 * (p - 0.15) / 0.25, 18];
     var sz = 0.5 + 0.5 * clamp((p - 0.4) / 0.6, 0, 1);
     var h = { flower: (34 + 54 * (P.tall || 0.7)) * sz + 22, bush: 60 * sz + 14, corn: 92 * sz + 12, vine: 80, wheat: 38 + 50 * sz + 26, chives: 34 + 46 * sz + 10,
-      spike: 40 + 26 * sz + 10, orchid: 70 * sz + 14, root: 18 + 26 * sz + 14, leafy: 16 + 16 * sz + 14, low: 28 * sz + 12, pumpkin: 26 + 6 * sz, cress: 12 + 22 * sz + 6 }[P.type] || 60;
-    return [h, P.type === 'pumpkin' ? 30 : 22 + 22 * sz];
+      spike: 40 + 26 * sz + 10, orchid: 70 * sz + 14, root: 18 + 26 * sz + 14, leafy: 16 + 16 * sz + 14, low: 28 * sz + 12, pumpkin: (26 + 6 * sz) * (P.giant && p >= 1 ? 1.6 : 1), cress: 12 + 22 * sz + 6 }[P.type] || 60;
+    return [h, P.type === 'pumpkin' ? (P.giant && p >= 1 ? 44 : 30) : 22 + 22 * sz];
   }
   function stageOf(p) { return p >= 1 ? 4 : p >= 0.7 ? 3 : p >= 0.4 ? 2 : p >= 0.15 ? 1 : 0; }
   function stageName(P, s) {
@@ -640,7 +667,7 @@
     g.save(); g.translate(size / 2, size * 0.86);
     g.beginPath(); g.ellipse(0, 0, size * 0.36, size * 0.1, 0, 0, 7); g.fillStyle = '#8a5a33'; g.fill();
     var k = size * 0.78 / 100;
-    if (P.type === 'pumpkin' || P.type === 'leafy' || P.type === 'low' || P.type === 'cress') k = size * 1.1 / 100;
+    if (P.type === 'pumpkin' || P.type === 'leafy' || P.type === 'low' || P.type === 'cress') k = size * (P.giant ? 0.78 : 1.1) / 100;
     drawPlant(g, P, 1, k, 0, 0.3, 0);
     g.restore();
     if (sil) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#c3cce0'; g.fillRect(0, 0, size, size); }
@@ -802,6 +829,8 @@
   ];
   var DB = {};
   DECOS.forEach(function (d) { DB[d.k] = d; });
+  // Farma 5: the seasonal decoration (shop, in its season) and the Targ's (Saturdays): in DB, not in the Ozdoby list
+  if (PO) PO.DECO.forEach(function (d) { var D = {}; for (var x in d) D[x] = d[x]; DB[D.k] = D; });
   function dline(x0, y0, x1, y1, col, w) { G.beginPath(); G.moveTo(x0, y0); G.lineTo(x1, y1); G.strokeStyle = col || INK; G.lineWidth = w || U; G.lineCap = 'round'; G.stroke(); }
   function dots(list, col) { G.fillStyle = col; list.forEach(function (d) { G.beginPath(); G.arc(d[0], d[1], d[2], 0, 7); G.fill(); }); }
   var DECO_DRAW = {
@@ -917,6 +946,7 @@
       dline(0, -47, 0, -56, 'rgba(63,134,216,.7)', 3);
     }
   };
+  if (PO) PO.DECO.forEach(function (d) { DECO_DRAW[d.k] = function (t) { PO.drawDeco(G, d.k, t, U); }; });
   function drawDeco(g, DC, s, t) {
     G = g; U = 2 / s; D = 0; TT = t;
     g.save(); g.scale(s, s); g.lineJoin = 'round';
@@ -1053,6 +1083,7 @@
     jablko: ['jabłko', 'jabłka', 'jabłek'], gruszka: ['gruszkę', 'gruszki', 'gruszek'], orzechy: ['garść orzechów', 'garście orzechów', 'garści orzechów'], grzybek: ['grzybek', 'grzybki', 'grzybków']
   };
   if (KC0) for (var fk0 in KC0.FORMS) FORMS[fk0] = KC0.FORMS[fk0];
+  if (PO) for (var fk1 in PO.FORMS) FORMS[fk1] = PO.FORMS[fk1];
 
   // thumbnails for decorations and butterflies
   var miscCache = {};
@@ -1148,9 +1179,10 @@
   }
   // an order is worth about ORDER_TARGET stars (more cheap things or fewer dear ones), never more pieces than
   // there are beds, so one round of planting can fill it. Pet treats (P.pet, 5 ★ seeds) are not ordered.
-  function orderMake(st, lvl, beds, rnd, animals) {
+  // season: the seasonal plants of this season may be asked for too
+  function orderMake(st, lvl, beds, rnd, animals, season) {
     rnd = rnd || Math.random;
-    var pool = PLANTS.filter(function (P) { return P.lv <= lvl && !P.rare && !P.pet && !P.feed && P.h <= 48 && FORMS[P.k]; });
+    var pool = PLANTS.concat(SEASONAL.filter(function (P) { return P.season === season; })).filter(function (P) { return P.lv <= lvl && !P.rare && !P.pet && !P.feed && P.h <= 48 && FORMS[P.k]; });
     if (!pool.length) pool = [BY.rzezucha];
     // often ask for something the child already has or is growing, so orders feel doable
     var near = pool.filter(function (P) { return pantryCount(st, P.k) > 0 || st.plots.some(function (pl) { return pl && pl.k === P.k; }); });
@@ -1227,7 +1259,8 @@
     if (pl.paid > 0) pt.b = (pt.b || 0) + 1; else pt.f = (pt.f || 0) + 1;
     var bee = beePct > 0 && (rnd || Math.random)() * 100 < beePct;
     if (bee) { pt.f = (pt.f || 0) + 1; st.book[P.k]++; }
-    return { P: P, back: harvestBack(pl.paid), bee: bee, first: first };
+    var kg = PO && P.pump ? PO.weigh(st, P, rnd) : 0;   // a pumpkin's weight (the biggest giant one counts at the Targ)
+    return { P: P, back: harvestBack(pl.paid), bee: bee, first: first, kg: kg };
   }
 
   // ---------- NG.farmPantry: what Zwierzątko may feed from the pantry (food: its base value, Zwierzątko adds +50%) ----------
@@ -1300,7 +1333,7 @@
     // the economy without DOM, for the Node economy test
     core: { PLANTS: PLANTS, BY: BY, PAY_MAX: PAY_MAX, HARVEST_PCT: HARVEST_PCT, ORDER_PCT: ORDER_PCT, harvestBack: harvestBack, piecePay: piecePay,
       orderWorth: orderWorth, orderPay: orderPay, orderCanFill: orderCanFill, orderFill: orderFill, orderMake: orderMake, plantAt: plantAt, harvestAt: harvestAt, pantryCount: pantryCount,
-      FARM_ITEMS: FARM_ITEMS, NB_AT: NB_AT, nbAdd: nbAdd, nbHearts: nbHearts, PET_FOOD: PET_FOOD, worth: worth, HYBRIDS: HYBRIDS, orderPts: orderPts },
+      FARM_ITEMS: FARM_ITEMS, NB_AT: NB_AT, nbAdd: nbAdd, nbHearts: nbHearts, PET_FOOD: PET_FOOD, worth: worth, HYBRIDS: HYBRIDS, orderPts: orderPts, SEASONAL: SEASONAL, DB: DB },
     medals: [
       { id: 'h10', stat: 'harvest', at: 10, tier: 1, text: '10 plonów' },
       { id: 'h50', stat: 'harvest', at: 50, tier: 2, text: '50 plonów' },
@@ -1311,7 +1344,8 @@
       { id: 'm20', stat: 'milk', at: 20, tier: 1, text: '20 butelek mleka' },
       { id: 'f30', stat: 'fruit', at: 30, tier: 1, text: '30 owoców z sadu' },
       { id: 'g20', stat: 'mush', at: 20, tier: 2, text: '20 grzybków' }
-    ].concat(KC0 ? [{ id: 'c20', stat: 'cooked', at: 20, tier: 1, text: '20 przysmaków z kuchni' }, { id: 'bk10', stat: 'bkinds', at: 10, tier: 3, text: 'Wszystkie bukiety' }] : []),
+    ].concat(KC0 ? [{ id: 'c20', stat: 'cooked', at: 20, tier: 1, text: '20 przysmaków z kuchni' }, { id: 'bk10', stat: 'bkinds', at: 10, tier: 3, text: 'Wszystkie bukiety' }] : [])
+      .concat(PO ? [{ id: 'rb10', stat: 'ribbons', at: 10, tier: 2, text: '10 wstążek z Targu' }, { id: 'rg5', stat: 'gold', at: 5, tier: 3, text: '5 złotych wstążek' }] : []),
     quests: [
       { id: 'harvest', stat: 'harvest', n: [2, 3], text: 'Zbierz {n} {plony} na Farmie', forms: ['plon', 'plony', 'plonów'] },
       { id: 'water', stat: 'water', n: [1], text: 'Podlej rośliny na Farmie' },
@@ -1332,7 +1366,9 @@
       { id: 'honey', emoji: '🍯', name: 'Pierwszy miód' }
     ].concat(NG.farma && NG.farma.krowa && NG.farma.krowa.SAD_OPEN ? [{ id: 'bridge', emoji: '🌉', name: 'Most do sadu' }] : [])
       .concat(NG.farma && NG.farma.sad ? [{ id: 'tree', emoji: '🌳', name: 'Pierwsze drzewko' }, { id: 'fruit', emoji: '🍎', name: 'Pierwsze owoce z sadu' }, { id: 'mush', emoji: '🍄', name: 'Pierwszy grzybek' }] : [])
-      .concat(KC0 ? [{ id: 'kuchnia', emoji: '🍳', name: 'Kuchnia na farmie' }, { id: 'ciastko', emoji: '🍪', name: 'Pierwsze wypieki' }, { id: 'bukiet', emoji: '💐', name: 'Pierwszy bukiet' }, { id: 'krzyzowka', emoji: '🌷', name: 'Pierwsza krzyżówka' }] : []),
+      .concat(KC0 ? [{ id: 'kuchnia', emoji: '🍳', name: 'Kuchnia na farmie' }, { id: 'ciastko', emoji: '🍪', name: 'Pierwsze wypieki' }, { id: 'bukiet', emoji: '💐', name: 'Pierwszy bukiet' }, { id: 'krzyzowka', emoji: '🌷', name: 'Pierwsza krzyżówka' }] : [])
+      .concat(PO ? [{ id: 'pora', emoji: '🍂', name: 'Nowa pora roku' }, { id: 'choinka', emoji: '🎄', name: 'Ubrana choinka' }, { id: 'pisanki', emoji: '🥚', name: 'Koszyk pisanek' },
+        { id: 'wstazka', emoji: '🎀', name: 'Pierwsza wstążka z Targu' }, { id: 'zlota', emoji: '🥇', name: 'Złota wstążka' }, { id: 'dynia', emoji: '🎃', name: 'Konkurs dyń' }] : []),
     mount: function (el, ctx) {
       var S = window.Skarbonka;
       var st = ctx.load({ v: 1, plots: [], pouch: {}, book: {}, wet: [], wateredDay: '', seenHelp: false });
@@ -1341,6 +1377,7 @@
       var KR = K && NG.farma.krowa;        // the meadow, the cow and the bridge (games/farma-krowa.js)
       var KS = KR && NG.farma.sad;         // the orchard: trees, fruit and mushrooms (games/farma-sad.js)
       var KC = KS && KC0;                  // the kitchen and the bouquets (games/farma-kuchnia.js)
+      var KP = KC && PO;                   // the seasons, the events and the Targ (games/farma-pory.js)
       migrate();
       function upLv(k) { return clamp(st.up[k] | 0, 0, UB[k].v.length - 1); }
       function upV(k) { return UB[k].v[st.off[k] ? 0 : upLv(k)]; }   // a bought upgrade can be switched off (st.off)
@@ -1406,6 +1443,8 @@
           KC.kuchniaInit(st, Date.now());
           if (!(st.v >= 6)) { st.v = 6; if (st.seenHelp && !st.newsFarm) st.newsF4 = true; }   // after an earlier news card, on the next visit
         }
+        // 2.56 Farma 5: seasons, events and the Targ (st.farm.pory); the season card says what is new
+        if (KP) { PO.poryInit(st); if (!(st.v >= 7)) st.v = 7; }
       }
       // the child's pets (Zwierzątko) whose favourite food k is: a heart on that fruit
       var petsCache = null;
@@ -1418,11 +1457,18 @@
 
       // ---------- DOM ----------
       var root = document.createElement('div'); root.className = 'og';
-      var style = document.createElement('style'); style.textContent = CSS + (KC0 ? KC0.CSS : ''); root.appendChild(style);
+      var style = document.createElement('style'); style.textContent = CSS + (KC0 ? KC0.CSS : '') + (KP ? PO.CSS : ''); root.appendChild(style);
       var cvWrap = document.createElement('div'); cvWrap.className = 'og-cv'; root.appendChild(cvWrap);
       var cv = document.createElement('canvas'); cvWrap.appendChild(cv);
       var banner = document.createElement('div'); banner.className = 'og-banner'; banner.hidden = true; cvWrap.appendChild(banner);
       var chip = document.createElement('button'); chip.type = 'button'; chip.className = 'og-chip'; chip.hidden = true; chip.setAttribute('aria-label', 'Kompost'); cvWrap.appendChild(chip);
+      // Farma 5: the season badge (top left); a tap shows what this season brings
+      var season = KP ? PO.cur() : '', extrasKey = '', seaBtn = null, cards = null;
+      if (KP) {
+        seaBtn = document.createElement('button'); seaBtn.type = 'button'; seaBtn.className = 'og-sea'; cvWrap.appendChild(seaBtn); root.classList.add('sea');
+        seaBtn.onclick = function () { cards.openSeason(); };
+      }
+      function syncSea() { if (seaBtn) { seaBtn.innerHTML = PO.svgSeason(season); seaBtn.setAttribute('aria-label', 'Pora roku: ' + PO.SN[season].n); } }
       var bar = document.createElement('div'); bar.className = 'og-bar'; root.appendChild(bar);
       function mkBtn(svg, label) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'og-btn';
@@ -1584,7 +1630,7 @@
         });
         return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' i ' + parts[parts.length - 1] : parts[0];
       }
-      function makeOrder() { return orderMake(st, lvl, plotCount(), Math.random, ANIMALS.length); }
+      function makeOrder() { return orderMake(st, lvl, plotCount(), Math.random, ANIMALS.length, season); }
       function spawnOrders(now) {
         var changed = false, guard = 0;
         if (!st.orderT) st.orderT = now; // the first order comes right away
@@ -1722,6 +1768,7 @@
         decoPop[d.id] = performance.now();
         ctx.sfx('buy');
         closeSheet();
+        if (zone !== 'ogrod') goZone('ogrod', true);   // decorations stand in the garden (also from the Targ)
         toast('Przesuń ozdobę palcem, gdzie chcesz!');
         ctx.stat('deco', 1);
         ctx.sticker('deco');
@@ -1761,35 +1808,59 @@
         var b = bgCache.getContext('2d'); b.scale(dpr, dpr);
         var sc0 = scene();
         if (sc0 && sc0.indoor) { sc0.bg(b, W, H, skyH); return; }   // the kitchen draws its own walls and floor
+        var PL = KP ? PO.PAL[season] : null, snow = season === 'zima';   // the season's palette (Farma 5)
         var sky = b.createLinearGradient(0, 0, 0, skyH);
-        sky.addColorStop(0, '#bfe3ff'); sky.addColorStop(1, '#e9f6ff');
+        sky.addColorStop(0, PL ? PL.sky0 : '#bfe3ff'); sky.addColorStop(1, PL ? PL.sky1 : '#e9f6ff');
         b.fillStyle = sky; b.fillRect(0, 0, W, skyH + 2);
         // far hills
-        b.fillStyle = '#b5e09a';
+        b.fillStyle = PL ? PL.hill : '#b5e09a';
         b.beginPath(); b.moveTo(0, skyH);
         for (var x = 0; x <= W + 20; x += 20) b.lineTo(x, skyH - 10 - Math.sin(x / 70) * 8 - Math.sin(x / 23) * 3);
         b.lineTo(W, skyH); b.closePath(); b.fill();
+        if (snow) { b.lineWidth = 1.5; b.strokeStyle = 'rgba(29,47,111,.3)'; b.stroke(); }
         var gr = b.createLinearGradient(0, skyH, 0, H);
-        gr.addColorStop(0, '#9edb78'); gr.addColorStop(1, '#7fc65c');
+        gr.addColorStop(0, PL ? PL.gr0 : '#9edb78'); gr.addColorStop(1, PL ? PL.gr1 : '#7fc65c');
         b.fillStyle = gr; b.fillRect(0, skyH, W, H - skyH);
         // grass tufts (deterministic)
-        b.strokeStyle = 'rgba(42,138,86,.35)'; b.lineWidth = 1.5; b.lineCap = 'round';
+        b.strokeStyle = PL ? PL.tuft : 'rgba(42,138,86,.35)'; b.lineWidth = 1.5; b.lineCap = 'round';
         var seed = 7; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
         for (var i = 0; i < W * H / 1400; i++) {
           var tx = rnd() * W, ty = skyH + 10 + rnd() * (H - skyH - 10);
           b.beginPath(); b.moveTo(tx - 3, ty); b.lineTo(tx - 4, ty - 5); b.moveTo(tx, ty); b.lineTo(tx, ty - 7); b.moveTo(tx + 3, ty); b.lineTo(tx + 4, ty - 5); b.stroke();
         }
-        for (i = 0; i < W / 30; i++) { var fx = rnd() * W, fy = skyH + 14 + rnd() * (H - skyH - 20); b.fillStyle = ['#fff', '#ffe27a', '#ffc0d8'][i % 3]; b.beginPath(); b.arc(fx, fy, 2.2, 0, 7); b.fill(); }
+        var dots = PL ? PL.dots : ['#fff', '#ffe27a', '#ffc0d8'];
+        for (i = 0; i < W / 30; i++) { var fx = rnd() * W, fy = skyH + 14 + rnd() * (H - skyH - 20); b.fillStyle = dots[i % dots.length]; b.beginPath(); b.arc(fx, fy, 2.2, 0, 7); b.fill(); }
         // fence (the meadow and the orchard have their own)
         var sc = scene(), fy0 = skyH - 22;
         if (!(sc && sc.noFence)) {
           b.fillStyle = '#fff'; b.strokeStyle = INK; b.lineWidth = 2;
           b.beginPath(); b.rect(-2, fy0 + 6, W + 4, 5); b.rect(-2, fy0 + 15, W + 4, 5); b.fill(); b.stroke();
+          if (snow) PO.snowCap(b, -2, W + 2, fy0 + 6, 3, 1.4);
           for (x = 6; x < W; x += 22) {
+            b.fillStyle = '#fff'; b.strokeStyle = INK; b.lineWidth = 2;
             b.beginPath(); b.moveTo(x, skyH + 2); b.lineTo(x, fy0 + 2); b.lineTo(x + 5, fy0 - 3); b.lineTo(x + 10, fy0 + 2); b.lineTo(x + 10, skyH + 2); b.closePath(); b.fill(); b.stroke();
+            if (snow) { b.beginPath(); b.moveTo(x - 1, fy0 + 2); b.lineTo(x + 5, fy0 - 5); b.lineTo(x + 11, fy0 + 2); b.quadraticCurveTo(x + 5, fy0 + 4, x - 1, fy0 + 2); b.fillStyle = '#fff'; b.fill(); b.lineWidth = 1.2; b.strokeStyle = 'rgba(29,47,111,.6)'; b.stroke(); }
           }
         }
         if (sc) sc.bg(b, W, H, skyH);
+        else if (KP) gardenDecor(b);
+      }
+      // the garden's side margins on a wide screen: the season's little things (flowers, pumpkins, snow mounds)
+      function gardenDecor(b) {
+        var x0 = 1e9, x1 = 0, K0 = NG.farma && NG.farma.kury;
+        cells.forEach(function (c) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x + c.w); });
+        [[0, x0], [x1, W]].forEach(function (m, side) {
+          var mw = m[1] - m[0]; if (mw < 70) return;
+          var s = clamp(mw / 110, 0.8, 1.6), n = 0;
+          for (var y = skyH + 70 * s; y < H - 10; y += 90 * s, n++) {
+            var x = m[0] + mw * (0.3 + 0.4 * (((n + side) * 37) % 10) / 10);
+            if (x < 64 || x > W - 64) x = clamp(x, 64, W - 64);
+            if (x < m[0] + 10 || x > m[1] - 10) continue;
+            b.save(); b.translate(x, y); b.scale(s, s);
+            if (!PO.groundBit(b, season, n + side * 3) && K0) K0.drawFlowers(b, n + side);
+            b.restore();
+          }
+        });
       }
 
       // ---------- drawing ----------
@@ -1797,6 +1868,7 @@
       function drawBed(c, wet) {
         rrect(c.bx, c.by, c.bw, c.bh, 12); g.fillStyle = '#c98b4f'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = INK; g.stroke();
         rrect(c.bx + 6, c.by + 5, c.bw - 12, c.bh - 11, 9); g.fillStyle = wet ? '#5e3b22' : '#8a5a33'; g.fill();
+        if (season === 'zima') { rrect(c.bx + 3, c.by - 3, c.bw - 6, 8, 4); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(29,47,111,.7)'; g.stroke(); }
         g.strokeStyle = wet ? 'rgba(0,0,0,.18)' : 'rgba(0,0,0,.14)'; g.lineWidth = 2;
         for (var i = 1; i <= 2; i++) {
           var yy = c.by + 5 + (c.bh - 11) * i / 3;
@@ -1817,9 +1889,27 @@
         g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#ffd84a'; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
         g.fillStyle = INK; g.beginPath(); g.arc(x - 4.5, y - 2, 1.5, 0, 7); g.arc(x + 4.5, y - 2, 1.5, 0, 7); g.fill();
         g.beginPath(); g.arc(x, y + 1, 5, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
+        if (season === 'zima') {
+          // a knitted winter hat with a pompom
+          g.beginPath(); g.moveTo(x - 13, y - 6); g.quadraticCurveTo(x - 12, y - 24, x + 1, y - 25); g.quadraticCurveTo(x + 13, y - 23, x + 13, y - 6); g.closePath(); g.fillStyle = '#e2533f'; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+          rrect(x - 15, y - 9, 30, 6, 3); g.fillStyle = '#fff'; g.fill(); g.stroke();
+          g.beginPath(); g.arc(x + 2, y - 27, 4.5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.stroke();
+        }
+      }
+      // a glass cloche over a winter plant (P.cloche)
+      function drawCloche(c, P, p) {
+        var ex = plantExtent(P, p), hw = clamp(ex[1] * c.k * 1.1 + 8, 26, c.bw * 0.46), h = clamp(ex[0] * c.k + 14, 34, c.h * 0.62), x = c.baseX, y = c.baseY + 2;
+        g.save(); g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(x - hw, y); g.lineTo(x - hw, y - h * 0.5); g.quadraticCurveTo(x - hw, y - h, x, y - h); g.quadraticCurveTo(x + hw, y - h, x + hw, y - h * 0.5); g.lineTo(x + hw, y); g.closePath();
+        g.fillStyle = 'rgba(214,236,252,.3)'; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(29,47,111,.75)'; g.stroke();
+        g.beginPath(); g.moveTo(x - hw * 0.66, y - h * 0.18); g.quadraticCurveTo(x - hw * 0.7, y - h * 0.78, x - hw * 0.18, y - h * 0.86); g.lineWidth = 3; g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,.85)'; g.stroke();
+        g.beginPath(); g.ellipse(x, y, hw, 4, 0, 0, 7); g.lineWidth = 1.6; g.strokeStyle = 'rgba(29,47,111,.5)'; g.stroke();
+        if (season === 'zima') { g.beginPath(); g.ellipse(x, y - h + 3, hw * 0.42, 4, 0, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = 'rgba(29,47,111,.6)'; g.stroke(); }
+        g.beginPath(); g.arc(x, y - h - 4, 5, 0, 7); g.fillStyle = 'rgba(220,240,255,.95)'; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+        g.restore();
       }
       // the garden gate: animals with orders wait here
-      var GATE_X = 14, GATE_W = 46;
+      var GATE_X = KP ? 58 : 14, GATE_W = 46;   // right of the season badge
       function gateHit(x, y) { return x < GATE_X + GATE_W + 44 && y > skyH - 52 && y < skyH + 8; }
       // the rain barrel (left of the sun) and the beehive (right of the gate) stand in the garden once bought
       function barrelAt() { var k = clamp(skyH / 100, 0.5, 0.85); return { x: W - 88 * Math.max(0.8, k), y: skyH + 4, k: k }; }
@@ -1920,6 +2010,8 @@
         }
         if (sc) sc.draw(t, now);
         else drawGarden(t, now, wall, td);
+        // the season: snowflakes, leaves or petals falling outside
+        if (KP && !(sc && sc.indoor)) PO.fx(g, W, H, 0, t, season, reduced);
         // particles
         var dt = Math.min(0.05, (now - (drawFrame.last || now)) / 1000); drawFrame.last = now;
         particles = particles.filter(function (q) {
@@ -1992,6 +2084,7 @@
             g.save(); g.translate(c.baseX, c.baseY); g.scale(bounce, bounce);
             drawPlant(g, P, p, c.k, droop[i], reduced ? 0.3 : t + i, sway);
             g.restore();
+            if (P.cloche) drawCloche(c, P, p);
             if (th) drawDrop(c.x + c.w - 22, c.y + 22 + (reduced ? 0 : Math.sin(t * 2.5 + i) * 3), clamp(c.w / 150, 0.8, 1.1));
             if (p >= 1) for (var s = 0; s < 3; s++) {
               var aa = t * 0.8 + s * 2.1 + i, rr2 = c.k * 42;
@@ -2136,6 +2229,12 @@
         var now = Date.now(), a = spawnGuests(now), b = spawnOrders(now), c = tankFill(now), e = K ? K.henTick(st, now) : 0, f = farmTick(now), h = hybTick(now);
         if (KC) KC.kitchenClamp(st, now);
         if (a || b || c || e || f || h) save();
+        if (KP) {
+          // a new season (or a new day with the Targ / an event): redraw; a new season shows its card once
+          var se = PO.cur(now), ek = PO.event(now) + '|' + PO.isSat(now);
+          if (se !== season || ek !== extrasKey) { season = se; extrasKey = ek; syncSea(); layout(); if (sheet && sheet.render) sheet.render(); }
+          if (st.farm.pory.last !== season && !ctx.el.querySelector('.ng-panel') && !sheet && cards) showSeasonCard();
+        }
         if (b && sheet && sheet.kind === 'orders' && sheet.render) sheet.render();
         updateBar();
       }
@@ -2209,8 +2308,8 @@
       // target: the garden bed for seeds; spot: the orchard place for a tree (Drzewka tab)
       function openShop(target, tab, spot) {
         var sh = openSheet('Sklep', true, 'shop'), trees = KS && zoneOpen('sad');
-        tab = tab === 'sad' && !trees ? 'kury' : tab || (target < 0 ? 'deco' : 'seeds');
-        mkTabs(sh, [['seeds', 'Nasiona']].concat(K ? [['kury', KR ? 'Zwierzęta' : 'Kury']] : []).concat(trees ? [['sad', 'Drzewka']] : []).concat([['deco', 'Ozdoby'], ['up', 'Ulepszenia']]), tab, function (t) { tab = t; render(); });
+        tab = tab === 'sad' && !trees ? 'kury' : tab === 'pora' && !KP ? 'seeds' : tab || (target < 0 ? 'deco' : 'seeds');
+        mkTabs(sh, [['seeds', 'Nasiona']].concat(KP ? [['pora', PO.SN[season].n]] : []).concat(K ? [['kury', KR ? 'Zwierzęta' : 'Kury']] : []).concat(trees ? [['sad', 'Drzewka']] : []).concat([['deco', 'Ozdoby'], ['up', 'Ulepszenia']]), tab, function (t) { tab = t; render(); });
         function render() {
           if (!sh.wrap.isConnected) return;
           var bal = ctx.balance(), body = sh.body;
@@ -2220,13 +2319,14 @@
           if (tab === 'up') { renderUps(body, bal); return; }
           if (tab === 'kury' && K) { renderKury(body, bal); return; }
           if (tab === 'sad' && trees) { renderSad(body, bal); return; }
+          if (tab === 'pora' && KP) { renderPora(body, bal); return; }
           if (target < 0) addEl(body, 'p', 'og-poor', 'Wszystkie grządki są zajęte. Zbierz plony albo poczekaj.');
           var cheapest = PLANTS.filter(function (P) { return P.lv <= lvl; }).reduce(function (m, P) { return Math.min(m, P.price); }, 1e9);
           if (bal < cheapest && !Object.keys(st.pouch).length) {
             var poor = addEl(body, 'p', 'og-poor');
             poor.innerHTML = 'Brakuje gwiazdek. Zdobądź je w <a href="/matma/">Matmie</a>, <a href="/angielski/">Angielskim</a> albo <a href="/polski/">Polskim</a>.';
           }
-          var pouchKinds = PLANTS.concat(HYBRIDS).filter(function (P) { return st.pouch[P.k] > 0; });
+          var pouchKinds = PLANTS.concat(HYBRIDS, SEASONAL).filter(function (P) { return st.pouch[P.k] > 0; });
           if (pouchKinds.length) {
             addEl(body, 'div', 'og-sec', 'Twoje nasiona (za darmo)');
             pouchKinds.forEach(function (P) { body.appendChild(row(P, true, bal)); });
@@ -2239,7 +2339,8 @@
           var r = document.createElement('div'); r.className = 'og-row' + (locked ? ' lock' : '') + (free ? ' gift' : P.fast ? ' fast' : '');
           r.innerHTML = '<img alt="" src="' + thumbUrl(P, 112, locked || !known(P)) + '"><div class="tx"><b></b><small></small></div>';
           r.querySelector('b').textContent = (known(P) ? P.n : 'Nasionko-niespodzianka ?') + (free ? ' ×' + st.pouch[P.k] : '') + (P.rare ? ' ✦' : '') + (P.fast && !free ? ' ⚡' : '') + (P.pet ? ' ♥' : '');
-          r.querySelector('small').textContent = growText(P) + (P.hyb ? ' · krzyżówka kwiatów' : '') + (P.pet ? ' · przysmak zwierzątek' : '') + (P.feed ? ' · ' + P.feed + ' ziarna dla kur' : '') + (st.book[P.k] ? ' · zebrane ' + st.book[P.k] + '×' : '');
+          r.querySelector('small').textContent = growText(P) + (P.hyb ? ' · krzyżówka kwiatów' : '') + (P.pet ? ' · przysmak zwierzątek' : '') + (P.feed ? ' · ' + P.feed + ' ziarna dla kur' : '') +
+            (P.cloche ? ' · pod kloszem' : '') + (P.giant ? ' · na konkurs dyń' : '') + (st.book[P.k] ? ' · zebrane ' + st.book[P.k] + '×' : '');
           if (locked) {
             addEl(r, 'span', 'og-lockt', 'od poziomu ' + P.lv);
           } else {
@@ -2352,17 +2453,30 @@
         }
         function renderDeco(body, bal) {
           addEl(body, 'p', 'og-muted', 'Kup ozdobę i przesuń ją palcem po ogródku. Ozdoby: ' + st.deco.length + ' z ' + MAX_DECO + '.');
-          DECOS.forEach(function (DC) {
-            var locked = DC.lv > lvl, have = decoCount(DC.k);
-            var r = addEl(body, 'div', 'og-row' + (locked ? ' lock' : ''));
-            r.innerHTML = '<img alt="" src="' + decoUrl(DC, 112, locked) + '"><div class="tx"><b></b><small></small></div>';
-            r.querySelector('b').textContent = DC.n;
-            r.querySelector('small').textContent = [DC.note || '', have ? 'masz: ' + have : ''].filter(Boolean).join(' · ');
-            if (locked) { addEl(r, 'span', 'og-lockt', 'od poziomu ' + DC.lv); return; }
-            var b = addEl(r, 'button', 'og-buy', DC.price + ' ★'); b.type = 'button';
-            if (DC.price > bal || st.deco.length >= MAX_DECO || have >= MAX_SAME) b.disabled = true;
-            b.onclick = function () { if (!buyDeco(DC)) render(); };
-          });
+          DECOS.forEach(function (DC) { decoRow(body, DC, bal); });
+          if (KP) addEl(body, 'p', 'og-muted', 'Więcej ozdób jest w soboty na Targu (na podwórku).');
+        }
+        function decoRow(body, DC, bal) {
+          var locked = DC.lv > lvl, have = decoCount(DC.k);
+          var r = addEl(body, 'div', 'og-row' + (locked ? ' lock' : ''));
+          r.innerHTML = '<img alt="" src="' + decoUrl(DC, 112, locked) + '"><div class="tx"><b></b><small></small></div>';
+          r.querySelector('b').textContent = DC.n;
+          r.querySelector('small').textContent = [DC.note || '', have ? 'masz: ' + have : ''].filter(Boolean).join(' · ');
+          if (locked) { addEl(r, 'span', 'og-lockt', 'od poziomu ' + DC.lv); return; }
+          var b = addEl(r, 'button', 'og-buy', DC.price + ' ★'); b.type = 'button';
+          if (DC.price > bal || st.deco.length >= MAX_DECO || have >= MAX_SAME) b.disabled = true;
+          b.onclick = function () { if (!buyDeco(DC)) render(); };
+        }
+        // the season's tab: seeds sold only now (planted ones keep growing later), the season's decoration
+        function renderPora(body, bal) {
+          var N = PO.SN[season], nx = PO.SN[N.next];
+          addEl(body, 'p', 'og-soon', N.ic + ' Tylko ' + N.w + '!');
+          addEl(body, 'p', 'og-muted', 'Te nasiona są w Sklepie tylko ' + N.w + '. Posadzone rosną dalej, także gdy pora roku minie.' + (season === 'zima' ? ' Zimowe rośliny rosną pod szklanym kloszem.' : ''));
+          if (target < 0) addEl(body, 'p', 'og-poor', 'Wszystkie grządki są zajęte. Zbierz plony albo poczekaj.');
+          SEASONAL.filter(function (P) { return P.season === season; }).forEach(function (P) { body.appendChild(row(P, false, bal)); });
+          var dk = PO.DECO.filter(function (d) { return d.season === season; });
+          if (dk.length) { addEl(body, 'div', 'og-sec', 'Ozdoba ' + N.w); dk.forEach(function (d) { decoRow(body, DB[d.k], bal); }); }
+          addEl(body, 'p', 'og-muted', 'Potem ' + nx.w + ': ' + SEASONAL.filter(function (P) { return P.season === N.next; }).map(function (P) { return P.n; }).join(', ') + '.');
         }
         render();
       }
@@ -2542,8 +2656,15 @@
               });
               addEl(body, 'p', 'og-muted', 'Posadź dwa różne kwiaty obok siebie i nie zrywaj ich od razu. Gdy oba kwitną, pszczoły czasem dadzą nasionko-niespodziankę.');
             }
+            if (SEASONAL.length) {
+              // the seasons' plants: grey "?" shapes until grown (each is sold only in its season)
+              var sv = SEASONAL.filter(function (P) { return st.book[P.k] > 0; }).length;
+              addEl(body, 'div', 'og-sec', 'Rośliny pór roku: ' + sv + ' z ' + SEASONAL.length);
+              grid = addEl(body, 'div', 'og-grid');
+              SEASONAL.forEach(function (P) { var n = st.book[P.k] || 0; card(grid, thumbUrl(P, 112, !n), n ? P.n : '???', n ? PO.SN[P.season].n : 'tylko ' + PO.SN[P.season].w, n, n ? ' have' : ''); });
+            }
           } else if (tab === 'pantry') {
-            var kinds = PLANTS.filter(function (P) { return pantryN(P.k) > 0; }), tot = 0, eggN = pantryN('jajko'), milkN = pantryN('mleko'), honeyN = pantryN('miod');
+            var kinds = PLANTS.concat(SEASONAL).filter(function (P) { return pantryN(P.k) > 0; }), tot = 0, eggN = pantryN('jajko'), milkN = pantryN('mleko'), honeyN = pantryN('miod');
             kinds.forEach(function (P) { tot += pantryN(P.k); });
             tot += eggN + milkN + honeyN;
             var orch = KS ? Object.keys(KS.FRUITS).concat(['grzybek']).filter(function (k) { return pantryN(k) > 0; }) : [];
@@ -2690,7 +2811,7 @@
         flyers.push({ img: thumbCanvas(P, 96, false), x0: c.baseX, y0: c.baseY - c.k * 40, x1: br.left + br.width / 2 - cr.left, y1: Math.min(H - 10, br.top - cr.top), s: Math.max(60, c.k * 90), start: performance.now(), btn: bBook });
         var wanted = st.orders.some(function (o) { return o.items[P.k]; });
         if (hv.grain) { toast('Ziarno do worka: +' + hv.grain + '!' + (bee ? ' Pszczoły pomogły!' : '') + (st.farm.hens.length ? ' Kury czekają w kurniku.' : ' Kup kurę w Sklepie.')); ctx.stat('harvest', 1); updateBar(); return; }
-        toast((first ? 'Nowość w zielniku: ' : 'Zebrane: ') + P.n + '!' + (bee ? ' Pszczoły pomogły: podwójny plon!' : '') + (back ? ' +' + back + ' ★' : '') + (wanted ? ' Ktoś na to czeka przy bramie.' : ''));
+        toast((first ? 'Nowość w zielniku: ' : 'Zebrane: ') + P.n + '!' + (hv.kg ? ' Waży ' + hv.kg + ' kg!' : '') + (bee ? ' Pszczoły pomogły: podwójny plon!' : '') + (back ? ' +' + back + ' ★' : '') + (wanted ? ' Ktoś na to czeka przy bramie.' : ''));
         ctx.stat('harvest', 1);
         if (P.fast) ctx.sticker('fast');
         updateBar();
@@ -2847,8 +2968,37 @@
         sheet: function (title, kind) { return openSheet(title, true, kind); }, closeSheet: closeSheet, add: addEl,
         spend: function (n, note) { return ctx.spend(n, note); }, balance: function () { return ctx.balance(); },
         pic: itemUrl, worth: worth, later: later, layout: function () { layout(); syncNav(); }, plural: plural,
-        name: function (k) { return KC0 && KC0.RB[k] ? KC0.RB[k].n : BY[k] ? BY[k].n : FARM_ITEMS[k] ? FARM_ITEMS[k].n : k; }
+        name: function (k) { return KC0 && KC0.RB[k] ? KC0.RB[k].n : BY[k] ? BY[k].n : FARM_ITEMS[k] ? FARM_ITEMS[k].n : k; },
+        // Farma 5: the season, the farmyard's Christmas tree / Easter basket and the Targ stall, the cards
+        season: function () { return season; },
+        yardExtras: function (L) { return KP ? PO.yardPlaces(L, yardKinds()) : []; },
+        drawExtra: function (e, t) { PO.drawPlace(g, e, st, Date.now(), t, reduced); },
+        tapExtra: function (e, x, y) { if (!KP || !PO.hitPlace(e, x, y)) return false; tapPlace(e); return true; },
+        tabs: function (sh, list, cur, fn) { mkTabs(sh, list, cur, fn); },
+        nbPic: nbUrl, nbName: function (a) { return (ANIMALS[a] || ANIMALS[0]).n; }, like: likeNb,
+        buyDeco: function (k) { return DB[k] ? buyDeco(DB[k]) : false; }, decoPic: function (k, s) { return decoUrl(DB[k], s); }, decoCount: decoCount,
+        panel: function (o) { return ctx.panel(o); }
       };
+      // what stands on the farmyard now: the event's thing and the stall (closed on weekdays)
+      function yardKinds() { var ev = PO.event(Date.now()); return (ev === 'choinka' ? ['tree'] : ev === 'pisanki' ? ['basket'] : []).concat(['stall']); }
+      function tapPlace(e) {
+        ctx.sfx('tap');
+        if (e.kind === 'tree') cards.openTree();
+        else if (e.kind === 'basket') cards.openEggs();
+        else cards.openTarg();
+      }
+      // a neighbour likes the child more (the Christmas tree, Easter eggs): a new heart brings seeds, like at the board
+      function likeNb(a, pts) {
+        var A = ANIMALS[a] || ANIMALS[0], heart = nbAdd(st, a, pts), gift = heart && BY[A.fav] ? A.fav : '';
+        if (gift) st.pouch[gift] = (st.pouch[gift] || 0) + 2;
+        if (heart) {
+          later(function () { ctx.sfx('star'); toast('♥ ' + heart + ' od: ' + A.n + '! Prezent: 2 × ' + BY[gift].n + ' (nasiona).'); bump(bShop); }, 1900);
+          ctx.stat('nbheart', heart, 'max'); ctx.sticker('heart'); if (heart >= 5) ctx.sticker('friend');
+        }
+        return heart;
+      }
+      function showSeasonCard() { st.farm.pory.last = season; save(); cards.seasonCard(season); ctx.sticker('pora'); }
+      if (KP) { cards = PO.cards(env); syncSea(); extrasKey = PO.event(Date.now()) + '|' + PO.isSat(Date.now()); }
       if (K) scenes.podworko = yard = K.scene(env);
       if (KR) scenes.laka = KR.scene(env);
       if (KS) scenes.sad = KS.scene(env);
@@ -2865,7 +3015,7 @@
       updateBar();
       start();
       if (!st.seenHelp) {
-        st.seenHelp = true; st.newsV2 = false; st.newsUp = true; st.newsFarm = false; save();
+        st.seenHelp = true; st.newsV2 = false; st.newsUp = true; st.newsFarm = false; if (KP) st.farm.pory.last = season; save();
         ctx.panel({ title: 'Farma', lines: ['Dotknij grządki i posadź nasionko.', 'Każdy zestaw w nauce to pełna konewka. Podlewaj, a rośliny urosną.', 'Strzałka › prowadzi do kurnika. Kury jedzą ziarno z pszenicy i znoszą jajka.', 'Sąsiedzi przy tablicy proszą o plony.', { text: 'Rzeżucha rośnie tylko 20 minut!', muted: true }], button: 'Na farmę!', closable: false });
       } else if (st.newsFarm) {
         st.newsFarm = false; st.newsV2 = false; st.newsUp = true; save();
@@ -2885,7 +3035,7 @@
       } else if (!st.newsUp) {
         st.newsUp = true; save();
         ctx.panel({ title: 'Nowość: Ulepszenia!', lines: ['W Sklepie jest nowa zakładka Ulepszenia.', 'Beczka na deszczówkę, duża konewka, ul z pszczołami, nowe grządki i więcej.', { text: 'Ulepszenia zostają na zawsze.', muted: true }], button: 'Super!', closable: false });
-      }
+      } else if (KP && st.farm.pory.last !== season) showSeasonCard();   // Farma 5: once per new season
 
       // debug hook (tests only): NG_DEBUG.ogrodek.skip(hours) moves the farm's clocks, zone('podworko'), st()
       if (window.NG_DEBUG) window.NG_DEBUG.ogrodek = {
@@ -2912,7 +3062,13 @@
         bridge: function () { openBridge(); },
         cells: function () { var r = cv.getBoundingClientRect(); return { left: r.left, top: r.top, sky: skyH, W: W, H: H, cells: cells.map(function (c) { return { x: c.x, y: c.y, w: c.w, h: c.h, bx: c.bx, by: c.by, bw: c.bw, bh: c.bh, baseX: c.baseX, baseY: c.baseY, k: c.k, locked: c.locked }; }) }; },
         redraw: function () { farmTick(Date.now()); layout(); updateBar(); },
-        hive: function () { var r = cv.getBoundingClientRect(), h = hiveAt(); return { x: h.x, y: h.y - 30 * h.k, left: r.left, top: r.top }; }
+        hive: function () { var r = cv.getBoundingClientRect(), h = hiveAt(); return { x: h.x, y: h.y - 30 * h.k, left: r.left, top: r.top }; },
+        // Farma 5: force a season ('' = the calendar), a Saturday (true / false / null), an event ('choinka', 'pisanki', 'dynie', '' none, null calendar)
+        season: function (s) { if (KP) { PO.force.season = s || ''; tick(); } return season; },
+        sat: function (v) { if (KP) { PO.force.sat = v == null ? null : !!v; tick(); } },
+        event: function (v) { if (KP) { PO.force.ev = v === undefined ? null : v; tick(); } },
+        targ: function (tab) { if (cards) cards.openTarg(tab); }, tree: function () { if (cards) cards.openTree(); }, eggs: function () { if (cards) cards.openEggs(); },
+        seasonSheet: function () { if (cards) cards.openSeason(); }, shop: function (tab) { openShop(firstEmpty(), tab); }
       };
 
       return {

@@ -28,6 +28,9 @@
   var HEN_NAMES = ['Kokoszka', 'Czubatka', 'Pestka', 'Ziutka', 'Perełka', 'Gdaczka', 'Puszka', 'Klusia', 'Nutka', 'Kropka', 'Iskierka', 'Zuzia'];
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  // the season while a scene draws (Farma 5, games/farma-pory.js): snow on the roofs in winter; '' for the shop's pictures
+  var SE = '';
+  function PO() { return NG.farma && NG.farma.pory; }
   function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
   function n2(p) { return p ? (p.b || 0) + (p.f || 0) : 0; }
   // grain goes sack -> trough -> egg with the bought grain first, so the eggs keep their value for the board
@@ -254,6 +257,14 @@
     g.strokeStyle = '#8a5a33'; g.lineWidth = 2; [0.3, 0.55, 0.8].forEach(function (f) { g.beginPath(); g.moveTo(-24 + 20 * f, -40 + 40 * f); g.lineTo(24 + 20 * f, -40 + 40 * f); g.stroke(); });
     // side windows
     [-60, 60].forEach(function (x) { rr(g, x - 14, -122, 28, 24, 4); g.fillStyle = '#ffe9a8'; g.fill(); ink(g, 2); g.beginPath(); g.moveTo(x, -122); g.lineTo(x, -98); g.moveTo(x - 14, -110); g.lineTo(x + 14, -110); g.lineWidth = 1.6; g.strokeStyle = INK; g.stroke(); });
+    if (SE === 'zima' && PO()) {
+      // snow on the roof and the window sills, little icicles under the eaves
+      g.fillStyle = '#eaf4fc'; g.strokeStyle = INK; g.lineWidth = 1.4;
+      [-101, -92, 92, 101].forEach(function (x, i) { var y = -137 - (101 - Math.abs(x)) * 0.46, l = 8 + (i % 2) * 4; g.beginPath(); g.moveTo(x - 3, y); g.lineTo(x, y + l); g.lineTo(x + 3, y); g.closePath(); g.fill(); g.stroke(); });
+      PO().snowSlope(g, -110, -146, 0, -197, 9, 2.2); PO().snowSlope(g, 0, -197, 110, -146, 9, 2.2);
+      [-60, 60].forEach(function (x) { PO().snowCap(g, x - 16, x + 16, -98, 4, 1.6); });
+      PO().snowCap(g, -8, 8, -145, 3, 1.4);
+    }
   }
   function drawTrough(g, n, cap) {
     [-38, 38].forEach(function (x) { g.beginPath(); g.moveTo(x - 4, -10); g.lineTo(x - 7, 0); g.moveTo(x + 4, -10); g.lineTo(x + 7, 0); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#8a5a33'; g.stroke(); });
@@ -286,6 +297,7 @@
     rr(g, -34, -30, 68, 30, 8); g.fillStyle = '#efcf6b'; g.fill(); ink(g);
     g.strokeStyle = '#c99a3a'; g.lineWidth = 1.6; for (var i = -26; i < 30; i += 9) { g.beginPath(); g.moveTo(i, -26); g.lineTo(i + 4, -4); g.stroke(); }
     [-14, 14].forEach(function (x) { g.beginPath(); g.moveTo(x, -30); g.lineTo(x, 0); g.lineWidth = 3; g.strokeStyle = '#a3512f'; g.stroke(); });
+    if (SE === 'zima' && PO()) PO().snowCap(g, -32, 32, -30, 6, 2);
   }
   // ---------- farm props (also used by games/farma-krowa.js); base centre at 0,0, units like the hen ----------
   // a stone well with a little roof, ~80 wide, ~130 tall
@@ -302,6 +314,7 @@
     rr(g, -8, -66, 16, 13, 3); g.fillStyle = '#9aa4b8'; g.fill(); ink(g, 2);
     g.beginPath(); g.moveTo(-46, -104); g.lineTo(0, -132); g.lineTo(46, -104); g.lineTo(40, -98); g.lineTo(0, -122); g.lineTo(-40, -98); g.closePath();
     g.fillStyle = '#cf412d'; g.fill(); ink(g);
+    if (SE === 'zima' && PO()) { PO().snowSlope(g, -47, -104, 0, -133, 7, 2); PO().snowSlope(g, 0, -133, 47, -104, 7, 2); }
   }
   // a hay cart, ~130 wide, ~84 tall
   function drawCart(g) {
@@ -315,6 +328,7 @@
     ell(g, -12, -24, 16, 16, 0, '#e9b97a', 2);
     g.strokeStyle = '#8a5a33'; g.lineWidth = 3; for (var a = 0; a < 6; a++) { var an = a * Math.PI / 3; g.beginPath(); g.moveTo(-12, -24); g.lineTo(-12 + Math.cos(an) * 16, -24 + Math.sin(an) * 16); g.stroke(); }
     ell(g, -12, -24, 4, 4, 0, '#5e3b22', 2);
+    if (SE === 'zima' && PO()) PO().snowCap(g, -48, 36, -84, 8, 2);
   }
   // a small red tractor facing right, ~140 wide, ~112 tall
   function drawTractor(g) {
@@ -333,6 +347,7 @@
     rr(g, -64, -112, 66, 10, 4); g.fillStyle = '#fff8ea'; g.fill(); ink(g, 2.5);
     g.beginPath(); g.arc(-30, -34, 38, Math.PI * 1.05, Math.PI * 1.95); g.lineWidth = 9; g.strokeStyle = INK; g.stroke(); g.lineWidth = 5; g.strokeStyle = '#2a8a56'; g.stroke();
     wheel(-30, -34, 34); wheel(42, -18, 18);
+    if (SE === 'zima' && PO()) { PO().snowCap(g, -62, 0, -112, 6, 2); PO().snowCap(g, -8, 54, -66, 5, 2); }
   }
   function hayBales(g) { hayBale(g); g.save(); g.translate(14, -30); g.scale(0.7, 0.7); hayBale(g); g.restore(); }
   // a clump of flowers (n: 0.. picks the colours)
@@ -361,7 +376,8 @@
     g.restore();
   }
   // butterflies over a scene: 1 on a phone, up to 4 on a wide screen (still with reduced motion)
-  function butterflies(g, W, sky, H, kk, t, reduced) {
+  function butterflies(g, W, sky, H, kk, t, reduced, se) {
+    if (se === 'zima' || se === 'jesien') return;   // no butterflies in autumn and winter
     var n = W > 1800 ? 4 : W > 1100 ? 3 : W > 600 ? 2 : 1;
     for (var i = 0; i < n; i++) {
       var tt = reduced ? 2 + i * 3 : t, fx = (i + 0.5) / n;
@@ -388,10 +404,14 @@
     return out;
   }
   // flowers along the bottom edge, every ~110 units, outside the busy spans
-  function flowerRow(b, y, kk, W, busy, seed) {
+  // se: the season (snow mounds in winter, pumpkins and leaves in autumn, tulips in spring)
+  function flowerRow(b, y, kk, W, busy, seed, se) {
+    var P = PO();
     for (var x = 30 * kk, i = seed || 0; x < W - 20 * kk; x += 110 * kk, i++) {
       if (busy.some(function (s) { return x > s[0] && x < s[1]; })) continue;
-      b.save(); var s = 0.8 + ((i * 13) % 5) * 0.08; b.translate(x + ((i * 37) % 30) * kk, y - ((i * 7) % 3) * 4 * kk); b.scale(kk * s, kk * s); drawFlowers(b, i); b.restore();
+      b.save(); var s = 0.8 + ((i * 13) % 5) * 0.08; b.translate(x + ((i * 37) % 30) * kk, y - ((i * 7) % 3) * 4 * kk); b.scale(kk * s, kk * s);
+      if (!(se && P && P.groundBit(b, se, i))) drawFlowers(b, i);
+      b.restore();
     }
   }
 
@@ -425,6 +445,8 @@
         yard: { x0: 30 * kk, x1: W - 30 * kk, y0: nestY + 38 * kk, y1: H - 12 * kk } };
       if (L.yard.y1 - L.yard.y0 < 60 * kk) L.yard.y0 = L.yard.y1 - 60 * kk;
       L.nests = nestSpots();
+      // Farma 5: the Christmas tree / Easter basket and the Targ stall on the coop's line (games/farma-pory.js)
+      L.ex = env.yardExtras ? env.yardExtras(L) : [];
     }
     function nestSpots() {
       var cap = coopCap(env.st), out = [], per = Math.min(cap, L.portrait ? 3 : 6), rows = Math.ceil(cap / per), sp = 62 * L.k;
@@ -439,29 +461,32 @@
     function bg(b, W, H, sky) {
       if (!L) layout();
       var kk = L.k;
-      b.fillStyle = '#ead7a6';
+      SE = env.season ? env.season() : '';
+      b.fillStyle = { zima: '#f1f6fc', jesien: '#e6cf98', wiosna: '#ecdcac' }[SE] || '#ead7a6';
       b.beginPath(); b.moveTo(0, sky + 60 * kk);
       for (var x = 0; x <= W + 40; x += 40) b.lineTo(x, sky + 50 * kk + Math.sin(x / 90) * 10 * kk);
       b.lineTo(W, H); b.lineTo(0, H); b.closePath(); b.fill();
-      b.strokeStyle = 'rgba(160,120,60,.25)'; b.lineWidth = 2;
+      b.strokeStyle = SE === 'zima' ? 'rgba(120,150,190,.3)' : 'rgba(160,120,60,.25)'; b.lineWidth = 2;
       var seed = 11; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
       for (var i = 0; i < W * H / 4200; i++) { var px = rnd() * W, py = sky + 70 * kk + rnd() * (H - sky - 70 * kk); b.beginPath(); b.moveTo(px - 3, py); b.lineTo(px + 3, py); b.stroke(); }
-      b.fillStyle = 'rgba(160,120,60,.35)'; for (i = 0; i < W / 20; i++) { b.beginPath(); b.arc(rnd() * W, sky + 70 * kk + rnd() * (H - sky - 70 * kk), 1.6 + rnd() * 1.5, 0, 7); b.fill(); }
+      b.fillStyle = SE === 'zima' ? 'rgba(150,180,215,.35)' : 'rgba(160,120,60,.35)'; for (i = 0; i < W / 20; i++) { b.beginPath(); b.arc(rnd() * W, sky + 70 * kk + rnd() * (H - sky - 70 * kk), 1.6 + rnd() * 1.5, 0, 7); b.fill(); }
       // props along the back of the yard (behind the walking hens): hay bales, a well, a cart, a tractor, spread over
       // the whole width so a wide screen is not empty; flowers along the bottom edge
       var pk = kk * (L.portrait ? 0.68 : 0.9), coopW = 122 * kk;
-      propsRow(b, ['bales', 'well', 'cart', 'tractor', 'bales', 'cart'], sky + (L.portrait ? 112 : 104) * kk, pk, 10 * kk, W - 10 * kk, [[L.coopX - coopW, L.coopX + coopW]]);
+      var busy = [[L.coopX - coopW, L.coopX + coopW]].concat(L.ex.map(function (e) { return [e.x - e.w / 2 - 10 * kk, e.x + e.w / 2 + 10 * kk]; }));
+      propsRow(b, ['bales', 'well', 'cart', 'tractor', 'bales', 'cart'], sky + (L.portrait ? 112 : 104) * kk, pk, 10 * kk, W - 10 * kk, busy);
       var low = L.portrait ? [[L.troughX - 70 * kk, L.sackX + 40 * kk]] : [];
-      flowerRow(b, H - 4 * kk, kk * 0.9, W, low, 0);
+      flowerRow(b, H - 4 * kk, kk * 0.9, W, low, 0, SE);
       if (!L.portrait && W > 900) {
         // a few more clumps in the yard itself, away from the trough and the nests
         var seed2 = 5; function r2() { seed2 = (seed2 * 9301 + 49297) % 233280; return seed2 / 233280; }
         for (var f = 0; f < W / 260; f++) {
           var fx = 40 * kk + r2() * (W - 80 * kk), fy = L.yard.y0 + 30 * kk + r2() * Math.max(10, L.yard.y1 - L.yard.y0 - 60 * kk);
           if (Math.abs(fx - L.troughX) < 130 * kk && Math.abs(fy - L.troughY) < 70 * kk || Math.abs(fx - L.coopX) < 200 * kk && fy < L.nestY + 60 * kk) continue;
-          b.save(); b.translate(fx, fy); b.scale(kk * 0.8, kk * 0.8); drawFlowers(b, f + 2); b.restore();
+          b.save(); b.translate(fx, fy); b.scale(kk * 0.8, kk * 0.8); if (!(SE && PO() && PO().groundBit(b, SE, f + 2))) drawFlowers(b, f + 2); b.restore();
         }
       }
+      SE = '';
     }
     function petOf(h) {
       var p = pets[h.id];
@@ -503,8 +528,10 @@
       var g = env.g, st = env.st, F = st.farm, kk = L.k;
       var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
       step(dt);
+      SE = env.season ? env.season() : '';
       var objs = [];
       objs.push({ y: L.coopY, f: function () { g.save(); g.translate(L.coopX, L.coopY); g.scale(kk, kk); drawCoop(g, t); g.restore(); } });
+      L.ex.forEach(function (e) { objs.push({ y: e.y, f: function () { env.drawExtra(e, t); } }); });
       // nests: one per place in the coop; a nest without a hen shows a "+"
       L.nests.forEach(function (n, i) {
         var h = F.hens[i];
@@ -546,7 +573,8 @@
         } });
       });
       objs.sort(function (a, b) { return a.y - b.y; }).forEach(function (o) { o.f(); });
-      butterflies(g, L.W, L.sky, L.H, kk, t, env.reduced);
+      butterflies(g, L.W, L.sky, L.H, kk, t, env.reduced, SE);
+      SE = '';
       // a hint when there are hens but no grain at all
       if (F.hens.length && !n2(F.trough) && !n2(F.grain) && !env.reduced && Math.floor(t) % 6 < 3) {
         g.save(); g.translate(L.sackX, L.sackY - 96 * kk + Math.sin(t * 4) * 3); wheatEar(g, 0, 0, kk); g.restore();
@@ -572,6 +600,7 @@
           return true;
         }
       }
+      for (var e = 0; e < L.ex.length; e++) if (env.tapExtra && env.tapExtra(L.ex[e], x, y)) return true;
       for (var n = 0; n < L.nests.length; n++) {
         var ns = L.nests[n];
         if (Math.abs(x - ns.x) < 30 * kk && Math.abs(y - ns.y) < 22 * kk) {
@@ -606,7 +635,7 @@
     }
     function hello() { pets = {}; last = 0; sparkleT = 0; }
     // where things are (CSS px of the canvas), for tests
-    function spots() { if (!L) layout(); return { nests: L.nests, troughX: L.troughX, troughY: L.troughY, sackX: L.sackX, sackY: L.sackY, coopX: L.coopX, coopY: L.coopY, k: L.k }; }
+    function spots() { if (!L) layout(); return { nests: L.nests, troughX: L.troughX, troughY: L.troughY, sackX: L.sackX, sackY: L.sackY, coopX: L.coopX, coopY: L.coopY, k: L.k, extras: L.ex }; }
     return { layout: layout, bg: bg, draw: draw, tap: tap, reset: hello, spots: spots };
   }
 
