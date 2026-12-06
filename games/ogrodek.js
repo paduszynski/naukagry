@@ -1,6 +1,7 @@
 /*
  * Farma (game id 'ogrodek', save 'naukagry.ogrodek', kept from the Ogródek days so nothing is lost): scenes in a row,
- * Ogródek (the garden below), Kurnik (games/farma-kury.js: hens lay eggs from the grain of wheat), Łąka (games/
+ * Kuchnia (games/farma-kuchnia.js: the farmhouse kitchen left of the garden, opened with a build pack), Ogródek (the
+ * garden below; two different flowers in bloom side by side sometimes give a cross-bred seed), Kurnik (games/farma-kury.js: hens lay eggs from the grain of wheat), Łąka (games/
  * farma-krowa.js: hay from the meadow, the cow, the bridge) and Sad (games/farma-sad.js: fruit trees and mushrooms
  * behind the bridge), switched with the arrows at
  * the sides (st.farm.zone, ZONES); a scene opens when the one before it is in use. Orders come from the neighbours at the board (Tablica sąsiadów): the
@@ -164,6 +165,15 @@
   var BY = {};
   PLANTS.forEach(function (p) { BY[p.k] = p; });
   FARM_ITEMS.jajko.num = BY.pszenica.price;
+  // Farma 4 (games/farma-kuchnia.js, loaded before this file): the cross-bred flowers are plants too (BY, not PLANTS:
+  // never in the shop): the base flower's shape and growth with their own colours, always from free seeds (price 0)
+  var KC0 = NG.farma && NG.farma.kuchnia, HYBRIDS = [];
+  if (KC0) KC0.HYBRIDS.forEach(function (Hy) {
+    var B = BY[Hy.base]; if (!B) return;
+    var P = {}; for (var x in B) P[x] = B[x];
+    P.k = Hy.k; P.n = Hy.n; P.price = 0; P.hyb = 1; P.base = Hy.base; P.pa = Hy.pa; P.rare = 0; P.pet = 0; P.pc = Hy.pc || B.pc;
+    HYBRIDS.push(P); BY[P.k] = P;
+  });
   var FROM = { trojki: 'z Grządkowych trójek', 'Grządkowe trójki': 'z Grządkowych trójek', rury: 'z Rur do ogródka', 'Rury do ogródka': 'z Rur do ogródka' };
 
   // ---------- dates ----------
@@ -1042,6 +1052,7 @@
     jajko: ['jajko', 'jajka', 'jajek'], mleko: ['butelkę mleka', 'butelki mleka', 'butelek mleka'], miod: ['słoik miodu', 'słoiki miodu', 'słoików miodu'], papryka: ['paprykę', 'papryki', 'papryk'], lawenda: ['lawendę', 'lawendy', 'lawend'], ogorek: ['ogórka', 'ogórki', 'ogórków'], mak: ['mak', 'maki', 'maków'], baklazan: ['bakłażana', 'bakłażany', 'bakłażanów'],
     jablko: ['jabłko', 'jabłka', 'jabłek'], gruszka: ['gruszkę', 'gruszki', 'gruszek'], orzechy: ['garść orzechów', 'garście orzechów', 'garści orzechów'], grzybek: ['grzybek', 'grzybki', 'grzybków']
   };
+  if (KC0) for (var fk0 in KC0.FORMS) FORMS[fk0] = KC0.FORMS[fk0];
 
   // thumbnails for decorations and butterflies
   var miscCache = {};
@@ -1086,10 +1097,31 @@
   function harvestBack(paid) { return pct(paid || 0, HARVEST_PCT); }
   function pantryCount(st, k) { var p = st.pantry[k]; return p ? (p.b || 0) + (p.f || 0) : 0; }
   // stars for n pieces of k from bought (b) or free (f) seeds; o.old: an order from before 2.42
+  // what one piece from bought seeds is still worth at the board, in stars (not rounded): a plant pays ORDER_PCT of
+  // its seed (HARVEST_PCT came back at the harvest), a farm item its share, grain like an egg, a kitchen product the sum
+  // of its ingredients (the least of the alternatives). Something from free things only (cross-bred flowers, milk,
+  // honey, fruit) is worth 0, and so is every product that needs one of them.
+  var worthCache = {};
+  function worth(k) {
+    if (k in worthCache) return worthCache[k];
+    var v = 0, X = FARM_ITEMS[k], P = BY[k], R = KC0 && KC0.RB[k];
+    worthCache[k] = 0;   // no loops
+    if (X) v = X.num * X.pct / (X.den * 100);
+    else if (k === 'ziarno') v = BY.pszenica.price * PAY_MAX / (WHEAT_GRAIN * 100);
+    else if (R) {
+      for (var i = 0; i < R.in.length && v >= 0; i++) {
+        var best = -1; KC0.alts(R.in[i]).forEach(function (a) { var w = worth(a); if (w > 0 && (best < 0 || w < best)) best = w; });
+        v = best > 0 ? v + best * R.in[i][1] : -1;
+      }
+      if (v < 0) v = 0;
+    } else if (P && !P.hyb) v = P.price * ORDER_PCT / 100;
+    return (worthCache[k] = v);
+  }
   function piecePay(k, n, bought, o) {
+    if (KC0 && KC0.RB[k]) return n > 0 && bought && !(o && o.old) ? Math.floor(n * worth(k) + 1e-9) : 0;
     var X = FARM_ITEMS[k];
     if (X) return n > 0 && bought && !(o && o.old) ? Math.floor(n * X.num * X.pct / (X.den * 100) + 1e-9) : 0;
-    var P = BY[k]; if (!P || n <= 0) return 0;
+    var P = BY[k]; if (!P || n <= 0 || P.hyb) return 0;
     if (o && o.old) return n * Math.max(1, Math.round(P.price * (bought ? OLD_PAY : OLD_PAY_FREE)));
     return bought ? pct(n * P.price, ORDER_PCT) : 0;
   }
@@ -1157,8 +1189,11 @@
       S.trees.forEach(function (tr) { var T = KS.TB[tr.k]; if (tr.m && T && ripe.indexOf(T.fruit) < 0) ripe.push(T.fruit); });
       mush = KS.MUSH.some(function (m) { return S.book && S.book[m.k] > 0; });
     }
+    // with the kitchen open, some ask for something from it: flour, cookies, cheese, a bouquet (bouquets: two hearts)
+    var kit = KC0 && st.farm && st.farm.kuchnia && st.farm.kuchnia.done;
     var fk = '';
     if (cow && rnd() < 0.25) items = { mleko: rnd() < 0.4 ? 2 : 1 };
+    else if (kit && rnd() < 0.24) items = KC0.requestFor(st, rnd);
     else if (bee && rnd() < 0.15) items = { miod: 1 };
     else if (ripe.length && rnd() < 0.22) { fk = ripe[Math.floor(rnd() * ripe.length)]; items = {}; items[fk] = 2 + Math.floor(rnd() * 3); }
     else if (mush && rnd() < 0.08) { fk = 'grzybek'; items = { grzybek: rnd() < 0.3 ? 2 : 1 }; }
@@ -1171,7 +1206,9 @@
   }
   // neighbours' liking: +1 point for a filled request; returns the new number of hearts when one more was reached
   function nbHearts(st, a) { var v = (st.farm.nb[a] || 0), h = 0; for (var i = 1; i < NB_AT.length; i++) if (v >= NB_AT[i]) h = i; return h; }
-  function nbAdd(st, a) { var before = nbHearts(st, a); st.farm.nb[a] = (st.farm.nb[a] || 0) + 1; var after = nbHearts(st, a); return after > before ? after : 0; }
+  function nbAdd(st, a, pts) { var before = nbHearts(st, a); st.farm.nb[a] = (st.farm.nb[a] || 0) + (pts || 1); var after = nbHearts(st, a); return after > before ? after : 0; }
+  // a bouquet makes a neighbour twice as happy
+  function orderPts(o) { return KC0 && Object.keys(o.items).some(function (k) { return KC0.BQ[k]; }) ? 2 : 1; }
   function plantAt(st, i, P, paid, now) { st.plots[i] = { k: P.k, t: now, paid: paid }; }
   // harvest bed i: zielnik, pantry (b or f), the bees' extra piece (always f); returns { P, back, bee, first }
   function harvestAt(st, i, beePct, rnd) {
@@ -1206,7 +1243,14 @@
     { g: 'kukurydza', k: 'kukurydza', n: 'Kukurydza', food: 38 }, { g: 'groszek', k: 'groszek', n: 'Groszek', food: 36 },
     { g: 'winogrono', k: 'winogrona', n: 'Winogrona', food: 40 }, { g: 'dynia', k: 'dynia', n: 'Dynia', food: 50, fun: 5 },
     { g: 'papryka', k: 'papryka', n: 'Papryka', food: 36 }, { g: 'ogorek', k: 'ogorek', n: 'Ogórek', food: 36 },
-    { g: 'baklazan', k: 'baklazan', n: 'Bakłażan', food: 38 }
+    { g: 'baklazan', k: 'baklazan', n: 'Bakłażan', food: 38 },
+    // from the kitchen (Farma 4): the keys Zwierzątko already has in FOODS
+    { g: 'ciastko', k: 'ciastko', n: 'Ciasteczko', food: 50, fun: 5 }, { g: 'babeczka', k: 'babeczka', n: 'Babeczka', food: 60, fun: 10 },
+    { g: 'ser', k: 'ser', n: 'Ser', food: 32 }, { g: 'placek', k: 'placek', n: 'Szarlotka', food: 55, fun: 10 },
+    // cakes (the same keys as Zwierzątko's foods; it shows only the ones it can draw)
+    { g: 'tort_truskawki', k: 'tort_truskawki', n: 'Tort truskawkowy', food: 70, fun: 10 }, { g: 'tort_jablka', k: 'tort_jablka', n: 'Tort jabłkowy', food: 70, fun: 10 },
+    { g: 'tort_gruszki', k: 'tort_gruszki', n: 'Tort gruszkowy', food: 70, fun: 10 }, { g: 'tort_orzechy', k: 'tort_orzechy', n: 'Tort orzechowy', food: 70, fun: 10 },
+    { g: 'tort_winogrona', k: 'tort_winogrona', n: 'Tort winogronowy', food: 70, fun: 10 }
   ];
   var SAVE_KEY = 'naukagry.ogrodek';
 
@@ -1215,8 +1259,24 @@
   NG.farma = NG.farma || {};
   NG.farma.pen = {
     begin: function (g, k, t) { G = g; D = 0; TT = t || 0; U = clamp(k * 1.7, 1.1, 2.4) / k; LEAF = '#5cbc4b'; LEAF2 = '#3f9a3f'; STEMC = '#4f9f3f'; g.lineJoin = 'round'; },
-    seed: function (f) { seedStage(f); }, sprout: function (f) { sprout(f); }, leaf: leaf, flower: smallFlower
+    seed: function (f) { seedStage(f); }, sprout: function (f) { sprout(f); }, leaf: leaf, flower: smallFlower,
+    // a flower's head as it blooms in the garden (for the kitchen's bouquets), centre at 0,0, ~12 across
+    bloom: function (P) { bloomHead(P); }
   };
+  NG.farma.plants = BY;
+  // the head alone of any flower kind: the round heads, a lavender spike, an orchid blossom
+  function bloomHead(P) {
+    if (P.type === 'spike') {
+      G.save(); G.translate(0, 8);
+      stem(0, 6, 0, -4, 0, -16, 1.4, '#6f9a6a');
+      for (var j = 0; j < 7; j++) bead((j % 2 ? 2 : -2), -2 - j * 3.2, 2.6, P.pc, '#5b3f9a');
+      G.restore();
+    } else if (P.type === 'orchid') {
+      for (var i = 0; i < 5; i++) { var a = -Math.PI / 2 + i * Math.PI * 2 / 5; ell(Math.cos(a) * 5, Math.sin(a) * 5, 5, 3.4, a, P.pc); }
+      ell(0, 2.5, 3, 3.6, 0, '#a43aa8'); circ(0, 0, 1.6, '#f7d23a');
+    } else if (P.head === 'sun') { G.save(); G.scale(0.62, 0.62); flowerHead(P); G.restore(); }
+    else flowerHead(P);
+  }
   function farmRead() { try { var o = JSON.parse(localStorage.getItem(SAVE_KEY)); return o && typeof o === 'object' && o.pantry && typeof o.pantry === 'object' ? o : null; } catch (e) { return null; } }
   NG.farmPantry = {
     // [{ g, k, n, food, fun, have }] for everything in the pantry that pets eat
@@ -1240,7 +1300,7 @@
     // the economy without DOM, for the Node economy test
     core: { PLANTS: PLANTS, BY: BY, PAY_MAX: PAY_MAX, HARVEST_PCT: HARVEST_PCT, ORDER_PCT: ORDER_PCT, harvestBack: harvestBack, piecePay: piecePay,
       orderWorth: orderWorth, orderPay: orderPay, orderCanFill: orderCanFill, orderFill: orderFill, orderMake: orderMake, plantAt: plantAt, harvestAt: harvestAt, pantryCount: pantryCount,
-      FARM_ITEMS: FARM_ITEMS, NB_AT: NB_AT, nbAdd: nbAdd, nbHearts: nbHearts, PET_FOOD: PET_FOOD },
+      FARM_ITEMS: FARM_ITEMS, NB_AT: NB_AT, nbAdd: nbAdd, nbHearts: nbHearts, PET_FOOD: PET_FOOD, worth: worth, HYBRIDS: HYBRIDS, orderPts: orderPts },
     medals: [
       { id: 'h10', stat: 'harvest', at: 10, tier: 1, text: '10 plonów' },
       { id: 'h50', stat: 'harvest', at: 50, tier: 2, text: '50 plonów' },
@@ -1251,7 +1311,7 @@
       { id: 'm20', stat: 'milk', at: 20, tier: 1, text: '20 butelek mleka' },
       { id: 'f30', stat: 'fruit', at: 30, tier: 1, text: '30 owoców z sadu' },
       { id: 'g20', stat: 'mush', at: 20, tier: 2, text: '20 grzybków' }
-    ],
+    ].concat(KC0 ? [{ id: 'c20', stat: 'cooked', at: 20, tier: 1, text: '20 przysmaków z kuchni' }, { id: 'bk10', stat: 'bkinds', at: 10, tier: 3, text: 'Wszystkie bukiety' }] : []),
     quests: [
       { id: 'harvest', stat: 'harvest', n: [2, 3], text: 'Zbierz {n} {plony} na Farmie', forms: ['plon', 'plony', 'plonów'] },
       { id: 'water', stat: 'water', n: [1], text: 'Podlej rośliny na Farmie' },
@@ -1271,7 +1331,8 @@
       { id: 'milk', emoji: '🥛', name: 'Pierwsze mleko' },
       { id: 'honey', emoji: '🍯', name: 'Pierwszy miód' }
     ].concat(NG.farma && NG.farma.krowa && NG.farma.krowa.SAD_OPEN ? [{ id: 'bridge', emoji: '🌉', name: 'Most do sadu' }] : [])
-      .concat(NG.farma && NG.farma.sad ? [{ id: 'tree', emoji: '🌳', name: 'Pierwsze drzewko' }, { id: 'fruit', emoji: '🍎', name: 'Pierwsze owoce z sadu' }, { id: 'mush', emoji: '🍄', name: 'Pierwszy grzybek' }] : []),
+      .concat(NG.farma && NG.farma.sad ? [{ id: 'tree', emoji: '🌳', name: 'Pierwsze drzewko' }, { id: 'fruit', emoji: '🍎', name: 'Pierwsze owoce z sadu' }, { id: 'mush', emoji: '🍄', name: 'Pierwszy grzybek' }] : [])
+      .concat(KC0 ? [{ id: 'kuchnia', emoji: '🍳', name: 'Kuchnia na farmie' }, { id: 'ciastko', emoji: '🍪', name: 'Pierwsze wypieki' }, { id: 'bukiet', emoji: '💐', name: 'Pierwszy bukiet' }, { id: 'krzyzowka', emoji: '🌷', name: 'Pierwsza krzyżówka' }] : []),
     mount: function (el, ctx) {
       var S = window.Skarbonka;
       var st = ctx.load({ v: 1, plots: [], pouch: {}, book: {}, wet: [], wateredDay: '', seenHelp: false });
@@ -1279,6 +1340,7 @@
       var K = NG.farma && NG.farma.kury;   // the Kurnik (games/farma-kury.js)
       var KR = K && NG.farma.krowa;        // the meadow, the cow and the bridge (games/farma-krowa.js)
       var KS = KR && NG.farma.sad;         // the orchard: trees, fruit and mushrooms (games/farma-sad.js)
+      var KC = KS && KC0;                  // the kitchen and the bouquets (games/farma-kuchnia.js)
       migrate();
       function upLv(k) { return clamp(st.up[k] | 0, 0, UB[k].v.length - 1); }
       function upV(k) { return UB[k].v[st.off[k] ? 0 : upLv(k)]; }   // a bought upgrade can be switched off (st.off)
@@ -1316,7 +1378,7 @@
         if (!Array.isArray(st.deco)) st.deco = [];
         st.deco = st.deco.filter(function (d) { return d && DB[d.k]; });
         st.guests = st.guests.filter(function (gs) { return gs && /^(snail|weed|butterfly|bird)$/.test(gs.k); });
-        st.orders = st.orders.filter(function (o) { return o && isObj(o.items) && Object.keys(o.items).every(function (k) { return FARM_ITEMS[k] || BY[k] && !BY[k].pet; }); });   // pet treats are no longer ordered
+        st.orders = st.orders.filter(function (o) { return o && isObj(o.items) && Object.keys(o.items).every(function (k) { return FARM_ITEMS[k] || BY[k] && !BY[k].pet || KC0 && KC0.RB[k]; }); });   // pet treats are no longer ordered
         // 2.42: orders already at the gate keep the reward they showed (old rates)
         if (!(st.eco >= 1)) { st.orders.forEach(function (o) { o.old = 1; }); st.eco = 1; }
         if (typeof st.guestT !== 'number') st.guestT = 0;
@@ -1339,16 +1401,24 @@
           KS.sadInit(st, Date.now());
           if (!(st.v >= 5)) { st.v = 5; if (st.seenHelp && !st.newsFarm && !st.newsF2) st.newsF3 = true; }
         }
+        // 2.53 Farma 4: the kitchen (st.farm.kuchnia, opened with a pack), cross-breeding (st.farm.hyb)
+        if (KC) {
+          KC.kuchniaInit(st, Date.now());
+          if (!(st.v >= 6)) { st.v = 6; if (st.seenHelp && !st.newsFarm) st.newsF4 = true; }   // after an earlier news card, on the next visit
+        }
       }
       // the child's pets (Zwierzątko) whose favourite food k is: a heart on that fruit
       var petsCache = null;
       function myPets() { if (!petsCache) { try { petsCache = NG.petArt && NG.petArt.pets ? NG.petArt.pets() : []; } catch (e) { petsCache = []; } } return petsCache; }
       function favPets(k) { var A = NG.petArt; return myPets().filter(function (p) { var sp = A && A.spec && A.spec(p.sp); return sp && sp.fav && sp.fav.indexOf(k) >= 0; }); }
+      // a cross-bred flower is a surprise until it was first harvested
+      function known(P) { return !P.hyb || st.book[P.k] > 0; }
+      function pname(P) { return known(P) ? P.n : 'niespodzianka'; }
       function favNote(k) { var f = favPets(k); return f.length ? '♥ ' + f.map(function (p) { return p.name; }).join(', ') + ' to uwielbia' : ''; }
 
       // ---------- DOM ----------
       var root = document.createElement('div'); root.className = 'og';
-      var style = document.createElement('style'); style.textContent = CSS; root.appendChild(style);
+      var style = document.createElement('style'); style.textContent = CSS + (KC0 ? KC0.CSS : ''); root.appendChild(style);
       var cvWrap = document.createElement('div'); cvWrap.className = 'og-cv'; root.appendChild(cvWrap);
       var cv = document.createElement('canvas'); cvWrap.appendChild(cv);
       var banner = document.createElement('div'); banner.className = 'og-banner'; banner.hidden = true; cvWrap.appendChild(banner);
@@ -1362,20 +1432,24 @@
       var bShop = mkBtn(SVG_SEED, 'Sklep'), bCan = mkBtn(svgCan(false), 'Konewka'), bOrders = mkBtn(SVG_BOARD, 'Tablica'), bBook = mkBtn(SVG_BOOK, 'Zielnik');
       // arrows at the sides: Ogródek <-> Kurnik <-> Łąka <-> Sad. A scene opens when the one before it is in use:
       // the meadow with the first hen, the orchard when the bridge is built (only once KR.SAD_OPEN is on).
-      var ZONES = KR ? ['ogrod', 'podworko', 'laka', 'sad'] : K ? ['ogrod', 'podworko'] : ['ogrod'];
-      var ZNAME = { ogrod: 'Ogródek', podworko: 'Kurnik', laka: 'Łąka', sad: 'Sad' };
+      // The kitchen is left of the garden (the farmhouse); its arrow shows once there is a cow (the pack needs milk).
+      var ZONES = KC ? ['kuchnia', 'ogrod', 'podworko', 'laka', 'sad'] : KR ? ['ogrod', 'podworko', 'laka', 'sad'] : K ? ['ogrod', 'podworko'] : ['ogrod'];
+      var ZNAME = { kuchnia: 'Kuchnia', ogrod: 'Ogródek', podworko: 'Kurnik', laka: 'Łąka', sad: 'Sad' };
       function zoneOpen(z) {
         if (ZONES.indexOf(z) < 0) return false;
         if (z === 'laka') return st.farm.hens.length > 0 || !!st.farm.cow;
         if (z === 'sad') return !!(KR.SAD_OPEN && st.farm.most && st.farm.most.done);
+        if (z === 'kuchnia') return !!st.farm.kuchnia.done;
         return true;
       }
+      function zoneShown(z) { return z !== 'kuchnia' || zoneOpen(z) || !!st.farm.cow; }
+      function near(side) { var z = ZONES[ZONES.indexOf(zone) + side]; return z && zoneShown(z) ? z : undefined; }
       var zone = zoneOpen(st.farm.zone) ? st.farm.zone : 'ogrod', zoneT = 0;
       var SVG_LOCK = '<svg viewBox="0 0 16 18" width="14" height="16" aria-hidden="true" style="vertical-align:-2px;margin-left:3px"><path d="M4 8 V5.5 a4 4 0 0 1 8 0 V8" fill="none" stroke="#1d2f6f" stroke-width="2"/><rect x="2" y="8" width="12" height="9" rx="2" fill="#e3a008" stroke="#1d2f6f" stroke-width="1.8"/></svg>';
       function navBtn(side) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'og-nav ' + (side < 0 ? 'l' : 'r');
         b.innerHTML = '<b aria-hidden="true">' + (side < 0 ? '‹' : '›') + '</b><span></span><i class="dot" hidden></i>';
-        b.onclick = function () { var z = ZONES[ZONES.indexOf(zone) + side]; if (!z) return; if (zoneOpen(z)) goZone(z); else lockedZone(z); };
+        b.onclick = function () { var z = near(side); if (!z) return; if (zoneOpen(z)) goZone(z); else lockedZone(z); };
         cvWrap.appendChild(b); return b;
       }
       var navL = navBtn(-1), navR = navBtn(1);
@@ -1386,11 +1460,11 @@
         if (z === 'podworko') return !!(K && K.eggsWaiting(st));
         if (z === 'laka') return !!(KR && (st.farm.cow && st.farm.cow.m || KR.meadowReady(st, now) && st.farm.hay < KR.HAY_CAP));
         if (z === 'sad') return !!(KS && KS.waiting(st));
+        if (z === 'kuchnia') return !!(KC && KC.readyCount(st, now) > 0);
         return false;
       }
       function syncNav() {
-        var i = ZONES.indexOf(zone);
-        [[navL, ZONES[i - 1]], [navR, ZONES[i + 1]]].forEach(function (p) {
+        [[navL, near(-1)], [navR, near(1)]].forEach(function (p) {
           var b = p[0], z = p[1], open = z && zoneOpen(z);
           b.hidden = !z; if (!z) return;
           var key = z + (open ? '' : '-');
@@ -1403,6 +1477,7 @@
         ctx.sfx('tap');
         if (z === 'laka') { toast('Łąka otworzy się, gdy kupisz pierwszą kurę.'); openShop(firstEmpty(), 'kury'); }
         else if (z === 'sad') openBridge();
+        else if (z === 'kuchnia') scenes.kuchnia.openPack();
       }
       function goZone(z, quiet) {
         if (!zoneOpen(z) || z === zone) return;
@@ -1490,7 +1565,8 @@
       // ---------- pantry and orders ----------
       function pantryN(k) { return pantryCount(st, k); }
       function itemUrl(k, size) {
-        if (!FARM_ITEMS[k]) return thumbUrl(BY[k], size, false);
+        if (KC0 && KC0.RB[k]) return KC0.productPic(k, size);
+        if (!FARM_ITEMS[k]) return BY[k] ? thumbUrl(BY[k], size, false) : '';
         if (k === 'jajko') return K ? K.eggPic(size) : '';
         if (KS && (KS.FRUITS[k] || k === 'grzybek')) return KS.fruitPic(k, size);
         return !KR ? '' : k === 'mleko' ? KR.milkPic(size) : KR.honeyPic(size);
@@ -1522,11 +1598,11 @@
         st.orderT = Math.max(st.orderT, Date.now() + ORDER_AFTER);
         if (pay > 0) ctx.refund(pay, 'zamówienie: ' + A.n);
         // the neighbour likes the child a bit more; a new heart brings free seeds of the neighbour's favourite
-        var heart = nbAdd(st, o.a), gift = heart && BY[A.fav] ? A.fav : '';
+        var pts = orderPts(o), heart = nbAdd(st, o.a, pts), gift = heart && BY[A.fav] ? A.fav : '';
         if (gift) st.pouch[gift] = (st.pouch[gift] || 0) + 2;
         save();
         ctx.sfx('coin');
-        toast(A.n + ' dziękuje!' + (pay > 0 ? ' +' + pay + ' ★' : '') + ' ♥');
+        toast(A.n + ' dziękuje!' + (pay > 0 ? ' +' + pay + ' ★' : '') + (pts > 1 ? ' ♥♥' : ' ♥'));
         if (heart) later(function () { ctx.sfx('star'); toast('♥ ' + heart + ' od: ' + A.n + '! Prezent: 2 × ' + BY[gift].n + ' (nasiona).'); bump(bShop); }, 1900);
         ctx.stat('orders', 1);
         if (heart) { ctx.stat('nbheart', heart, 'max'); ctx.sticker('heart'); if (heart >= 5) ctx.sticker('friend'); }
@@ -1674,7 +1750,7 @@
           var x = ox + c * cw, y = gy + rr * ch;
           var bx = x + 6, bw = cw - 12, sy = y + ch * 0.64, bh = Math.min(ch * 0.3, bw * 0.55);
           cells.push({ x: x, y: y, w: cw, h: ch, bx: bx, by: sy, bw: bw, bh: bh, baseX: x + cw / 2, baseY: sy + bh * 0.4,
-            k: Math.min(ch * 0.7, cw * 1.05, 260) / 100, locked: i >= n });
+            k: Math.min(ch * 0.7, cw * 1.05, 260) / 100, locked: i >= n, col: c, row: rr });
         }
         for (var z in scenes) scenes[z].layout();
         buildBg();
@@ -1683,6 +1759,8 @@
       function buildBg() {
         bgCache = document.createElement('canvas'); bgCache.width = cv.width; bgCache.height = cv.height;
         var b = bgCache.getContext('2d'); b.scale(dpr, dpr);
+        var sc0 = scene();
+        if (sc0 && sc0.indoor) { sc0.bg(b, W, H, skyH); return; }   // the kitchen draws its own walls and floor
         var sky = b.createLinearGradient(0, 0, 0, skyH);
         sky.addColorStop(0, '#bfe3ff'); sky.addColorStop(1, '#e9f6ff');
         b.fillStyle = sky; b.fillRect(0, 0, W, skyH + 2);
@@ -1834,10 +1912,12 @@
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         g.clearRect(0, 0, W, H);
         if (bgCache) g.drawImage(bgCache, 0, 0, W, H);
-        drawSun(t);
-        var cx1 = ((t * 6) % (W + 120)) - 60, cx2 = ((t * 4 + W * 0.55) % (W + 120)) - 60;
-        drawCloud(cx1, skyH * 0.35, 0.8); drawCloud(cx2, skyH * 0.62, 0.6);
         var sc = scene();
+        if (!(sc && sc.indoor)) {
+          drawSun(t);
+          var cx1 = ((t * 6) % (W + 120)) - 60, cx2 = ((t * 4 + W * 0.55) % (W + 120)) - 60;
+          drawCloud(cx1, skyH * 0.35, 0.8); drawCloud(cx2, skyH * 0.62, 0.6);
+        }
         if (sc) sc.draw(t, now);
         else drawGarden(t, now, wall, td);
         // particles
@@ -1933,6 +2013,7 @@
           } });
         });
         objs.sort(function (a, b) { return a.y - b.y; }).forEach(function (o) { o.f(); });
+        drawPollen(t, now, wall);
         drawGuests(t);
         // watering can animation
         if (watering) {
@@ -1949,6 +2030,24 @@
         }
       }
 
+      // a bee flies between two different flowers in bloom side by side: they may cross-breed
+      var pairCache = { t: -1e9, list: [] };
+      function drawPollen(t, now, wall) {
+        if (!KC0) return;
+        if (now - pairCache.t > 1000) pairCache = { t: now, list: bloomPairs(wall) };
+        pairCache.list.forEach(function (pr, q) {
+          var a = cells[pr[0]], b = cells[pr[1]]; if (!a || !b) return;
+          var u = reduced ? 0.5 : (Math.sin(t * 0.8 + q * 1.7) + 1) / 2, k = Math.min(a.k, b.k);
+          var x = a.baseX + (b.baseX - a.baseX) * u, y = a.baseY + (b.baseY - a.baseY) * u - k * 78 - (reduced ? 0 : Math.abs(Math.sin(u * Math.PI * 3)) * 14 * k);
+          var s = clamp(k * 1.3, 1.1, 2.2), fl = b.baseX < a.baseX ? -1 : 1;
+          if (!reduced) for (var d = 1; d <= 3; d++) { var u2 = clamp(u - d * 0.05 * fl * (Math.cos(t * 0.8 + q * 1.7) >= 0 ? 1 : -1), 0, 1); g.beginPath(); g.arc(a.baseX + (b.baseX - a.baseX) * u2, a.baseY + (b.baseY - a.baseY) * u2 - k * 78, 1.6 * s, 0, 7); g.fillStyle = 'rgba(242,181,29,' + (0.7 - d * 0.18) + ')'; g.fill(); }
+          g.save(); g.translate(x, y); g.scale(s, s); g.lineWidth = 1.2; g.strokeStyle = INK;
+          g.beginPath(); g.ellipse(-2.5, -5, 3.4, 2.4, -0.4, 0, 7); g.ellipse(2.5, -5, 3.4, 2.4, 0.4, 0, 7); g.fillStyle = 'rgba(255,255,255,.9)'; g.fill(); g.stroke();
+          g.beginPath(); g.ellipse(0, 0, 6, 4.2, 0, 0, 7); g.fillStyle = '#ffd84a'; g.fill(); g.stroke();
+          g.beginPath(); g.moveTo(-1, -4); g.lineTo(-1, 4); g.moveTo(2.2, -3.6); g.lineTo(2.2, 3.6); g.lineWidth = 1.6; g.stroke();
+          g.restore();
+        });
+      }
       function frame(now) {
         raf = 0;
         if (!running) return;
@@ -1997,17 +2096,46 @@
           else if (S3.mush.length) tip3 = 'Pod drzewem rosną grzybki! Dotknij grzybka.';
           else if (S3.trees.some(function (tr) { return KS.thirsty(tr, st.wet, now); })) { wtip = !!n; tip3 = n ? 'Drzewka chcą pić. Podlej je konewką!' : 'Drzewka chcą pić. Ukończ zestaw nauki, a konewka się napełni.'; }
           banner.hidden = !tip3; banner.textContent = tip3; banner.dataset.water = wtip ? '1' : '';
+        } else if (zone === 'kuchnia' && KC) {
+          var tip4 = scenes.kuchnia.tip();
+          banner.hidden = !tip4; banner.textContent = tip4;
         } else if (anyThirsty && !wet) {
           banner.hidden = false;
           banner.textContent = n ? 'Rośliny chcą pić. Podlej je konewką!' : 'Rośliny chcą pić. Ukończ zestaw nauki, a konewka się napełni.';
         } else banner.hidden = true;
         syncNav();
       }
+      // ---------- cross-breeding: neighbouring beds (as laid out on this screen) with two different flowers in bloom ----------
+      function bloomPairs(now, all) {
+        var out = [];
+        if (!KC0) return out;
+        cells.forEach(function (c, i) {
+          if (c.locked) return;
+          cells.forEach(function (d, j) {
+            if (j <= i || d.locked || !(c.row === d.row && Math.abs(c.col - d.col) === 1 || c.col === d.col && Math.abs(c.row - d.row) === 1)) return;
+            var a = st.plots[i], b = st.plots[j];
+            if (!a || !b || !KC0.hybOf(a.k, b.k)) return;
+            if (all || progress(a, now) >= 1 && progress(b, now) >= 1) out.push([i, j]);
+          });
+        });
+        return out;
+      }
+      function hybTick(now) {
+        if (!KC0 || !st.farm.hyb) return false;
+        var before = JSON.stringify(st.farm.hyb.r), won = KC0.hybRoll(st, bloomPairs(now), today(), Math.random);
+        won.forEach(function (Hy, i) {
+          later(function () { ctx.sfx('star'); toast('Pszczoły zapyliły kwiaty! Nowe nasionko-niespodzianka w Sklepie.'); bump(bShop); }, 600 + i * 2300);
+          ctx.stat('hybrid', 1); ctx.sticker('krzyzowka');
+        });
+        if (won.length) updateBar();
+        return won.length > 0 || JSON.stringify(st.farm.hyb.r) !== before;
+      }
       function tick() {
         var l = ctx.level();
         if (l !== lvl) { lvl = l; layout(); }
-        var now = Date.now(), a = spawnGuests(now), b = spawnOrders(now), c = tankFill(now), e = K ? K.henTick(st, now) : 0, f = farmTick(now);
-        if (a || b || c || e || f) save();
+        var now = Date.now(), a = spawnGuests(now), b = spawnOrders(now), c = tankFill(now), e = K ? K.henTick(st, now) : 0, f = farmTick(now), h = hybTick(now);
+        if (KC) KC.kitchenClamp(st, now);
+        if (a || b || c || e || f || h) save();
         if (b && sheet && sheet.kind === 'orders' && sheet.render) sheet.render();
         updateBar();
       }
@@ -2019,7 +2147,7 @@
         var P = BY[pl.k], now = Date.now(), p = Math.min(1, progress(pl, now)), th = thirsty(pl, now);
         info = document.createElement('div'); info.className = 'og-info';
         var left = (1 - p) * P.h * HOUR;
-        info.innerHTML = '<img alt="" src="' + thumbUrl(P, 96, false) + '"><div style="flex:1;min-width:0"><b>' + P.n + '</b>' +
+        info.innerHTML = '<img alt="" src="' + thumbUrl(P, 96, !known(P)) + '"><div style="flex:1;min-width:0"><b>' + (known(P) ? P.n : 'Niespodzianka ?') + '</b>' +
           '<span class="st">Teraz: ' + stageName(P, stageOf(p)) + '</span><div class="pb"><i style="width:' + Math.round(p * 100) + '%"></i></div>' +
           (th ? '<span class="th">Chce pić! Podlej konewką, wtedy urośnie.</span>' : '<span class="st">Gotowe za ' + hoursText(left) + '</span>') +
           (st.compost > 0 && p < 1 ? '<button type="button" class="og-cbtn">' + SVG_COMPOST + 'Daj kompost: +' + (compostBoost() / HOUR) + ' godz. (masz ' + st.compost + ')</button>' : '') + '</div>';
@@ -2098,7 +2226,7 @@
             var poor = addEl(body, 'p', 'og-poor');
             poor.innerHTML = 'Brakuje gwiazdek. Zdobądź je w <a href="/matma/">Matmie</a>, <a href="/angielski/">Angielskim</a> albo <a href="/polski/">Polskim</a>.';
           }
-          var pouchKinds = PLANTS.filter(function (P) { return st.pouch[P.k] > 0; });
+          var pouchKinds = PLANTS.concat(HYBRIDS).filter(function (P) { return st.pouch[P.k] > 0; });
           if (pouchKinds.length) {
             addEl(body, 'div', 'og-sec', 'Twoje nasiona (za darmo)');
             pouchKinds.forEach(function (P) { body.appendChild(row(P, true, bal)); });
@@ -2109,9 +2237,9 @@
         function row(P, free, bal) {
           var locked = !free && P.lv > lvl;
           var r = document.createElement('div'); r.className = 'og-row' + (locked ? ' lock' : '') + (free ? ' gift' : P.fast ? ' fast' : '');
-          r.innerHTML = '<img alt="" src="' + thumbUrl(P, 112, locked) + '"><div class="tx"><b></b><small></small></div>';
-          r.querySelector('b').textContent = P.n + (free ? ' ×' + st.pouch[P.k] : '') + (P.rare ? ' ✦' : '') + (P.fast && !free ? ' ⚡' : '') + (P.pet ? ' ♥' : '');
-          r.querySelector('small').textContent = growText(P) + (P.pet ? ' · przysmak zwierzątek' : '') + (P.feed ? ' · ' + P.feed + ' ziarna dla kur' : '') + (st.book[P.k] ? ' · zebrane ' + st.book[P.k] + '×' : '');
+          r.innerHTML = '<img alt="" src="' + thumbUrl(P, 112, locked || !known(P)) + '"><div class="tx"><b></b><small></small></div>';
+          r.querySelector('b').textContent = (known(P) ? P.n : 'Nasionko-niespodzianka ?') + (free ? ' ×' + st.pouch[P.k] : '') + (P.rare ? ' ✦' : '') + (P.fast && !free ? ' ⚡' : '') + (P.pet ? ' ♥' : '');
+          r.querySelector('small').textContent = growText(P) + (P.hyb ? ' · krzyżówka kwiatów' : '') + (P.pet ? ' · przysmak zwierzątek' : '') + (P.feed ? ' · ' + P.feed + ' ziarna dla kur' : '') + (st.book[P.k] ? ' · zebrane ' + st.book[P.k] + '×' : '');
           if (locked) {
             addEl(r, 'span', 'og-lockt', 'od poziomu ' + P.lv);
           } else {
@@ -2379,14 +2507,14 @@
         if (c) for (var j = 0; j < 10; j++) particles.push({ x: c.baseX, y: c.baseY, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 80, life: 0.6, c: '#6e4527', r: 2.5 });
         save();
         ctx.sfx('plant');
-        toast('Posadzone: ' + P.n + '!' + (P.fast ? ' Będzie gotowe za ' + hoursText(P.h * HOUR) + '.' : ''));
+        toast('Posadzone: ' + pname(P) + '!' + (P.fast ? ' Będzie gotowe za ' + hoursText(P.h * HOUR) + '.' : '') + (P.hyb && !known(P) ? ' Jaki będzie miał kolor?' : ''));
         updateBar();
       }
 
       function openBook(tab) {
         var sh = openSheet('Zielnik', false, 'book');
-        tab = tab || (zone === 'sad' && KS ? 'sad' : 'plants');
-        mkTabs(sh, [['plants', 'Rośliny'], ['pantry', 'Spiżarnia'], ['bfly', 'Motyle']].concat(KS ? [['sad', 'Sad']] : []), tab, function (t) { tab = t; render(); });
+        tab = tab || (zone === 'sad' && KS ? 'sad' : zone === 'kuchnia' && KC ? 'kuchnia' : 'plants');
+        mkTabs(sh, [['plants', 'Rośliny'], ['pantry', 'Spiżarnia'], ['bfly', 'Motyle']].concat(KS ? [['sad', 'Sad']] : []).concat(KC ? [['kuchnia', 'Kuchnia']] : []), tab, function (t) { tab = t; render(); });
         function card(grid, img, name, sub, n, cls) {
           var cd = addEl(grid, 'div', 'og-card' + (cls || ''));
           cd.innerHTML = '<img alt="" src="' + img + '"><b></b><small></small>' + (n ? '<span class="cnt">×' + n + '</span>' : '');
@@ -2403,23 +2531,48 @@
               var n = st.book[P.k] || 0;
               card(grid, thumbUrl(P, 112, !n), n ? P.n : '???', n ? (P.rare ? 'rzadki okaz' : stageName(P, 4)) : P.lv > lvl ? 'poziom ' + P.lv : 'jeszcze nie', n, (n ? ' have' : '') + (P.rare ? ' rare' : ''));
             });
+            if (HYBRIDS.length) {
+              // cross-bred flowers: grey "?" shapes until the child grows one
+              var hv = HYBRIDS.filter(function (P) { return st.book[P.k] > 0; }).length;
+              addEl(body, 'div', 'og-sec', 'Krzyżówki kwiatów: ' + hv + ' z ' + HYBRIDS.length);
+              grid = addEl(body, 'div', 'og-grid');
+              HYBRIDS.forEach(function (P) {
+                var n = st.book[P.k] || 0;
+                card(grid, thumbUrl(P, 112, !n), n ? P.n : '???', n ? BY[P.pa[0]].n + ' + ' + BY[P.pa[1]].n : st.pouch[P.k] > 0 ? 'nasionko czeka!' : 'krzyżówka', n, n ? ' have rare' : '');
+              });
+              addEl(body, 'p', 'og-muted', 'Posadź dwa różne kwiaty obok siebie i nie zrywaj ich od razu. Gdy oba kwitną, pszczoły czasem dadzą nasionko-niespodziankę.');
+            }
           } else if (tab === 'pantry') {
             var kinds = PLANTS.filter(function (P) { return pantryN(P.k) > 0; }), tot = 0, eggN = pantryN('jajko'), milkN = pantryN('mleko'), honeyN = pantryN('miod');
             kinds.forEach(function (P) { tot += pantryN(P.k); });
             tot += eggN + milkN + honeyN;
             var orch = KS ? Object.keys(KS.FRUITS).concat(['grzybek']).filter(function (k) { return pantryN(k) > 0; }) : [];
             orch.forEach(function (k) { tot += pantryN(k); });
+            var hyb = HYBRIDS.filter(function (P) { return pantryN(P.k) > 0; }), kit = KC0 ? KC0.RECIPES.filter(function (R) { return pantryN(R.k) > 0; }) : [];
+            hyb.forEach(function (P) { tot += pantryN(P.k); }); kit.forEach(function (R) { tot += pantryN(R.k); });
             addEl(body, 'div', 'og-sec', 'W spiżarni: ' + tot);
             if (!tot) addEl(body, 'p', 'og-muted', 'Pusto. Zebrane plony, jajka, mleko i miód trafiają tutaj.');
             grid = addEl(body, 'div', 'og-grid');
             if (eggN && K) card(grid, K.eggPic(112), 'jajka', 'z kurnika', eggN, ' have');
             if (milkN && KR) card(grid, KR.milkPic(112), 'mleko', 'od krowy', milkN, ' have');
             if (honeyN && KR) card(grid, KR.honeyPic(112), 'miód', 'od pszczół', honeyN, ' have');
+            kit.forEach(function (R) { card(grid, KC0.productPic(R.k, 112), R.n, R.bq ? 'bukiet' : 'z kuchni', pantryN(R.k), ' have'); });
             orch.forEach(function (k) { card(grid, KS.fruitPic(k, 112), k === 'grzybek' ? 'grzybki' : KS.FRUITS[k].pl, favPets(k).length ? '♥ ' + favPets(k)[0].name : 'z sadu', pantryN(k), ' have'); });
             kinds.forEach(function (P) { card(grid, thumbUrl(P, 112, false), P.n, '', pantryN(P.k), ' have'); });
+            hyb.forEach(function (P) { card(grid, thumbUrl(P, 112, false), P.n, 'krzyżówka', pantryN(P.k), ' have'); });
             if (K && K.n2(st.farm.grain)) addEl(body, 'p', 'og-muted', 'W worku ' + K.n2(st.farm.grain) + ' ' + plural(K.n2(st.farm.grain), 'ziarno', 'ziarna', 'ziaren') + ' dla kur.');
             if (KR && st.farm.hay) addEl(body, 'p', 'og-muted', 'Stóg siana dla krowy: ' + st.farm.hay + ' z ' + KR.HAY_CAP + '.');
             addEl(body, 'p', 'og-muted', 'Plony i jajka ze spiżarni oddajesz sąsiadom przy tablicy albo dajesz swoim zwierzątkom.');
+          } else if (tab === 'kuchnia' && KC) {
+            // the kitchen's collection: what the child has made, and the bouquets ("???" until made)
+            var KB = st.farm.kuchnia.book, prods = KC.RECIPES.filter(function (R) { return !R.bq; });
+            addEl(body, 'div', 'og-sec', 'Przysmaki z kuchni: ' + prods.filter(function (R) { return KB[R.k] > 0; }).length + ' z ' + prods.length);
+            grid = addEl(body, 'div', 'og-grid');
+            prods.forEach(function (R) { var n = KB[R.k] || 0; card(grid, KC.productPic(R.k, 112, !n), n ? R.n : '???', n ? (PET_FOOD.some(function (c) { return c.g === R.k; }) ? 'lubią zwierzątka' : 'z kuchni') : 'jeszcze nie', n, n ? ' have' : ''); });
+            addEl(body, 'div', 'og-sec', 'Bukiety: ' + KC.bkKinds(st) + ' z ' + KC.BOUQUETS.length);
+            grid = addEl(body, 'div', 'og-grid');
+            KC.BOUQUETS.forEach(function (B) { var n = KB[B.k] || 0; card(grid, KC.productPic(B.k, 112, !n), n ? B.n : '???', n ? 'bukiet' : 'jeszcze nie', n, n ? ' have' + (B.any ? ' rare' : '') : ''); });
+            addEl(body, 'p', 'og-muted', zoneOpen('kuchnia') ? 'Bukiet wiąże się z 3 kwiatów przy stole z wazonem. Sąsiedzi bardzo lubią bukiety.' : 'Otwórz kuchnię (strzałka ‹ w ogródku), a upieczesz ciasteczka i zwiążesz bukiety.');
           } else if (tab === 'sad' && KS) {
             // the orchard's collection: fruit and the kinds of mushrooms, "???" until found
             var SB = st.farm.sad.book, list = Object.keys(KS.FRUITS).map(function (k) { return { k: k, n: KS.FRUITS[k].n, url: KS.fruitPic(k, 112), sil: KS.fruitSil(k, 112), sub: 'owoc z sadu', fav: k }; })
@@ -2467,8 +2620,8 @@
             });
             var act = addEl(cd, 'div', 'act');
             var pay = ok ? payFor(o) : 0;
-            var worth = orderValue(o);
-            addEl(act, 'span', 'rw', ok ? (pay > 0 ? '+' + pay + ' ★ + ♥' : '+ ♥') : worth > 0 ? 'nagroda: ' + worth + ' ★ + ♥' : 'nagroda: ♥');
+            var worth = orderValue(o), hh = orderPts(o) > 1 ? '♥♥' : '♥';
+            addEl(act, 'span', 'rw', ok ? (pay > 0 ? '+' + pay + ' ★ + ' + hh : '+ ' + hh) : worth > 0 ? 'nagroda: ' + worth + ' ★ + ' + hh : 'nagroda: ' + hh);
             var no = addEl(act, 'button', 'og-no', 'Nie teraz'); no.type = 'button';
             no.onclick = function () { declineOrder(o); render(); };
             var b = addEl(act, 'button', 'og-buy', ok && pay > 0 ? 'Oddaj +' + pay + ' ★' : 'Oddaj'); b.type = 'button';
@@ -2476,7 +2629,7 @@
             b.onclick = function () { fillOrder(o); render(); };
           });
           if (st.orders.length < maxOrders()) addEl(body, 'p', 'og-muted', ('Następna prośba za ' + hoursText(Math.max(60000, st.orderT - now)) + '.').replace('..', '.'));
-          addEl(body, 'p', 'og-muted', 'Za każdą prośbę sąsiad lubi Cię bardziej ♥ i czasem daje prezent. Gwiazdki są tylko za plony z kupionych nasion.' + (KR && (st.farm.cow || hiveLv()) ? ' Mleko i miód są za darmo, więc sąsiedzi dają za nie serduszka.' : '') + (KS && st.farm.sad.trees.length ? ' Za owoce i grzybki z sadu też są serduszka.' : ''));
+          addEl(body, 'p', 'og-muted', 'Za każdą prośbę sąsiad lubi Cię bardziej ♥ i czasem daje prezent. Gwiazdki są tylko za plony z kupionych nasion.' + (KR && (st.farm.cow || hiveLv()) ? ' Mleko i miód są za darmo, więc sąsiedzi dają za nie serduszka.' : '') + (KS && st.farm.sad.trees.length ? ' Za owoce i grzybki z sadu też są serduszka.' : '') + (KC && zoneOpen('kuchnia') ? ' Za bukiet są dwa serduszka ♥♥.' : ''));
         }
         sh.render = render;
         render();
@@ -2577,8 +2730,8 @@
         if (dr && dr.moving) { save(); ctx.sfx('place'); return; }
         if (moved > 14) return;
         if (info) closeInfo();
-        if (Math.hypot(p.x - (W - 38), p.y - skyH * 0.4) < 30) { tapSun(); return; }
         var sc = scene();
+        if (!(sc && sc.indoor) && Math.hypot(p.x - (W - 38), p.y - skyH * 0.4) < 30) { tapSun(); return; }
         if (sc) { sc.tap(p.x, p.y); return; }
         var gs = guestAt(p.x, p.y);
         if (gs) { tapGuest(gs); return; }
@@ -2674,6 +2827,9 @@
         if (name === 'moo' && T && on) { try { T({ f: 150, to: 118, dur: 0.75, type: 'sawtooth', vol: 0.05, attack: 0.08 }); T({ f: 300, to: 236, dur: 0.75, type: 'triangle', vol: 0.09, attack: 0.08 }); } catch (er) {} return; }
         if (name === 'squirt' && N && on) { try { N({ dur: 0.12, vol: 0.12, f: 3200, to: 1800, filter: 'bandpass', q: 2 }); } catch (er) {} return; }
         if (name === 'shake' && N && on) { try { [0, 0.12, 0.24, 0.36].forEach(function (a) { N({ dur: 0.14, vol: 0.14, f: 3400, to: 2200, filter: 'bandpass', q: 0.8, at: a }); }); } catch (er) {} return; }
+        if (name === 'grind' && N && on) { try { [0, 0.2, 0.4].forEach(function (a) { N({ dur: 0.16, vol: 0.12, f: 900, to: 500, filter: 'bandpass', q: 1.5, at: a }); }); } catch (er) {} return; }
+        if (name === 'sizzle' && N && on) { try { N({ dur: 0.6, vol: 0.1, f: 5200, to: 3800, filter: 'highpass', q: 0.7 }); } catch (er) {} return; }
+        if (name === 'ding' && T && on) { try { T({ f: 1568, dur: 0.5, type: 'sine', vol: 0.12 }); T({ f: 2093, dur: 0.7, type: 'sine', vol: 0.08, at: 0.12 }); } catch (er) {} return; }
         if (name === 'rake' && N && on) { try { [0, 0.25, 0.5, 0.75].forEach(function (a) { N({ dur: 0.18, vol: 0.16, f: 1800, to: 900, filter: 'bandpass', q: 1, at: a }); }); } catch (er) {} return; }
         ctx.sfx(name);
       }
@@ -2686,11 +2842,17 @@
         openShop: function (tab) { openShop(firstEmpty(), tab); }, stat: function (k, n, m) { ctx.stat(k, n, m); }, sticker: function (id) { ctx.sticker(id); },
         goZone: function (z) { goZone(z); }, openBridge: function () { openBridge(); },
         openTrees: function (spot) { openShop(firstEmpty(), 'sad', spot); }, drawCan: drawCan,
-        petIcon: function (k) { var f = favPets(k)[0]; return f ? { c: petCanvas(f, 64), name: f.name } : null; }
+        petIcon: function (k) { var f = favPets(k)[0]; return f ? { c: petCanvas(f, 64), name: f.name } : null; },
+        // for the kitchen's cards (games/farma-kuchnia.js)
+        sheet: function (title, kind) { return openSheet(title, true, kind); }, closeSheet: closeSheet, add: addEl,
+        spend: function (n, note) { return ctx.spend(n, note); }, balance: function () { return ctx.balance(); },
+        pic: itemUrl, worth: worth, later: later, layout: function () { layout(); syncNav(); }, plural: plural,
+        name: function (k) { return KC0 && KC0.RB[k] ? KC0.RB[k].n : BY[k] ? BY[k].n : FARM_ITEMS[k] ? FARM_ITEMS[k].n : k; }
       };
       if (K) scenes.podworko = yard = K.scene(env);
       if (KR) scenes.laka = KR.scene(env);
       if (KS) scenes.sad = KS.scene(env);
+      if (KC) scenes.kuchnia = KC.scene(env);
 
       // ---------- boot ----------
       var ro = new ResizeObserver(function () { layout(); });
@@ -2714,6 +2876,9 @@
       } else if (st.newsF3 && KS) {
         st.newsF3 = false; save();
         ctx.panel({ title: 'Nowość: Sad!', lines: ['Most na łące można już zbudować: 5 marchewek, 3 jajka i 120 ★.', 'Za mostem jest sad: posadź jabłoń, gruszę albo leszczynę.', 'Potrząśnij drzewem, a owoce spadną do koszyka.', 'Pod drzewkami rosną grzybki.', { text: 'Wyhoduj ulubione jedzenie swojego zwierzątka!', muted: true }], button: 'Super!', closable: false });
+      } else if (st.newsF4 && KC) {
+        st.newsF4 = false; save();
+        ctx.panel({ title: 'Nowość: Kuchnia!', lines: [st.farm.cow ? 'Strzałka ‹ w ogródku prowadzi do kuchni. Otwórz ją jajkami, mlekiem i ziarnem.' : 'Gdy kupisz krowę, w ogródku pojawi się strzałka ‹ do kuchni.', 'Młynek miele mąkę, piekarnik piecze ciasteczka i babeczki, z mleka zrobisz ser.', 'Z 3 kwiatów zwiążesz bukiet. Sąsiedzi bardzo lubią bukiety!', { text: 'Dwa różne kwiaty obok siebie czasem dają nasionko-niespodziankę.', muted: true }], button: 'Super!', closable: false });
       } else if (st.newsV2) {
         st.newsV2 = false; save();
         ctx.panel({ title: 'Nowości w ogródku!', lines: ['Każdy zestaw w nauce to pełna konewka.', 'Szybkie roślinki: rzeżucha, szczypiorek, rzodkiewka.', 'Goście, ozdoby i zamówienia od zwierzątek.'], button: 'Do ogródka', closable: false });
@@ -2736,10 +2901,14 @@
           if (st.farm.meadow) st.farm.meadow.t -= ms;
           if (st.farm.honey) st.farm.honey.t -= ms;
           if (KS) { st.farm.sad.trees.forEach(function (tr) { if (!tr.m) tr.ex = (tr.ex || 0) + ms; tr.ft -= ms; }); st.farm.sad.mt -= ms; }
+          if (KC) KC.MACH.forEach(function (M) { st.farm.kuchnia.slots[M.k].forEach(function (it) { it.t -= ms; it.d -= ms; }); });
           st.orderT -= ms; st.guestT -= ms; st.tank.t -= ms;
           tick(); save(); layout();
         },
-        give: function (k, n) { if (k === 'grain') st.farm.grain.b += n; else if (k === 'hay') st.farm.hay += n; else { var p = st.pantry[k] = st.pantry[k] || { b: 0, f: 0 }; if (FARM_ITEMS[k] && !FARM_ITEMS[k].num) p.f += n; else p.b += n; } save(); updateBar(); },
+        give: function (k, n, w) { if (k === 'grain') st.farm.grain.b += n; else if (k === 'hay') st.farm.hay += n; else { var p = st.pantry[k] = st.pantry[k] || { b: 0, f: 0 }; if (w === 'f' || !w && (FARM_ITEMS[k] && !FARM_ITEMS[k].num || BY[k] && BY[k].hyb || KC0 && KC0.RB[k])) p.f += n; else p.b += n; } save(); updateBar(); },
+        kitchen: function () { if (scenes.kuchnia) scenes.kuchnia.openPack(); }, station: function (m) { if (scenes.kuchnia) scenes.kuchnia.openStation(m); },
+        pairs: function (all) { return bloomPairs(Date.now(), all); },
+        hyb: function (r) { var won = KC0 ? KC0.hybRoll(st, bloomPairs(Date.now()), today(), function () { return r == null ? 0 : r; }) : []; save(); updateBar(); return won.map(function (x) { return x.k; }); },
         bridge: function () { openBridge(); },
         cells: function () { var r = cv.getBoundingClientRect(); return { left: r.left, top: r.top, sky: skyH, W: W, H: H, cells: cells.map(function (c) { return { x: c.x, y: c.y, w: c.w, h: c.h, bx: c.bx, by: c.by, bw: c.bw, bh: c.bh, baseX: c.baseX, baseY: c.baseY, k: c.k, locked: c.locked }; }) }; },
         redraw: function () { farmTick(Date.now()); layout(); updateBar(); },
