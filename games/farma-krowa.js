@@ -1,8 +1,7 @@
 /*
- * Farma: Łąka (the meadow with the cow) and Sad (the orchard behind the bridge; the trees come in Farma 3) for the
- * Farma game (games/ogrodek.js). Loaded after farma-kury.js (it reuses its props) and before ogrodek.js.
- * NG.farma.krowa = pure logic (no DOM: the Node economy test uses it), the drawings, scene(env) for the meadow and
- * orchard(env) for the orchard.
+ * Farma: Łąka (the meadow with the cow and the bridge to the orchard) for the Farma game (games/ogrodek.js). Loaded
+ * after farma-kury.js (it reuses its props) and before farma-sad.js (the orchard, which reuses the stream and bridge).
+ * NG.farma.krowa = pure logic (no DOM: the Node economy test uses it), the drawings and scene(env) for the meadow.
  * Meadow: the grass grows back every HAY_EVERY; a tap rakes it into the haystack (HAY_N hay, the stack holds HAY_CAP).
  * Cow: bought once with stars (COW_PRICE, never paid back). Every MILK_EVERY she eats one hay from the stack and one
  * milk waits in her udder (PAIL_CAP); a full udder or an empty stack makes her wait (c.w = 1) and banks nothing.
@@ -10,7 +9,7 @@
  * Honey: the beehive upgrade (Ul z pszczołami) fills one jar every HONEY_EVERY, up to 1 + its level; a tap collects.
  * Economy: hay, milk and honey cost no stars, so they are free (pantry .f) and never pay stars (FARM_ITEMS, ogrodek.js).
  * Bridge (Most do sadu): BRIDGE.marchewka carrots and BRIDGE.jajko eggs from the pantry, then BRIDGE.stars stars.
- * While SAD_OPEN is false (until Farma 3 brings the orchard) the bridge card is only a preview and takes nothing.
+ * SAD_OPEN (on since Farma 3, 2.48): while it is false the bridge card is only a preview and takes nothing.
  * Save: st.farm.cow = { name, t, m, w } | null, hay, meadow: { t }, honey: { n, t }, most: { marchewka, jajko, done }.
  */
 (function () {
@@ -23,8 +22,8 @@
   var HAY_EVERY = 8 * HOUR, HAY_N = 2, HAY_CAP = 6;
   var HONEY_EVERY = 12 * HOUR;
   var BRIDGE = { marchewka: 5, jajko: 3, stars: 120 };
-  // the orchard is not there yet: until Farma 3 switches this on, the bridge card is only a preview and takes nothing
-  var SAD_OPEN = false;
+  // the orchard is there (Farma 3); false would turn the bridge card back into a preview that takes nothing
+  var SAD_OPEN = true;
   function sadOpen() { return !!(NG.farma && NG.farma.krowa ? NG.farma.krowa.SAD_OPEN : SAD_OPEN); }   // tests may flip the exported flag
   // milking: the jug fills in FILL_MS while the finger stays on the cow; let go between FILL_LO and FILL_HI
   var FILL_MS = 1600, FILL_LO = 0.68, FILL_HI = 0.9;
@@ -50,7 +49,14 @@
     F.honey.n = Math.max(0, F.honey.n | 0);
     if (!(F.honey.t > 0) || F.honey.t > now) F.honey.t = now;
     if (!isObj(F.most)) F.most = {};
-    F.most.marchewka = clamp(F.most.marchewka | 0, 0, BRIDGE.marchewka); F.most.jajko = clamp(F.most.jajko | 0, 0, BRIDGE.jajko); F.most.done = F.most.done ? 1 : 0;
+    // pieces given over what the bridge needs go back to the pantry (nothing the child gave is lost); a bridge
+    // already marked built stays built, whatever was given for it
+    ['marchewka', 'jajko'].forEach(function (k) {
+      var n = Math.max(0, F.most[k] | 0);
+      if (n > BRIDGE[k]) { var p = st.pantry[k] = st.pantry[k] || { b: 0, f: 0 }; p.f = (p.f || 0) + n - BRIDGE[k]; n = BRIDGE[k]; }
+      F.most[k] = n;
+    });
+    F.most.done = F.most.done ? 1 : 0;
     return F;
   }
   // a new cow (stars are paid by the caller); null when there is one already
@@ -346,16 +352,6 @@
     if (fruit) [[-16, -60], [12, -68], [2, -88], [18, -54], [-6, -66]].forEach(function (a) { ell(g, a[0], a[1], 4, 4, 0, '#e2402f', 1.6); });
     g.restore();
   }
-  // a young tree with a stake (base 0,0, ~70 tall)
-  function drawSapling(g, s) {
-    g.save(); g.scale(s, s);
-    ell(g, 0, 1, 16, 4.5, 0, '#8a5a33', 0);
-    rr(g, 10, -50, 4, 50, 2); g.fillStyle = '#c98b4f'; g.fill(); ink(g, 1.6);
-    g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-2, -24, 0, -40); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#8a5a33'; g.stroke();
-    [[-8, -46, 10], [8, -47, 10], [0, -56, 12]].forEach(function (b, i) { ell(g, b[0], b[1], b[2], b[2], 0, i % 2 ? '#7cc95a' : '#8fd06b', 1.8); });
-    g.beginPath(); g.moveTo(0, -28); g.lineTo(12, -30); ink(g, 1.6);
-    g.restore();
-  }
   // a wooden sign on a post, base centre at 0,0; text lines on the board
   function drawSign(g, lines, w, kk) {
     var h = 18 + lines.length * 20;
@@ -646,7 +642,7 @@
       g.restore();
     }
     function onCow(x, y) { var kk = L.k; return x > L.cowX - 66 * kk && x < L.cowX + 104 * kk && y > L.cowY - 128 * kk && y < L.cowY + 22 * kk; }
-    function onBridge(x, y) { var kk = L.k; return x > L.signX - 50 * kk && y > L.by - 110 * kk && y < L.by + 30 * kk; }
+    function onBridge(x, y) { var kk = L.k; return x > L.signX - 50 * kk && x < L.sx + L.blen / 2 + 12 * kk && y > L.by - 110 * kk && y < L.by + 30 * kk; }   // the sign and the bridge, not the far bank
     // pointer down: milking starts on a cow with milk
     function down(x, y) {
       if (!L) layout();
@@ -714,50 +710,6 @@
     return { layout: layout, bg: bg, draw: draw, tap: tap, down: down, up: up, reset: reset, spots: spots, noFence: true };
   }
 
-  // ---------- the orchard (Farma 3 brings the trees; for now young saplings and a sign) ----------
-  function orchard(env) {
-    var L = null;
-    function layout() {
-      var W = env.W(), H = env.H(), sky = env.skyH();
-      var portrait = W < H * 0.9, kk = clamp(Math.min(W / 430, (H - sky) / 400), 0.62, 2.3);
-      var sw = (portrait ? 40 : 74) * kk, sx = portrait ? sw / 2 + 4 : 118 * kk;
-      L = { W: W, H: H, sky: sky, k: kk, portrait: portrait, sx: sx, sw: sw, by: clamp(sky + (H - sky) * 0.74, sky + 120 * kk, H - 40 * kk),
-        signX: sx + sw / 2 + (W - sx - sw / 2) * 0.5, signY: sky + (H - sky) * 0.42 };
-    }
-    function bg(b, W, H, sky) {
-      if (!L) layout();
-      var kk = L.k, K = KU(), seed = 29;
-      function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
-      for (var x = L.sx + L.sw; x < W; x += (110 + rnd() * 60) * kk) { b.save(); b.translate(x, sky - 2); drawTree(b, kk * (0.55 + rnd() * 0.25), true, true); b.restore(); }
-      railFence(b, L.sx + L.sw / 2 + 8 * kk, W - 6, sky + 8 * kk, kk * 0.8);
-      drawStream(b, L.sx, L.sw, sky - 4, H, kk);
-      // rows of young trees
-      var x0 = L.sx + L.sw / 2 + 50 * kk, x1 = W - 40 * kk, rows = L.portrait ? 3 : 2, cols = Math.max(2, Math.floor((x1 - x0) / (130 * kk)));
-      for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
-        var tx = x0 + (c + 0.5) * (x1 - x0) / cols + (r % 2) * 30 * kk, ty = L.signY + 70 * kk + r * (L.portrait ? 110 : 140) * kk;
-        if (ty > H - 20 * kk || Math.abs(tx - L.signX) < 120 * kk && Math.abs(ty - L.signY - 60 * kk) < 110 * kk) continue;
-        b.save(); b.translate(tx, ty); drawSapling(b, kk * 1.1); b.restore();
-      }
-      if (K) K.flowerRow(b, H - 4 * kk, kk * 0.9, W, [[0, L.sx + L.sw]], 3);
-    }
-    function draw(t) {
-      if (!L) layout();
-      var g = env.g, kk = L.k;
-      g.save(); g.translate(L.sx, L.by); g.scale(kk, kk); drawBridge(g, (L.sw + 44 * kk) / kk, 9); g.restore();
-      g.save(); g.translate(L.signX, L.signY + 60 * kk); g.scale(kk * 1.2, kk * 1.2); drawSign(g, ['Sad', 'wkrótce!'], 110, kk); g.restore();
-      var K = KU();
-      if (K) K.butterflies(g, L.W, L.sky, L.H * 0.8, kk, t, env.reduced);
-    }
-    function tap(x, y) {
-      if (!L) layout();
-      var kk = L.k;
-      if (x < L.sx + L.sw / 2 + 30 * kk && Math.abs(y - L.by) < 60 * kk) { env.goZone('laka'); return true; }
-      env.toast('Drzewka jeszcze rosną. Sad z owocami już wkrótce!'); env.sfx('tap');
-      return true;
-    }
-    return { layout: layout, bg: bg, draw: draw, tap: tap, reset: function () {}, spots: function () { if (!L) layout(); return { signX: L.signX, signY: L.signY, k: L.k }; }, noFence: true };
-  }
-
   NG.farma = NG.farma || {};
   NG.farma.krowa = {
     COW_PRICE: COW_PRICE, MILK_EVERY: MILK_EVERY, MILK_SOON: MILK_SOON, PAIL_CAP: PAIL_CAP, HAY_EVERY: HAY_EVERY, HAY_N: HAY_N, HAY_CAP: HAY_CAP,
@@ -767,6 +719,7 @@
     bridgeNeed: bridgeNeed, bridgeItemsDone: bridgeItemsDone, bridgeGive: bridgeGive, bridgeBuild: bridgeBuild, bridgeParts: bridgeParts,
     drawCow: drawCow, drawMilk: drawMilk, drawHoney: drawHoney, drawStack: drawStack,
     cowPic: cowPic, milkPic: milkPic, honeyPic: honeyPic, hayPic: hayPic, bridgePic: bridgePic,
-    scene: scene, orchard: orchard
+    drawTree: drawTree, drawBridge: drawBridge, drawStream: drawStream, railFence: railFence,
+    scene: scene
   };
 })();

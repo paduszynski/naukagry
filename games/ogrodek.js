@@ -1,7 +1,8 @@
 /*
  * Farma (game id 'ogrodek', save 'naukagry.ogrodek', kept from the Ogródek days so nothing is lost): scenes in a row,
  * Ogródek (the garden below), Kurnik (games/farma-kury.js: hens lay eggs from the grain of wheat), Łąka (games/
- * farma-krowa.js: hay from the meadow, the cow, the bridge) and Sad (behind the bridge), switched with the arrows at
+ * farma-krowa.js: hay from the meadow, the cow, the bridge) and Sad (games/farma-sad.js: fruit trees and mushrooms
+ * behind the bridge), switched with the arrows at
  * the sides (st.farm.zone, ZONES); a scene opens when the one before it is in use. Orders come from the neighbours at the board (Tablica sąsiadów): the
  * Zwierzątko animals drawn by NG.petArt; every filled request gives the neighbour a point of liking and every new
  * heart (NB_AT) brings a present (free seeds). NG.farmPantry lets Zwierzątko feed the pets from the pantry.
@@ -39,7 +40,11 @@
   // paid back on the way, so the whole PAY_MAX). From free inputs: no stars.
   var WHEAT_GRAIN = 3;
   // Milk (hay from the meadow) and honey (bees) cost no stars at all: num 0, so they pay only hearts at the board.
-  var FARM_ITEMS = { jajko: { n: 'jajko', num: 5, den: WHEAT_GRAIN, pct: PAY_MAX }, mleko: { n: 'mleko', num: 0, den: 1, pct: PAY_MAX }, miod: { n: 'miód', num: 0, den: 1, pct: PAY_MAX } };
+  // Fruit, nuts (trees bought once, never paid back) and mushrooms (free) from the orchard are worth 0 ★ too.
+  var FARM_ITEMS = { jajko: { n: 'jajko', num: 5, den: WHEAT_GRAIN, pct: PAY_MAX }, mleko: { n: 'mleko', num: 0, den: 1, pct: PAY_MAX }, miod: { n: 'miód', num: 0, den: 1, pct: PAY_MAX },
+    jablko: { n: 'jabłko', num: 0, den: 1, pct: PAY_MAX }, gruszka: { n: 'gruszka', num: 0, den: 1, pct: PAY_MAX }, orzechy: { n: 'orzechy', num: 0, den: 1, pct: PAY_MAX }, grzybek: { n: 'grzybek', num: 0, den: 1, pct: PAY_MAX } };
+  // neighbours who love what the orchard gives (indices of ANIMALS): they come to ask for it
+  var FRUIT_FANS = { jablko: [0], gruszka: [0, 6], orzechy: [2, 4], grzybek: [5] };
   var NB_AT = [0, 2, 5, 9, 14, 20];   // a neighbour's liking points (one per filled request) for 0..5 hearts
 
   // ---------- upgrades (Sklep -> Ulepszenia): bought once per level with stars, kept forever ----------
@@ -599,6 +604,16 @@
     }
     g.restore();
   }
+  // the drawn size of a plant at progress p, in plant units above / around its base: [height, half width]
+  // (for tapping: only the plant itself and its bed react, not the empty air above it)
+  function plantExtent(P, p) {
+    if (p < 0.15) return [12, 14];
+    if (p < 0.4) return [12 + 16 * (p - 0.15) / 0.25, 18];
+    var sz = 0.5 + 0.5 * clamp((p - 0.4) / 0.6, 0, 1);
+    var h = { flower: (34 + 54 * (P.tall || 0.7)) * sz + 22, bush: 60 * sz + 14, corn: 92 * sz + 12, vine: 80, wheat: 38 + 50 * sz + 26, chives: 34 + 46 * sz + 10,
+      spike: 40 + 26 * sz + 10, orchid: 70 * sz + 14, root: 18 + 26 * sz + 14, leafy: 16 + 16 * sz + 14, low: 28 * sz + 12, pumpkin: 26 + 6 * sz, cress: 12 + 22 * sz + 6 }[P.type] || 60;
+    return [h, P.type === 'pumpkin' ? 30 : 22 + 22 * sz];
+  }
   function stageOf(p) { return p >= 1 ? 4 : p >= 0.7 ? 3 : p >= 0.4 ? 2 : p >= 0.15 ? 1 : 0; }
   function stageName(P, s) {
     return ['nasionko', 'kiełek', 'listki', 'pąk', P.type === 'wheat' ? 'kłosy' : (P.type === 'cress' || P.type === 'chives') ? 'gotowe' : (P.type === 'flower' || P.type === 'spike' || P.type === 'orchid') ? 'kwiat' : (P.type === 'root' || P.type === 'leafy' || P.type === 'corn') ? 'warzywo' : 'owoc'][s];
@@ -673,6 +688,8 @@
     '.og-tabs{display:flex;gap:6px;padding:0 12px 6px}',
     '.og-tab{flex:1;min-width:0;min-height:44px;border:2px solid #1d2f6f;border-radius:12px;background:#fff;font-size:1.2rem;color:#1d2f6f;padding:0 4px}',
     '.og-tab.on{background:#7a4fc4;color:#fff}',
+    '.og-tabs.many{gap:4px;padding:0 8px 6px}.og-tabs.many .og-tab{font-size:.95rem;padding:0 1px;letter-spacing:-.2px}',
+    '@media (min-width:600px){.og-tabs.many .og-tab{font-size:1.2rem}}',
     '.og-sh-b{overflow-y:auto;touch-action:pan-y;padding:4px 12px 16px;-webkit-overflow-scrolling:touch}',
     '.og-sec{font-size:1.25rem;color:#7a4fc4;margin:10px 4px 4px}',
     '.og-muted{color:#5a6690;font-size:1.05rem;margin:6px 4px;line-height:1.2}',
@@ -1002,13 +1019,28 @@
     } catch (e) { g.setTransform(d, 0, 0, d, 0, 0); g.font = Math.round(size * 0.7) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(N.e, size / 2, size / 2); }
     return (nbCache[key] = c);
   }
+  // one of the child's own pets (NG.petArt.pets()), standing, for the hearts on favourite fruit
+  function petCanvas(pet, size) {
+    var key = 'p' + pet.id + ':' + pet.sp + ':' + pet.stage + ':' + size;
+    if (nbCache[key]) return nbCache[key];
+    var A = window.NG && NG.petArt, d = Math.min(3, window.devicePixelRatio || 1);
+    var c = document.createElement('canvas'); c.width = Math.round(size * d); c.height = Math.round(size * d);
+    var g = c.getContext('2d'); g.scale(d, d);
+    try {
+      var Gm = A.geo(pet, 'stand'), s = Math.min(size * 0.94 / (Gm.x1 - Gm.x0), size * 0.9 / -Gm.top);
+      g.translate(size / 2 - (Gm.x0 + Gm.x1) / 2 * s, size - 1); g.scale(s, s);
+      A.draw(g, pet, { eye: 'open', mouth: 'smile' });
+    } catch (e) { g.setTransform(d, 0, 0, d, 0, 0); g.font = Math.round(size * 0.7) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♥', size / 2, size / 2); }
+    return (nbCache[key] = c);
+  }
   function nbUrl(a, size) { var key = 'u' + a + ':' + size; return nbCache[key] || (nbCache[key] = nbCanvas(a, size).toDataURL()); }
   var FORMS = {
     rzezucha: ['rzeżuchę', 'rzeżuchy', 'rzeżuch'], szczypiorek: ['szczypiorek', 'szczypiorki', 'szczypiorków'], rzodkiewka: ['rzodkiewkę', 'rzodkiewki', 'rzodkiewek'],
     slonecznik: ['słonecznik', 'słoneczniki', 'słoneczników'], marchewka: ['marchewkę', 'marchewki', 'marchewek'], kwiatek: ['kwiatek', 'kwiatki', 'kwiatków'],
     salata: ['sałatę', 'sałaty', 'sałat'], pomidor: ['pomidora', 'pomidory', 'pomidorów'], truskawka: ['truskawkę', 'truskawki', 'truskawek'], tulipan: ['tulipana', 'tulipany', 'tulipanów'],
     kukurydza: ['kukurydzę', 'kukurydze', 'kukurydz'], groszek: ['groszek', 'groszki', 'groszków'], winogrono: ['winogrono', 'winogrona', 'winogron'], dynia: ['dynię', 'dynie', 'dyń'],
-    jajko: ['jajko', 'jajka', 'jajek'], mleko: ['butelkę mleka', 'butelki mleka', 'butelek mleka'], miod: ['słoik miodu', 'słoiki miodu', 'słoików miodu'], papryka: ['paprykę', 'papryki', 'papryk'], lawenda: ['lawendę', 'lawendy', 'lawend'], ogorek: ['ogórka', 'ogórki', 'ogórków'], mak: ['mak', 'maki', 'maków'], baklazan: ['bakłażana', 'bakłażany', 'bakłażanów']
+    jajko: ['jajko', 'jajka', 'jajek'], mleko: ['butelkę mleka', 'butelki mleka', 'butelek mleka'], miod: ['słoik miodu', 'słoiki miodu', 'słoików miodu'], papryka: ['paprykę', 'papryki', 'papryk'], lawenda: ['lawendę', 'lawendy', 'lawend'], ogorek: ['ogórka', 'ogórki', 'ogórków'], mak: ['mak', 'maki', 'maków'], baklazan: ['bakłażana', 'bakłażany', 'bakłażanów'],
+    jablko: ['jabłko', 'jabłka', 'jabłek'], gruszka: ['gruszkę', 'gruszki', 'gruszek'], orzechy: ['garść orzechów', 'garście orzechów', 'garści orzechów'], grzybek: ['grzybek', 'grzybki', 'grzybków']
   };
 
   // thumbnails for decorations and butterflies
@@ -1119,8 +1151,22 @@
     }
     // with a cow or a beehive, some neighbours ask only for milk or honey: that pays hearts, no stars
     var cow = st.farm && st.farm.cow, bee = st.up && st.up.bee > 0 && !(st.off && st.off.bee);
+    // with grown trees in the orchard, some ask only for fruit or nuts; once mushrooms were found, for mushrooms
+    var KS = NG.farma && NG.farma.sad, S = st.farm && st.farm.sad, ripe = [], mush = false;
+    if (KS && S && Array.isArray(S.trees)) {
+      S.trees.forEach(function (tr) { var T = KS.TB[tr.k]; if (tr.m && T && ripe.indexOf(T.fruit) < 0) ripe.push(T.fruit); });
+      mush = KS.MUSH.some(function (m) { return S.book && S.book[m.k] > 0; });
+    }
+    var fk = '';
     if (cow && rnd() < 0.25) items = { mleko: rnd() < 0.4 ? 2 : 1 };
     else if (bee && rnd() < 0.15) items = { miod: 1 };
+    else if (ripe.length && rnd() < 0.22) { fk = ripe[Math.floor(rnd() * ripe.length)]; items = {}; items[fk] = 2 + Math.floor(rnd() * 3); }
+    else if (mush && rnd() < 0.08) { fk = 'grzybek'; items = { grzybek: rnd() < 0.3 ? 2 : 1 }; }
+    if (fk) {
+      // a neighbour who loves it comes, if not already at the board
+      var fans = (FRUIT_FANS[fk] || []).filter(function (a) { return a < animals && used.indexOf(a) < 0; });
+      if (fans.length) who = fans[Math.floor(rnd() * fans.length)];
+    }
     return { id: st.nextId++, a: who, items: items };
   }
   // neighbours' liking: +1 point for a filled request; returns the new number of hearts when one more was reached
@@ -1151,6 +1197,8 @@
   // g: the pantry key here, k: Zwierzątko's drawing (and favourite) key. Pieces from free seeds are taken first.
   var PET_FOOD = [
     { g: 'jajko', k: 'jajko', n: 'Jajko', food: 30 }, { g: 'mleko', k: 'mleko', n: 'Mleko', food: 34 }, { g: 'miod', k: 'miod', n: 'Miód', food: 50, fun: 5 },
+    { g: 'jablko', k: 'jablko', n: 'Jabłko', food: 30 }, { g: 'gruszka', k: 'gruszka', n: 'Gruszka', food: 35 },
+    { g: 'orzechy', k: 'orzechy', n: 'Orzechy', food: 40 }, { g: 'grzybek', k: 'grzybek', n: 'Grzybek', food: 45 },
     { g: 'rzezucha', k: 'rzezucha', n: 'Rzeżucha', food: 30 }, { g: 'szczypiorek', k: 'szczypiorek', n: 'Szczypiorek', food: 30 },
     { g: 'rzodkiewka', k: 'rzodkiewka', n: 'Rzodkiewka', food: 32 }, { g: 'slonecznik', k: 'ziarenka', n: 'Pestki słonecznika', food: 32 },
     { g: 'marchewka', k: 'marchewka', n: 'Marchewka', food: 30 }, { g: 'salata', k: 'salata', n: 'Sałata', food: 32 },
@@ -1161,6 +1209,14 @@
     { g: 'baklazan', k: 'baklazan', n: 'Bakłażan', food: 38 }
   ];
   var SAVE_KEY = 'naukagry.ogrodek';
+
+  // the garden's plant pen for the orchard (games/farma-sad.js draws a young tree's seed and sprout with it);
+  // the caller scales g to plant units first, k = px per unit (for the line width)
+  NG.farma = NG.farma || {};
+  NG.farma.pen = {
+    begin: function (g, k, t) { G = g; D = 0; TT = t || 0; U = clamp(k * 1.7, 1.1, 2.4) / k; LEAF = '#5cbc4b'; LEAF2 = '#3f9a3f'; STEMC = '#4f9f3f'; g.lineJoin = 'round'; },
+    seed: function (f) { seedStage(f); }, sprout: function (f) { sprout(f); }, leaf: leaf, flower: smallFlower
+  };
   function farmRead() { try { var o = JSON.parse(localStorage.getItem(SAVE_KEY)); return o && typeof o === 'object' && o.pantry && typeof o.pantry === 'object' ? o : null; } catch (e) { return null; } }
   NG.farmPantry = {
     // [{ g, k, n, food, fun, have }] for everything in the pantry that pets eat
@@ -1192,7 +1248,9 @@
       { id: 'e20', stat: 'eggs', at: 20, tier: 1, text: '20 jajek' },
       { id: 'e150', stat: 'eggs', at: 150, tier: 2, text: '150 jajek' },
       { id: 'nb5', stat: 'nbheart', at: 5, tier: 3, text: '5 serduszek sąsiada' },
-      { id: 'm20', stat: 'milk', at: 20, tier: 1, text: '20 butelek mleka' }
+      { id: 'm20', stat: 'milk', at: 20, tier: 1, text: '20 butelek mleka' },
+      { id: 'f30', stat: 'fruit', at: 30, tier: 1, text: '30 owoców z sadu' },
+      { id: 'g20', stat: 'mush', at: 20, tier: 2, text: '20 grzybków' }
     ],
     quests: [
       { id: 'harvest', stat: 'harvest', n: [2, 3], text: 'Zbierz {n} {plony} na Farmie', forms: ['plon', 'plony', 'plonów'] },
@@ -1212,13 +1270,15 @@
       { id: 'cow', emoji: '🐄', name: 'Pierwsza krowa' },
       { id: 'milk', emoji: '🥛', name: 'Pierwsze mleko' },
       { id: 'honey', emoji: '🍯', name: 'Pierwszy miód' }
-    ].concat(NG.farma && NG.farma.krowa && NG.farma.krowa.SAD_OPEN ? [{ id: 'bridge', emoji: '🌉', name: 'Most do sadu' }] : []),
+    ].concat(NG.farma && NG.farma.krowa && NG.farma.krowa.SAD_OPEN ? [{ id: 'bridge', emoji: '🌉', name: 'Most do sadu' }] : [])
+      .concat(NG.farma && NG.farma.sad ? [{ id: 'tree', emoji: '🌳', name: 'Pierwsze drzewko' }, { id: 'fruit', emoji: '🍎', name: 'Pierwsze owoce z sadu' }, { id: 'mush', emoji: '🍄', name: 'Pierwszy grzybek' }] : []),
     mount: function (el, ctx) {
       var S = window.Skarbonka;
       var st = ctx.load({ v: 1, plots: [], pouch: {}, book: {}, wet: [], wateredDay: '', seenHelp: false });
       var lvl = ctx.level();
       var K = NG.farma && NG.farma.kury;   // the Kurnik (games/farma-kury.js)
-      var KR = K && NG.farma.krowa;        // the meadow, the cow and the orchard (games/farma-krowa.js)
+      var KR = K && NG.farma.krowa;        // the meadow, the cow and the bridge (games/farma-krowa.js)
+      var KS = KR && NG.farma.sad;         // the orchard: trees, fruit and mushrooms (games/farma-sad.js)
       migrate();
       function upLv(k) { return clamp(st.up[k] | 0, 0, UB[k].v.length - 1); }
       function upV(k) { return UB[k].v[st.off[k] ? 0 : upLv(k)]; }   // a bought upgrade can be switched off (st.off)
@@ -1274,7 +1334,17 @@
         // 2.46 Farma 2: the meadow, the cow, honey and the bridge (st.farm.cow, hay, meadow, honey, most)
         if (KR) KR.krowaInit(st, Date.now());
         if (!(st.v >= 4)) { st.v = 4; if (st.seenHelp && !st.newsFarm) st.newsF2 = true; }
+        // 2.48 Farma 3: the orchard (st.farm.sad: trees, mushrooms, the orchard's Zielnik); the bridge opens it
+        if (KS) {
+          KS.sadInit(st, Date.now());
+          if (!(st.v >= 5)) { st.v = 5; if (st.seenHelp && !st.newsFarm && !st.newsF2) st.newsF3 = true; }
+        }
       }
+      // the child's pets (Zwierzątko) whose favourite food k is: a heart on that fruit
+      var petsCache = null;
+      function myPets() { if (!petsCache) { try { petsCache = NG.petArt && NG.petArt.pets ? NG.petArt.pets() : []; } catch (e) { petsCache = []; } } return petsCache; }
+      function favPets(k) { var A = NG.petArt; return myPets().filter(function (p) { var sp = A && A.spec && A.spec(p.sp); return sp && sp.fav && sp.fav.indexOf(k) >= 0; }); }
+      function favNote(k) { var f = favPets(k); return f.length ? '♥ ' + f.map(function (p) { return p.name; }).join(', ') + ' to uwielbia' : ''; }
 
       // ---------- DOM ----------
       var root = document.createElement('div'); root.className = 'og';
@@ -1315,6 +1385,7 @@
         if (z === 'ogrod') { for (var i = 0; i < plotCount(); i++) if (st.plots[i] && progress(st.plots[i], now) >= 1) return true; return !!(KR && st.farm.honey.n); }
         if (z === 'podworko') return !!(K && K.eggsWaiting(st));
         if (z === 'laka') return !!(KR && (st.farm.cow && st.farm.cow.m || KR.meadowReady(st, now) && st.farm.hay < KR.HAY_CAP));
+        if (z === 'sad') return !!(KS && KS.waiting(st));
         return false;
       }
       function syncNav() {
@@ -1357,6 +1428,7 @@
         // keep only watered days still relevant to planted plots
         var min = today();
         st.plots.forEach(function (pl) { if (pl) { var d = dstr(new Date(pl.t)); if (d < min) min = d; } });
+        if (KS) st.farm.sad.trees.forEach(function (tr) { if (!tr.m) { var d = dstr(new Date(tr.t)); if (d < min) min = d; } });   // young trees grow on those days too
         st.wet = st.wet.filter(function (d) { return d >= min; });
         ctx.save(st);
       }
@@ -1420,11 +1492,12 @@
       function itemUrl(k, size) {
         if (!FARM_ITEMS[k]) return thumbUrl(BY[k], size, false);
         if (k === 'jajko') return K ? K.eggPic(size) : '';
+        if (KS && (KS.FRUITS[k] || k === 'grzybek')) return KS.fruitPic(k, size);
         return !KR ? '' : k === 'mleko' ? KR.milkPic(size) : KR.honeyPic(size);
       }
       // the cow's milk and the beehive's honey, from timestamps (also while the app was closed)
       function hiveLv() { return upV('bee') ? upLv('bee') : 0; }
-      function farmTick(now) { return KR ? KR.cowTick(st, now) + KR.honeyTick(st, now, hiveLv()) : 0; }
+      function farmTick(now) { return (KR ? KR.cowTick(st, now) + KR.honeyTick(st, now, hiveLv()) : 0) + (KS ? KS.sadTick(st, now, st.wet) : 0); }
       function orderValue(o) { return orderWorth(o); }
       function payFor(o) { return orderPay(st, o); }
       function canFill(o) { return orderCanFill(st, o); }
@@ -1916,8 +1989,14 @@
           else if (!F2.cow) tip2 = 'Kup krowę w Sklepie!';
           else if (!F2.hay) tip2 = 'Krowa jest głodna. Siano będzie, gdy trawa urośnie.';
           banner.hidden = !tip2; banner.textContent = tip2;
-        } else if (zone === 'sad') {
-          banner.hidden = false; banner.textContent = 'Sad z drzewkami owocowymi już wkrótce!';
+        } else if (zone === 'sad' && KS) {
+          var S3 = st.farm.sad, tip3 = '', wtip = false;
+          if (!S3.trees.length) tip3 = 'Dotknij plusa i posadź drzewko!';
+          else if (S3.trees.some(function (tr) { return tr.n; })) tip3 = 'Owoce dojrzały! Potrząśnij drzewem.';
+          else if (S3.trees.some(function (tr) { return tr.b || tr.g; })) tip3 = 'Dotknij koszyka i zabierz owoce.';
+          else if (S3.mush.length) tip3 = 'Pod drzewem rosną grzybki! Dotknij grzybka.';
+          else if (S3.trees.some(function (tr) { return KS.thirsty(tr, st.wet, now); })) { wtip = !!n; tip3 = n ? 'Drzewka chcą pić. Podlej je konewką!' : 'Drzewka chcą pić. Ukończ zestaw nauki, a konewka się napełni.'; }
+          banner.hidden = !tip3; banner.textContent = tip3; banner.dataset.water = wtip ? '1' : '';
         } else if (anyThirsty && !wet) {
           banner.hidden = false;
           banner.textContent = n ? 'Rośliny chcą pić. Podlej je konewką!' : 'Rośliny chcą pić. Ukończ zestaw nauki, a konewka się napełni.';
@@ -1988,7 +2067,7 @@
         return sheet;
       }
       function mkTabs(sh, list, cur, onPick) {
-        var row = document.createElement('div'); row.className = 'og-tabs';
+        var row = document.createElement('div'); row.className = 'og-tabs' + (list.length >= 5 ? ' many' : '');
         list.forEach(function (t) {
           var b = document.createElement('button'); b.type = 'button'; b.className = 'og-tab' + (t[0] === cur ? ' on' : ''); b.textContent = t[1];
           b.onclick = function () { Array.prototype.forEach.call(row.children, function (x) { x.classList.toggle('on', x === b); }); ctx.sfx('tap'); onPick(t[0]); sh.body.scrollTop = 0; };
@@ -1999,10 +2078,11 @@
       function addEl(parent, tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; parent.appendChild(e); return e; }
       function firstEmpty() { for (var i = 0; i < plotCount(); i++) if (!st.plots[i]) return i; return -1; }
 
-      function openShop(target, tab) {
-        var sh = openSheet('Sklep', true, 'shop');
-        tab = tab || (target < 0 ? 'deco' : 'seeds');
-        mkTabs(sh, [['seeds', 'Nasiona']].concat(K ? [['kury', KR ? 'Zwierzęta' : 'Kury']] : []).concat([['deco', 'Ozdoby'], ['up', 'Ulepszenia']]), tab, function (t) { tab = t; render(); });
+      // target: the garden bed for seeds; spot: the orchard place for a tree (Drzewka tab)
+      function openShop(target, tab, spot) {
+        var sh = openSheet('Sklep', true, 'shop'), trees = KS && zoneOpen('sad');
+        tab = tab === 'sad' && !trees ? 'kury' : tab || (target < 0 ? 'deco' : 'seeds');
+        mkTabs(sh, [['seeds', 'Nasiona']].concat(K ? [['kury', KR ? 'Zwierzęta' : 'Kury']] : []).concat(trees ? [['sad', 'Drzewka']] : []).concat([['deco', 'Ozdoby'], ['up', 'Ulepszenia']]), tab, function (t) { tab = t; render(); });
         function render() {
           if (!sh.wrap.isConnected) return;
           var bal = ctx.balance(), body = sh.body;
@@ -2011,6 +2091,7 @@
           if (tab === 'deco') { renderDeco(body, bal); return; }
           if (tab === 'up') { renderUps(body, bal); return; }
           if (tab === 'kury' && K) { renderKury(body, bal); return; }
+          if (tab === 'sad' && trees) { renderSad(body, bal); return; }
           if (target < 0) addEl(body, 'p', 'og-poor', 'Wszystkie grządki są zajęte. Zbierz plony albo poczekaj.');
           var cheapest = PLANTS.filter(function (P) { return P.lv <= lvl; }).reduce(function (m, P) { return Math.min(m, P.price); }, 1e9);
           if (bal < cheapest && !Object.keys(st.pouch).length) {
@@ -2093,6 +2174,29 @@
           r5.innerHTML = '<img alt="" src="' + KR.hayPic(112) + '"><div class="tx"><b>Siano</b><small></small></div>';
           r5.querySelector('small').textContent = 'Za darmo z łąki co 8 godzin. Na stogu: ' + st.farm.hay + ' z ' + KR.HAY_CAP + '.';
         }
+        // the Drzewka tab: fruit trees for the orchard, bought once each, and where the mushrooms come from
+        function renderSad(body, bal) {
+          var open = KS.spotsOpen(st), used = st.farm.sad.trees.length, s0 = spot != null && spot >= 0 && spot < open && !KS.treeAt(st, spot) ? spot : KS.freeSpot(st);
+          addEl(body, 'p', 'og-muted', 'Drzewko zostaje na zawsze. Rośnie 3 dni (podlewaj je konewką), potem co dzień daje owoce. W sadzie: ' + used + ' z ' + open + ' miejsc.');
+          if (myPets().length) addEl(body, 'p', 'og-soon', 'Wyhoduj ulubione jedzenie swojego zwierzątka!');
+          KS.TREES.forEach(function (T) {
+            var F = KS.FRUITS[T.fruit], fav = favPets(T.fruit), have = st.farm.sad.trees.filter(function (tr) { return tr.k === T.k; }).length;
+            var r = addEl(body, 'div', 'og-row' + (fav.length ? ' gift' : ''));
+            r.innerHTML = '<img alt="" src="' + KS.treePic(T.k, 112) + '"><div class="tx"><b></b><small></small></div>';
+            r.querySelector('b').textContent = T.n.charAt(0).toUpperCase() + T.n.slice(1) + (have ? ' ×' + have : '');
+            r.querySelector('small').textContent = 'Owoce: ' + F.pl + ', ' + KS.FRUIT_N + ' co dzień' + (fav.length ? ' · ' + favNote(T.fruit) : '');
+            if (fav.length) { var pi = document.createElement('img'); pi.alt = ''; pi.src = petCanvas(fav[0], 64).toDataURL(); pi.style.cssText = 'width:40px;height:40px'; r.insertBefore(pi, r.lastChild.nextSibling); }
+            var b = addEl(r, 'button', 'og-buy', T.price + ' ★'); b.type = 'button';
+            b.disabled = s0 < 0 || bal < T.price;
+            b.onclick = function () { buyTree(T, s0, render); };
+          });
+          if (s0 < 0) addEl(body, 'p', 'og-poor', open < KS.SPOTS_MAX ? 'Brak wolnego miejsca. Nowe miejsce otworzy się, gdy urośnie drzewko.' : 'Sad jest pełny drzewek!');
+          addEl(body, 'div', 'og-sec', 'Grzybki');
+          var r2 = addEl(body, 'div', 'og-row');
+          r2.innerHTML = '<img alt="" src="' + KS.mushPic('kurka', 112) + '"><div class="tx"><b>Grzybki</b><small></small></div>';
+          r2.querySelector('small').textContent = 'Rosną same pod drzewkami. Za darmo! Dotknij grzybka.' + (favPets('grzybek').length ? ' · ' + favNote('grzybek') : '');
+          addEl(body, 'p', 'og-muted', 'Owoce i grzybki są za darmo: zjedzą je Twoje zwierzątka, a sąsiedzi dadzą za nie serduszka.');
+        }
         function renderUps(body, bal) {
           addEl(body, 'p', 'og-muted', 'Ulepszenia zostają na zawsze. Każde ma kilka poziomów.');
           UPS.forEach(function (U) {
@@ -2146,6 +2250,20 @@
         if (KR && st.farm.hens.length === 1 && !st.farm.cow) later(function () { toast('Otworzyła się łąka: strzałka › w kurniku!'); syncNav(); }, 2300);
         updateBar();
       }
+      function buyTree(T, s, render) {
+        if (!KS || !zoneOpen('sad')) return;
+        if (s < 0 || s >= KS.spotsOpen(st) || KS.treeAt(st, s)) s = KS.freeSpot(st);
+        if (s < 0) { toast('W sadzie nie ma wolnego miejsca.'); ctx.sfx('error'); return; }
+        if (!ctx.spend(T.price, 'drzewko: ' + T.n)) { toast('Za mało gwiazdek.'); ctx.sfx('error'); render(); return; }
+        var tr = KS.treeAdd(st, T.k, s, Date.now());
+        save(); ctx.sfx('plant'); ctx.sfx('buy');
+        ctx.stat('trees', st.farm.sad.trees.length, 'max'); ctx.sticker('tree');
+        closeSheet();
+        if (zone !== 'sad') goZone('sad', true); else layout();
+        if (tr) scenes.sad.planted(tr);
+        toast('Posadzone: ' + T.n + '! Podlewaj ją konewką, a za 3 dni da owoce.');
+        updateBar();
+      }
       function buyCow(render) {
         if (st.farm.cow || !zoneOpen('laka')) return;
         if (!ctx.spend(KR.COW_PRICE, 'krowa')) { toast('Za mało gwiazdek.'); ctx.sfx('error'); render(); return; }
@@ -2167,7 +2285,7 @@
           body.innerHTML = '';
           if (!KR.SAD_OPEN) { bridgePreview(body, M, B); return; }
           if (M.done) {
-            addEl(body, 'p', 'og-muted', 'Most jest gotowy! Za strumykiem rośnie młody sad.');
+            addEl(body, 'p', 'og-muted', 'Most jest gotowy! Za strumykiem jest sad: posadź tam drzewka owocowe.');
             var go = addEl(body, 'button', 'og-buy', 'Do sadu ›'); go.type = 'button'; go.onclick = function () { closeSheet(); goZone('sad'); };
             return;
           }
@@ -2195,6 +2313,7 @@
             ctx.sfx('star'); ctx.stat('upgrades', 1); ctx.sticker('bridge');
             closeSheet(); layout(); updateBar();
             toast('Most gotowy! Strzałka › prowadzi do sadu.');
+            if (KS) later(function () { goZone('sad'); toast('Witaj w sadzie! Dotknij plusa i posadź drzewko.'); }, 1600);
           };
           addEl(body, 'p', 'og-muted', 'Most zostaje na zawsze. Gwiazdki zdobędziesz w Matmie, Angielskim i Polskim.');
         }
@@ -2266,8 +2385,8 @@
 
       function openBook(tab) {
         var sh = openSheet('Zielnik', false, 'book');
-        tab = tab || 'plants';
-        mkTabs(sh, [['plants', 'Rośliny'], ['pantry', 'Spiżarnia'], ['bfly', 'Motyle']], tab, function (t) { tab = t; render(); });
+        tab = tab || (zone === 'sad' && KS ? 'sad' : 'plants');
+        mkTabs(sh, [['plants', 'Rośliny'], ['pantry', 'Spiżarnia'], ['bfly', 'Motyle']].concat(KS ? [['sad', 'Sad']] : []), tab, function (t) { tab = t; render(); });
         function card(grid, img, name, sub, n, cls) {
           var cd = addEl(grid, 'div', 'og-card' + (cls || ''));
           cd.innerHTML = '<img alt="" src="' + img + '"><b></b><small></small>' + (n ? '<span class="cnt">×' + n + '</span>' : '');
@@ -2288,16 +2407,32 @@
             var kinds = PLANTS.filter(function (P) { return pantryN(P.k) > 0; }), tot = 0, eggN = pantryN('jajko'), milkN = pantryN('mleko'), honeyN = pantryN('miod');
             kinds.forEach(function (P) { tot += pantryN(P.k); });
             tot += eggN + milkN + honeyN;
+            var orch = KS ? Object.keys(KS.FRUITS).concat(['grzybek']).filter(function (k) { return pantryN(k) > 0; }) : [];
+            orch.forEach(function (k) { tot += pantryN(k); });
             addEl(body, 'div', 'og-sec', 'W spiżarni: ' + tot);
             if (!tot) addEl(body, 'p', 'og-muted', 'Pusto. Zebrane plony, jajka, mleko i miód trafiają tutaj.');
             grid = addEl(body, 'div', 'og-grid');
             if (eggN && K) card(grid, K.eggPic(112), 'jajka', 'z kurnika', eggN, ' have');
             if (milkN && KR) card(grid, KR.milkPic(112), 'mleko', 'od krowy', milkN, ' have');
             if (honeyN && KR) card(grid, KR.honeyPic(112), 'miód', 'od pszczół', honeyN, ' have');
+            orch.forEach(function (k) { card(grid, KS.fruitPic(k, 112), k === 'grzybek' ? 'grzybki' : KS.FRUITS[k].pl, favPets(k).length ? '♥ ' + favPets(k)[0].name : 'z sadu', pantryN(k), ' have'); });
             kinds.forEach(function (P) { card(grid, thumbUrl(P, 112, false), P.n, '', pantryN(P.k), ' have'); });
             if (K && K.n2(st.farm.grain)) addEl(body, 'p', 'og-muted', 'W worku ' + K.n2(st.farm.grain) + ' ' + plural(K.n2(st.farm.grain), 'ziarno', 'ziarna', 'ziaren') + ' dla kur.');
             if (KR && st.farm.hay) addEl(body, 'p', 'og-muted', 'Stóg siana dla krowy: ' + st.farm.hay + ' z ' + KR.HAY_CAP + '.');
             addEl(body, 'p', 'og-muted', 'Plony i jajka ze spiżarni oddajesz sąsiadom przy tablicy albo dajesz swoim zwierzątkom.');
+          } else if (tab === 'sad' && KS) {
+            // the orchard's collection: fruit and the kinds of mushrooms, "???" until found
+            var SB = st.farm.sad.book, list = Object.keys(KS.FRUITS).map(function (k) { return { k: k, n: KS.FRUITS[k].n, url: KS.fruitPic(k, 112), sil: KS.fruitSil(k, 112), sub: 'owoc z sadu', fav: k }; })
+              .concat(KS.MUSH.map(function (m) { return { k: m.k, n: m.n, url: KS.mushPic(m.k, 112), sil: KS.mushPic(m.k, 112, true), sub: m.k === 'prawdziwek' ? 'rzadki grzybek' : 'grzybek', fav: 'grzybek', rare: m.k === 'prawdziwek' }; }));
+            var gotS = list.filter(function (it) { return SB[it.k] > 0; }).length;
+            addEl(body, 'div', 'og-sec', 'Owoce i grzybki: ' + gotS + ' z ' + list.length);
+            grid = addEl(body, 'div', 'og-grid');
+            list.forEach(function (it) {
+              var n = SB[it.k] || 0, fv = favPets(it.fav);
+              card(grid, n ? it.url : it.sil, n ? it.n : '???', n ? (fv.length ? '♥ ' + fv[0].name : it.sub) : 'jeszcze nie', n, (n ? ' have' : '') + (it.rare ? ' rare' : ''));
+            });
+            addEl(body, 'p', 'og-muted', zoneOpen('sad') ? 'Owoce dają drzewka w sadzie. Grzybki rosną same pod drzewkami.' : 'Zbuduj most na łące, a otworzy się sad z drzewkami owocowymi.');
+            if (myPets().length) addEl(body, 'p', 'og-muted', '♥ = ulubione jedzenie Twojego zwierzątka.');
           } else {
             var got = BFLY.filter(function (B) { return st.bfly[B.k] > 0; }).length;
             addEl(body, 'div', 'og-sec', 'Złapane motyle: ' + got + ' z ' + BFLY.length);
@@ -2341,7 +2476,7 @@
             b.onclick = function () { fillOrder(o); render(); };
           });
           if (st.orders.length < maxOrders()) addEl(body, 'p', 'og-muted', ('Następna prośba za ' + hoursText(Math.max(60000, st.orderT - now)) + '.').replace('..', '.'));
-          addEl(body, 'p', 'og-muted', 'Za każdą prośbę sąsiad lubi Cię bardziej ♥ i czasem daje prezent. Gwiazdki są tylko za plony z kupionych nasion.' + (KR && (st.farm.cow || hiveLv()) ? ' Mleko i miód są za darmo, więc sąsiedzi dają za nie serduszka.' : ''));
+          addEl(body, 'p', 'og-muted', 'Za każdą prośbę sąsiad lubi Cię bardziej ♥ i czasem daje prezent. Gwiazdki są tylko za plony z kupionych nasion.' + (KR && (st.farm.cow || hiveLv()) ? ' Mleko i miód są za darmo, więc sąsiedzi dają za nie serduszka.' : '') + (KS && st.farm.sad.trees.length ? ' Za owoce i grzybki z sadu też są serduszka.' : ''));
         }
         sh.render = render;
         render();
@@ -2363,13 +2498,15 @@
       }
       function useCan() {
         if (watering) return;
-        if (zone !== 'ogrod') goZone('ogrod', true);
+        // in the orchard the can waters the young trees there (and the garden too); elsewhere it goes to the garden
+        var trees = KS && zoneOpen('sad') ? KS.growing(st, Date.now(), st.wet) : [], inSad = zone === 'sad' && KS && trees.length > 0;
+        if (zone !== 'ogrod' && !inSad) goZone('ogrod', true);
         tankFill(Date.now());
         if (!waterLeft()) { emptyCanModal(); return; }
         var now = Date.now(), list = [], growing = 0;
         for (var i = 0; i < plotCount(); i++) if (st.plots[i]) { list.push(i); if (progress(st.plots[i], now) < 1) growing++; }
-        if (!list.length) { toast('Najpierw posadź nasionko.'); return; }
-        if (!growing) { toast('Wszystko już urosło. Zbierz plony!'); return; }
+        if (!list.length && !trees.length) { toast('Najpierw posadź nasionko.'); return; }
+        if (!growing && !trees.length) { toast('Wszystko już urosło. Zbierz plony!'); return; }
         var td = today(), fromTank = !cansLeft();
         if (fromTank) { if (st.tank.n >= tankCap()) st.tank.t = now; st.tank.n--; }
         else { if (st.cans.d !== td) st.cans = { d: td, used: 0 }; st.cans.used++; }
@@ -2377,9 +2514,14 @@
         if (st.wet.indexOf(td) < 0) st.wet.push(td);
         var boost = canBoost();
         list.forEach(function (j) { var pl = st.plots[j]; if (progress(pl, now) < 1) pl.extra = (pl.extra || 0) + boost; });
+        trees.forEach(function (tr) { tr.ex = (tr.ex || 0) + boost; });
         save();
         ctx.sfx('water');
-        watering = { start: performance.now(), per: Math.min(550, 3500 / list.length), list: list, boost: boost, tank: fromTank };
+        if (inSad) {
+          scenes.sad.water(trees);
+          var bh = boost / HOUR;
+          later(function () { toast((fromTank ? 'Woda z beczki! ' : 'Podlane! ') + 'Drzewka urosły o ' + bh + ' ' + plural(bh, 'godzinę', 'godziny', 'godzin') + '.'); }, Math.min(2400, 600 * trees.length));
+        } else watering = { start: performance.now(), per: Math.min(550, 3500 / Math.max(1, list.length)), list: list, boost: boost, tank: fromTank };
         updateBar();
         ctx.stat('water', 1);
       }
@@ -2416,6 +2558,7 @@
         try { cv.setPointerCapture(e.pointerId); } catch (er) {}
       }
       function onMove(e) {
+        if (down && down.hold && down.id === e.pointerId && down.hold.move) { var hp = pos(e); down.hold.move(hp.x, hp.y); return; }
         if (!drag || !down || down.id !== e.pointerId) return;
         var p = pos(e);
         if (!drag.moving && Math.hypot(p.x - down.x, p.y - down.y) > 8) { drag.moving = true; closeInfo(); }
@@ -2446,10 +2589,7 @@
           toast('Beczka: ' + n + ' z ' + cap + ' ' + plural(cap, 'konewki', 'konewek', 'konewek') + ' wody.' + (n < cap ? ' Następna za ' + hoursText(Math.max(60000, st.tank.t + RAIN - Date.now())) + '.' : ' Pełna!'));
           ctx.sfx('water'); return;
         }
-        for (var i = 0; i < cells.length; i++) {
-          var c = cells[i];
-          if (p.x >= c.x && p.x < c.x + c.w && p.y >= c.y && p.y < c.y + c.h) { tapPlot(i); return; }
-        }
+        for (var i = 0; i < cells.length; i++) if (bedHit(i, p.x, p.y)) { tapPlot(i); return; }
         if (dr) { var dp = decoPos(dr.d); labels.push({ x: dp.x, y: dp.y - DB[dr.d.k].h * decoScale() - 18, text: DB[dr.d.k].n, life: 1.8 }); }
       }
       function onCancel() { if (down && down.hold) down.hold.up(0, 0, true); down = null; if (drag && drag.moving) save(); drag = null; }
@@ -2462,9 +2602,26 @@
         sunTaps = 0;
         var any = false;
         st.plots.forEach(function (pl) { if (pl) { pl.extra = (pl.extra || 0) + 24 * HOUR; any = true; } });
+        if (KS) st.farm.sad.trees.forEach(function (tr) { if (!tr.m) { tr.ex = (tr.ex || 0) + 24 * HOUR; any = true; } });
         if (!any) return;
+        farmTick(Date.now());
         save(); updateBar();
         toast('☀ Minął jeden dzień!');
+      }
+      // a bed reacts to taps on its soil, on the plant as drawn now (plus a small margin) and on its little signs;
+      // the empty air above a plant and the grass between beds do nothing. At least 44 px tall for small fingers.
+      function bedHit(i, x, y) {
+        var c = cells[i], m = 10;
+        if (!c) return false;
+        if (x >= c.bx - m && x <= c.bx + c.bw + m && y >= c.by - m && y <= c.by + c.bh + m) return true;
+        var pl = !c.locked && st.plots[i], P = pl && BY[pl.k];
+        if (!P) return false;
+        var p = Math.min(1, progress(pl, Date.now())), ex = plantExtent(P, p), top = Math.min(c.baseY - ex[0] * c.k - m, c.baseY - 44), hw = Math.max(22, ex[1] * c.k + m);
+        if (Math.abs(x - c.baseX) <= hw && y >= top && y <= c.baseY + m) return true;
+        // the seed sign (young plants) and the water drop (thirsty ones)
+        if (p < 0.4) { var ss = clamp(c.bw * 0.22, 22, 34); if (x >= c.bx + 16 - ss / 2 - m && x <= c.bx + 16 + ss / 2 + m && y >= c.by + 6 - ss * 1.35 - m && y <= c.by) return true; }
+        if (thirsty(pl, Date.now()) && Math.hypot(x - (c.x + c.w - 22), y - (c.y + 22)) < 24) return true;
+        return false;
       }
       function tapPlot(i) {
         var c = cells[i];
@@ -2478,9 +2635,9 @@
       cv.addEventListener('pointermove', onMove);
       cv.addEventListener('pointerup', onUp);
       cv.addEventListener('pointercancel', onCancel);
-      bShop.onclick = function () { openShop(firstEmpty(), zone === 'podworko' || zone === 'laka' ? 'kury' : undefined); };
+      bShop.onclick = function () { openShop(firstEmpty(), zone === 'sad' && KS ? 'sad' : zone === 'podworko' || zone === 'laka' ? 'kury' : undefined); };
       bCan.onclick = useCan;
-      banner.onclick = function () { if (zone === 'ogrod') useCan(); };
+      banner.onclick = function () { if (zone === 'ogrod' || zone === 'sad' && banner.dataset.water) useCan(); };
       bOrders.onclick = openOrders;
       bBook.onclick = function () { openBook(); };
       chip.onclick = function () { toast('Kompost: ' + st.compost + '. Dotknij rośliny i daj jej kompost.'); };
@@ -2516,6 +2673,7 @@
         if (name === 'pour' && N && on) { try { N({ dur: 0.5, vol: 0.2, f: 2600, to: 1400, filter: 'bandpass', q: 1.2 }); } catch (er) {} return; }
         if (name === 'moo' && T && on) { try { T({ f: 150, to: 118, dur: 0.75, type: 'sawtooth', vol: 0.05, attack: 0.08 }); T({ f: 300, to: 236, dur: 0.75, type: 'triangle', vol: 0.09, attack: 0.08 }); } catch (er) {} return; }
         if (name === 'squirt' && N && on) { try { N({ dur: 0.12, vol: 0.12, f: 3200, to: 1800, filter: 'bandpass', q: 2 }); } catch (er) {} return; }
+        if (name === 'shake' && N && on) { try { [0, 0.12, 0.24, 0.36].forEach(function (a) { N({ dur: 0.14, vol: 0.14, f: 3400, to: 2200, filter: 'bandpass', q: 0.8, at: a }); }); } catch (er) {} return; }
         if (name === 'rake' && N && on) { try { [0, 0.25, 0.5, 0.75].forEach(function (a) { N({ dur: 0.18, vol: 0.16, f: 1800, to: 900, filter: 'bandpass', q: 1, at: a }); }); } catch (er) {} return; }
         ctx.sfx(name);
       }
@@ -2526,10 +2684,13 @@
         now: function () { return performance.now(); }, hours: hoursText,
         fly: function (url, x, y) { var br = bBook.getBoundingClientRect(), cr = cvWrap.getBoundingClientRect(); flyers.push({ url: url, x0: x, y0: y, x1: br.left + br.width / 2 - cr.left, y1: Math.min(H - 10, br.top - cr.top), s: 56, start: performance.now(), btn: bBook }); },
         openShop: function (tab) { openShop(firstEmpty(), tab); }, stat: function (k, n, m) { ctx.stat(k, n, m); }, sticker: function (id) { ctx.sticker(id); },
-        goZone: function (z) { goZone(z); }, openBridge: function () { openBridge(); }
+        goZone: function (z) { goZone(z); }, openBridge: function () { openBridge(); },
+        openTrees: function (spot) { openShop(firstEmpty(), 'sad', spot); }, drawCan: drawCan,
+        petIcon: function (k) { var f = favPets(k)[0]; return f ? { c: petCanvas(f, 64), name: f.name } : null; }
       };
       if (K) scenes.podworko = yard = K.scene(env);
-      if (KR) { scenes.laka = KR.scene(env); scenes.sad = KR.orchard(env); }
+      if (KR) scenes.laka = KR.scene(env);
+      if (KS) scenes.sad = KS.scene(env);
 
       // ---------- boot ----------
       var ro = new ResizeObserver(function () { layout(); });
@@ -2546,10 +2707,13 @@
         ctx.panel({ title: 'Farma', lines: ['Dotknij grządki i posadź nasionko.', 'Każdy zestaw w nauce to pełna konewka. Podlewaj, a rośliny urosną.', 'Strzałka › prowadzi do kurnika. Kury jedzą ziarno z pszenicy i znoszą jajka.', 'Sąsiedzi przy tablicy proszą o plony.', { text: 'Rzeżucha rośnie tylko 20 minut!', muted: true }], button: 'Na farmę!', closable: false });
       } else if (st.newsFarm) {
         st.newsFarm = false; st.newsV2 = false; st.newsUp = true; save();
-        ctx.panel({ title: 'Nowość: Farma!', lines: ['Obok ogródka jest kurnik: strzałka › po prawej.', 'Kury jedzą ziarno z pszenicy i znoszą jajka. Jajka lubią Twoje zwierzątka!'].concat(KR ? ['Za kurnikiem jest łąka z sianem i krowa, która daje mleko.'] : []).concat(['Sąsiedzi przy tablicy dają serduszka i prezenty.', { text: 'Twój ogródek zostaje taki, jaki był.', muted: true }]), button: 'Super!', closable: false });
+        ctx.panel({ title: 'Nowość: Farma!', lines: ['Obok ogródka jest kurnik: strzałka › po prawej.', 'Kury jedzą ziarno z pszenicy i znoszą jajka. Jajka lubią Twoje zwierzątka!'].concat(KR ? ['Za kurnikiem jest łąka z sianem i krowa, która daje mleko.'] : []).concat(KS ? ['Za łąką zbudujesz most do sadu z owocami i grzybkami.'] : []).concat(['Sąsiedzi przy tablicy dają serduszka i prezenty.', { text: 'Twój ogródek zostaje taki, jaki był.', muted: true }]), button: 'Super!', closable: false });
       } else if (st.newsF2 && KR) {
         st.newsF2 = false; save();
-        ctx.panel({ title: 'Nowość: Łąka i krowa!', lines: ['Za kurnikiem jest łąka: strzałka ›. Co 8 godzin zgrabisz tam siano.', 'Krowa je siano i daje mleko. Przytrzymaj ją i puść, gdy mleko jest w ramce.', 'Ul z pszczołami robi teraz też miód.', 'Za strumykiem będzie sad: już wkrótce!'], button: 'Super!', closable: false });
+        ctx.panel({ title: 'Nowość: Łąka i krowa!', lines: ['Za kurnikiem jest łąka: strzałka ›. Co 8 godzin zgrabisz tam siano.', 'Krowa je siano i daje mleko. Przytrzymaj ją i puść, gdy mleko jest w ramce.', 'Ul z pszczołami robi teraz też miód.', KS ? 'Za strumykiem jest sad: zbuduj most!' : 'Za strumykiem będzie sad: już wkrótce!'], button: 'Super!', closable: false });
+      } else if (st.newsF3 && KS) {
+        st.newsF3 = false; save();
+        ctx.panel({ title: 'Nowość: Sad!', lines: ['Most na łące można już zbudować: 5 marchewek, 3 jajka i 120 ★.', 'Za mostem jest sad: posadź jabłoń, gruszę albo leszczynę.', 'Potrząśnij drzewem, a owoce spadną do koszyka.', 'Pod drzewkami rosną grzybki.', { text: 'Wyhoduj ulubione jedzenie swojego zwierzątka!', muted: true }], button: 'Super!', closable: false });
       } else if (st.newsV2) {
         st.newsV2 = false; save();
         ctx.panel({ title: 'Nowości w ogródku!', lines: ['Każdy zestaw w nauce to pełna konewka.', 'Szybkie roślinki: rzeżucha, szczypiorek, rzodkiewka.', 'Goście, ozdoby i zamówienia od zwierzątek.'], button: 'Do ogródka', closable: false });
@@ -2571,17 +2735,20 @@
           if (st.farm.cow) st.farm.cow.t -= ms;
           if (st.farm.meadow) st.farm.meadow.t -= ms;
           if (st.farm.honey) st.farm.honey.t -= ms;
+          if (KS) { st.farm.sad.trees.forEach(function (tr) { if (!tr.m) tr.ex = (tr.ex || 0) + ms; tr.ft -= ms; }); st.farm.sad.mt -= ms; }
           st.orderT -= ms; st.guestT -= ms; st.tank.t -= ms;
           tick(); save(); layout();
         },
         give: function (k, n) { if (k === 'grain') st.farm.grain.b += n; else if (k === 'hay') st.farm.hay += n; else { var p = st.pantry[k] = st.pantry[k] || { b: 0, f: 0 }; if (FARM_ITEMS[k] && !FARM_ITEMS[k].num) p.f += n; else p.b += n; } save(); updateBar(); },
         bridge: function () { openBridge(); },
+        cells: function () { var r = cv.getBoundingClientRect(); return { left: r.left, top: r.top, sky: skyH, W: W, H: H, cells: cells.map(function (c) { return { x: c.x, y: c.y, w: c.w, h: c.h, bx: c.bx, by: c.by, bw: c.bw, bh: c.bh, baseX: c.baseX, baseY: c.baseY, k: c.k, locked: c.locked }; }) }; },
+        redraw: function () { farmTick(Date.now()); layout(); updateBar(); },
         hive: function () { var r = cv.getBoundingClientRect(), h = hiveAt(); return { x: h.x, y: h.y - 30 * h.k, left: r.left, top: r.top }; }
       };
 
       return {
         pause: function () { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; if (down && down.hold) down.hold.up(0, 0, true); down = null; },
-        resume: function () { if (running) return; running = true; lastDraw = 0; drawFrame.last = 0; takeInbox(); tick(); start(); },
+        resume: function () { if (running) return; running = true; petsCache = null; lastDraw = 0; drawFrame.last = 0; takeInbox(); tick(); start(); },
         destroy: function () {
           running = false; if (raf) cancelAnimationFrame(raf); raf = 0;
           timers.forEach(clearTimeout); clearTimeout(infoTimer); clearInterval(iv);
