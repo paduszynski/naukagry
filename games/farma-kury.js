@@ -1,0 +1,435 @@
+/*
+ * Farma: Kurnik (the farmyard scene of the Farma game, games/ogrodek.js). Loaded before ogrodek.js.
+ * NG.farma.kury = pure logic (no DOM: the Node economy test uses it), the drawings and scene(env) for the farmyard.
+ * Hens are bought once with stars (HEN_PRICE, never paid back); the coop holds COOP_CAP[st.farm.coop] hens.
+ * Wheat from the garden gives grain into the sack (st.farm.grain); a tap on the trough pours the sack into it
+ * (TROUGH_CAP). Every hen lays one egg every EGG_EVERY from one grain of the trough, into her own nest (NEST_CAP).
+ * All in real time from timestamps, also while the app is closed. A hen whose nest is full or whose trough is empty
+ * waits (h.w = 1) and banks nothing; once fed or collected she lays the next egg after EGG_SOON.
+ * Economy: grain and eggs keep where they came from: { b: from bought wheat, f: from free wheat }. One bought wheat
+ * seed (5 ★) gives 3 grains, so an egg from bought grain is worth 5/3 ★ (see FARM_ITEMS in ogrodek.js).
+ * Collected eggs go to the pantry (st.pantry.jajko = { b, f }), like the crops.
+ */
+(function () {
+  'use strict';
+  var NG = window.NG = window.NG || {};
+  var INK = '#1d2f6f', FONT = '"Patrick Hand","Comic Sans MS",cursive';
+  var HOUR = 3600e3;
+  var HEN_PRICE = 60;
+  var COOP_CAP = [2, 4, 6], COOP_PRICE = [300, 700], COOP_LV = [1, 4];
+  var EGG_EVERY = 4 * HOUR, EGG_SOON = 0.5 * HOUR, NEST_CAP = 2, TROUGH_CAP = 6;
+  var HEN_COLS = [
+    { n: 'biała', b: '#fff8ea', w: '#eadcc2' },
+    { n: 'ruda', b: '#e08a45', w: '#c06a2c' },
+    { n: 'nakrapiana', b: '#8b93a7', w: '#6b7389', dots: 1 },
+    { n: 'złocista', b: '#f4c64a', w: '#d9a21f' }
+  ];
+  var HEN_NAMES = ['Kokoszka', 'Czubatka', 'Pestka', 'Ziutka', 'Perełka', 'Gdaczka', 'Puszka', 'Klusia', 'Nutka', 'Kropka', 'Iskierka', 'Zuzia'];
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
+  function n2(p) { return p ? (p.b || 0) + (p.f || 0) : 0; }
+  // grain goes sack -> trough -> egg with the bought grain first, so the eggs keep their value for the board
+  function take1(p) { if (p.b > 0) { p.b--; return 'b'; } if (p.f > 0) { p.f--; return 'f'; } return ''; }
+
+  // ---------- pure logic ----------
+  function farmInit(st, now) {
+    var F = st.farm;
+    if (!isObj(F)) F = st.farm = {};
+    if (typeof F.zone !== 'string') F.zone = 'ogrod';
+    if (!Array.isArray(F.hens)) F.hens = [];
+    F.hens = F.hens.filter(isObj);
+    F.coop = clamp(F.coop | 0, 0, COOP_CAP.length - 1);
+    ['grain', 'trough'].forEach(function (k) { var p = F[k]; if (!isObj(p)) p = F[k] = { b: 0, f: 0 }; p.b = Math.max(0, p.b | 0); p.f = Math.max(0, p.f | 0); });
+    if (n2(F.trough) > TROUGH_CAP) { var over = n2(F.trough) - TROUGH_CAP; while (over-- > 0) { var w = take1(F.trough); if (w) F.grain[w]++; } }
+    if (!isObj(F.nb)) F.nb = {};
+    if (!(F.nextHen > 0)) F.nextHen = 1;
+    F.hens.forEach(function (h, i) {
+      if (!(h.id > 0)) h.id = F.nextHen++;
+      h.c = clamp(h.c | 0, 0, HEN_COLS.length - 1);
+      if (typeof h.name !== 'string' || !h.name) h.name = HEN_NAMES[i % HEN_NAMES.length];
+      h.nb = Math.max(0, h.nb | 0); h.nf = Math.max(0, h.nf | 0);
+      if (!(h.t > 0) || h.t > now) h.t = now;
+    });
+    return F;
+  }
+  function coopCap(st) { return COOP_CAP[st.farm.coop | 0]; }
+  // a new hen (stars are paid by the caller); returns the hen or null when the coop is full
+  function henAdd(st, now) {
+    var F = st.farm;
+    if (F.hens.length >= coopCap(st)) return null;
+    var used = {}; F.hens.forEach(function (h) { used[h.name] = 1; });
+    var name = HEN_NAMES.filter(function (n) { return !used[n]; })[0] || HEN_NAMES[F.hens.length % HEN_NAMES.length];
+    var h = { id: F.nextHen++, c: F.hens.length % 3, name: name, t: now - EGG_EVERY + EGG_SOON, nb: 0, nf: 0, w: 0 };
+    F.hens.push(h);
+    return h;
+  }
+  // eggs laid up to now, in time order over all hens; returns how many
+  function henTick(st, now) {
+    var F = st.farm, laid = 0;
+    for (var guard = 0; guard < 2000; guard++) {
+      var h = null;
+      F.hens.forEach(function (x) { if (x.t + EGG_EVERY <= now && (!h || x.t < h.t)) h = x; });
+      if (!h) break;
+      if (h.nb + h.nf >= NEST_CAP || n2(F.trough) <= 0) { h.t = now; h.w = 1; continue; }   // waits, banks nothing
+      var w = take1(F.trough);
+      if (w === 'b') h.nb++; else h.nf++;
+      h.t += EGG_EVERY; h.w = 0; laid++;
+    }
+    return laid;
+  }
+  // hens that waited lay soon after something changed for them
+  function wake(F, now, h0) { F.hens.forEach(function (h) { if (h.w && (!h0 || h === h0)) { h.w = 0; h.t = Math.min(h.t, now - EGG_EVERY + EGG_SOON); } }); }
+  // pours the sack into the trough; returns how many grains
+  function troughFill(st, now) {
+    var F = st.farm, n = 0;
+    while (n2(F.trough) < TROUGH_CAP && n2(F.grain) > 0) { var w = take1(F.grain); F.trough[w]++; n++; }
+    if (n && now) wake(F, now);
+    return n;
+  }
+  // the eggs of a nest go to the pantry; returns how many
+  function nestCollect(st, h, now) {
+    var n = h.nb + h.nf; if (!n) return 0;
+    var p = st.pantry.jajko = st.pantry.jajko || { b: 0, f: 0 };
+    p.b = (p.b || 0) + h.nb; p.f = (p.f || 0) + h.nf; h.nb = 0; h.nf = 0;
+    if (now) wake(st.farm, now, h);
+    return n;
+  }
+  function eggsWaiting(st) { var n = 0; st.farm.hens.forEach(function (h) { n += h.nb + h.nf; }); return n; }
+
+  // ---------- drawings (units: a hen is ~56 tall and ~64 long, feet at 0,0, facing right) ----------
+  function ink(g, w) { g.lineWidth = w || 2.5; g.strokeStyle = INK; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
+  function ell(g, x, y, rx, ry, rot, fill, w) { g.beginPath(); g.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); if (fill) { g.fillStyle = fill; g.fill(); } if (w !== 0) ink(g, w); }
+  function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  // o: { c: colour index, peck 0..1, step (leg phase), blink, sit, happy }
+  function drawHen(g, o) {
+    var C = HEN_COLS[o.c | 0] || HEN_COLS[0], peck = o.peck || 0, st = o.step || 0;
+    if (!o.sit) {
+      var a = Math.sin(st) * 4;
+      [[-5, a], [5, -a]].forEach(function (L, i) {
+        g.beginPath(); g.moveTo(L[0], -13); g.lineTo(L[0] + L[1] * 0.6, -6); g.lineTo(L[0] + L[1], 0);
+        g.lineWidth = 5.5; g.strokeStyle = INK; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
+        g.lineWidth = 2.8; g.strokeStyle = i ? '#f2a01d' : '#e08a14'; g.stroke();
+        g.beginPath(); g.moveTo(L[0] + L[1] - 3, 0); g.lineTo(L[0] + L[1] + 5, 0); g.lineWidth = 2.2; g.strokeStyle = INK; g.stroke();
+      });
+    }
+    var by = o.sit ? 8 : 0;
+    g.save(); g.translate(0, by);
+    // tail feathers
+    [[-26, -40, -0.7], [-29, -33, -0.25], [-27, -27, 0.2]].forEach(function (f) { ell(g, f[0], f[1], 6, 13, f[2], C.w, 2.2); });
+    // body
+    g.beginPath(); g.moveTo(-24, -30); g.quadraticCurveTo(-26, -8, -4, -9); g.quadraticCurveTo(16, -9, 20, -24); g.quadraticCurveTo(22, -36, 10, -38); g.quadraticCurveTo(-10, -40, -24, -30); g.closePath();
+    g.fillStyle = C.b; g.fill(); ink(g);
+    if (C.dots) { g.fillStyle = '#fff'; [[-14, -26], [-6, -18], [2, -28], [8, -16], [-16, -16], [12, -26]].forEach(function (d) { g.beginPath(); g.arc(d[0], d[1], 1.6, 0, 7); g.fill(); }); }
+    // wing
+    g.beginPath(); g.moveTo(-14, -26); g.quadraticCurveTo(-2, -32, 8, -24); g.quadraticCurveTo(2, -14, -12, -16); g.quadraticCurveTo(-18, -20, -14, -26); g.closePath();
+    g.fillStyle = C.w; g.fill(); ink(g, 2);
+    g.beginPath(); g.moveTo(-10, -21); g.quadraticCurveTo(-2, -24, 4, -21); g.lineWidth = 1.4; g.strokeStyle = 'rgba(29,47,111,.45)'; g.stroke();
+    // head (pecks down and forward around the neck)
+    g.save(); g.translate(10, -30); g.rotate(peck * 1.05); g.translate(-10, 30);
+    g.beginPath(); g.moveTo(4, -32); g.quadraticCurveTo(8, -44, 16, -46); g.lineTo(22, -38); g.quadraticCurveTo(18, -30, 16, -24); g.closePath(); g.fillStyle = C.b; g.fill();
+    [[11, -53, 3.8], [15.5, -55.5, 4.2], [20, -53, 3.6]].forEach(function (c) { ell(g, c[0], c[1], c[2], c[2], 0, '#e2533f', 2); });
+    ell(g, 16, -44, 9.5, 9, 0, C.b, 2.5);
+    g.beginPath(); g.moveTo(24, -47); g.lineTo(32, -43.5); g.lineTo(24, -40); g.closePath(); g.fillStyle = '#f2b51d'; g.fill(); ink(g, 2);
+    ell(g, 23.5, -36.5, 2.6, 4, 0, '#e2533f', 1.8);
+    if (o.blink) { g.beginPath(); g.moveTo(17, -46); g.quadraticCurveTo(19, -44.5, 21, -46); ink(g, 1.6); }
+    else { g.beginPath(); g.arc(19, -46, 1.9, 0, 7); g.fillStyle = INK; g.fill(); g.beginPath(); g.arc(19.6, -46.7, 0.6, 0, 7); g.fillStyle = '#fff'; g.fill(); }
+    if (o.happy) { g.fillStyle = 'rgba(240,110,130,.5)'; g.beginPath(); g.arc(15, -41, 2, 0, 7); g.fill(); }
+    g.restore();
+    g.restore();
+  }
+  function drawEgg(g, x, y, s, gold) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.beginPath(); g.moveTo(0, -9); g.bezierCurveTo(6, -9, 7, 0, 6.5, 2.5); g.bezierCurveTo(6, 7, 3, 8, 0, 8); g.bezierCurveTo(-3, 8, -6, 7, -6.5, 2.5); g.bezierCurveTo(-7, 0, -6, -9, 0, -9); g.closePath();
+    g.fillStyle = gold ? '#f7d86a' : '#fff3dc'; g.fill(); ink(g, 2);
+    g.beginPath(); g.ellipse(-2.4, -3, 1.4, 2.6, 0.3, 0, 7); g.fillStyle = 'rgba(255,255,255,.85)'; g.fill();
+    g.restore();
+  }
+  // a straw nest (centre of its rim at 0,0, ~56 wide) with n eggs
+  function drawNest(g, n, t, empty) {
+    ell(g, 0, 2, 27, 11, 0, empty ? '#efe2bd' : '#e3bd5f', 2.5);
+    g.strokeStyle = empty ? 'rgba(160,120,40,.35)' : '#b98a2c'; g.lineWidth = 1.5;
+    for (var i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(i * 7 - 4, -2 + Math.abs(i)); g.quadraticCurveTo(i * 7, 3, i * 7 + 5, 6 - Math.abs(i) * 0.6); g.stroke(); }
+    for (var e = 0; e < n; e++) drawEgg(g, (e - (n - 1) / 2) * 13, -4 - (e % 2) * 1.5, 1.05, false);
+    g.beginPath(); g.ellipse(0, 6, 25, 6, 0, 0, Math.PI); g.fillStyle = empty ? '#e6d3a0' : '#d7a744'; g.fill(); ink(g, 2);
+    for (var j = -3; j <= 3; j++) { g.beginPath(); g.moveTo(j * 7, 7); g.lineTo(j * 7 + 4, 11); g.strokeStyle = 'rgba(120,80,20,.5)'; g.lineWidth = 1.2; g.stroke(); }
+  }
+  // the coop: base centre at 0,0, ~200 wide, ~190 tall
+  function drawCoop(g, t) {
+    // stilts
+    [-78, 78].forEach(function (x) { rr(g, x - 6, -40, 12, 40, 3); g.fillStyle = '#8a5a33'; g.fill(); ink(g, 2); });
+    // walls
+    rr(g, -92, -150, 184, 112, 6); g.fillStyle = '#e2533f'; g.fill(); ink(g);
+    g.strokeStyle = 'rgba(120,20,10,.35)'; g.lineWidth = 2;
+    for (var x = -70; x < 92; x += 22) { g.beginPath(); g.moveTo(x, -146); g.lineTo(x, -42); g.stroke(); }
+    // white corner trim
+    [-92, 84].forEach(function (x) { rr(g, x, -150, 8, 112, 3); g.fillStyle = '#fff8ea'; g.fill(); ink(g, 2); });
+    // roof
+    g.beginPath(); g.moveTo(-108, -146); g.lineTo(0, -196); g.lineTo(108, -146); g.lineTo(100, -138); g.lineTo(0, -184); g.lineTo(-100, -138); g.closePath();
+    g.fillStyle = '#7a4f28'; g.fill(); ink(g);
+    g.beginPath(); g.moveTo(-100, -138); g.lineTo(0, -184); g.lineTo(100, -138); g.closePath(); g.fillStyle = '#9c6838'; g.fill(); ink(g, 2);
+    g.strokeStyle = 'rgba(60,30,10,.35)'; g.lineWidth = 1.6;
+    for (var i = 1; i < 4; i++) { g.beginPath(); g.moveTo(-100 + i * 18, -138 - i * 8.4); g.lineTo(100 - i * 18, -138 - i * 8.4); g.stroke(); }
+    // round window with a little hen face looking out
+    ell(g, 0, -158, 13, 13, 0, '#bfe1f7', 2.5);
+    g.beginPath(); g.arc(2, -155, 6, 0, 7); g.fillStyle = '#fff8ea'; g.fill();
+    g.beginPath(); g.arc(4, -157, 1.4, 0, 7); g.fillStyle = INK; g.fill();
+    g.beginPath(); g.moveTo(7, -155); g.lineTo(11, -154); g.lineTo(7, -152.5); g.closePath(); g.fillStyle = '#f2b51d'; g.fill();
+    g.beginPath(); g.arc(1, -162, 2.4, 0, 7); g.fillStyle = '#e2533f'; g.fill();
+    // door with an arch, open, and a ramp
+    g.beginPath(); g.moveTo(-28, -42); g.lineTo(-28, -96); g.quadraticCurveTo(0, -122, 28, -96); g.lineTo(28, -42); g.closePath();
+    g.fillStyle = '#4a2f1a'; g.fill(); ink(g);
+    g.beginPath(); g.moveTo(-24, -40); g.lineTo(24, -40); g.lineTo(44, 0); g.lineTo(-4, 0); g.closePath(); g.fillStyle = '#c98b4f'; g.fill(); ink(g, 2);
+    g.strokeStyle = '#8a5a33'; g.lineWidth = 2; [0.3, 0.55, 0.8].forEach(function (f) { g.beginPath(); g.moveTo(-24 + 20 * f, -40 + 40 * f); g.lineTo(24 + 20 * f, -40 + 40 * f); g.stroke(); });
+    // side windows
+    [-60, 60].forEach(function (x) { rr(g, x - 14, -122, 28, 24, 4); g.fillStyle = '#ffe9a8'; g.fill(); ink(g, 2); g.beginPath(); g.moveTo(x, -122); g.lineTo(x, -98); g.moveTo(x - 14, -110); g.lineTo(x + 14, -110); g.lineWidth = 1.6; g.strokeStyle = INK; g.stroke(); });
+  }
+  function drawTrough(g, n, cap) {
+    [-38, 38].forEach(function (x) { g.beginPath(); g.moveTo(x - 4, -10); g.lineTo(x - 7, 0); g.moveTo(x + 4, -10); g.lineTo(x + 7, 0); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#8a5a33'; g.stroke(); });
+    g.beginPath(); g.moveTo(-50, -34); g.lineTo(50, -34); g.lineTo(42, -8); g.lineTo(-42, -8); g.closePath(); g.fillStyle = '#b97a3e'; g.fill(); ink(g);
+    if (n > 0) {
+      var f = n / cap, top = -30 + 16 * (1 - f);
+      g.save(); g.beginPath(); g.moveTo(-46, -31); g.lineTo(46, -31); g.lineTo(42, -11); g.lineTo(-42, -11); g.closePath(); g.clip();
+      g.fillStyle = '#f2c94c'; g.fillRect(-50, top, 100, 30);
+      g.fillStyle = '#d9a21f'; for (var i = 0; i < 18; i++) { g.beginPath(); g.ellipse(-40 + i * 4.7, top + 1 + (i % 3), 1.8, 1.2, 0.5, 0, 7); g.fill(); }
+      g.restore();
+    }
+    g.beginPath(); g.moveTo(-50, -34); g.lineTo(50, -34); g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
+    g.strokeStyle = 'rgba(60,30,10,.35)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-46, -20); g.lineTo(46, -20); g.stroke();
+  }
+  function drawSack(g) {
+    g.beginPath(); g.moveTo(-22, -6); g.quadraticCurveTo(-28, -40, -12, -52); g.lineTo(12, -52); g.quadraticCurveTo(28, -40, 22, -6); g.quadraticCurveTo(0, 2, -22, -6); g.closePath();
+    g.fillStyle = '#d8b47a'; g.fill(); ink(g);
+    g.beginPath(); g.moveTo(-12, -52); g.quadraticCurveTo(-16, -62, -6, -60); g.lineTo(6, -60); g.quadraticCurveTo(16, -62, 12, -52); g.fillStyle = '#c99a5c'; g.fill(); ink(g, 2);
+    g.beginPath(); g.moveTo(-13, -50); g.quadraticCurveTo(0, -46, 13, -50); g.lineWidth = 3; g.strokeStyle = '#8a5a33'; g.stroke();
+    wheatEar(g, 0, -12, 0.9);
+  }
+  function wheatEar(g, x, y, s) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.beginPath(); g.moveTo(0, 8); g.lineTo(0, -22); g.lineWidth = 2; g.strokeStyle = '#a7791f'; g.stroke();
+    for (var i = 0; i < 4; i++) { [-1, 1].forEach(function (sd) { g.beginPath(); g.ellipse(sd * 3.2, -4 - i * 5, 2.6, 4, sd * 0.5, 0, 7); g.fillStyle = '#f2c94c'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#a7791f'; g.stroke(); }); }
+    g.beginPath(); g.ellipse(0, -24, 2.4, 4, 0, 0, 7); g.fillStyle = '#f2c94c'; g.fill(); g.stroke();
+    g.restore();
+  }
+  function hayBale(g) {
+    rr(g, -34, -30, 68, 30, 8); g.fillStyle = '#efcf6b'; g.fill(); ink(g);
+    g.strokeStyle = '#c99a3a'; g.lineWidth = 1.6; for (var i = -26; i < 30; i += 9) { g.beginPath(); g.moveTo(i, -26); g.lineTo(i + 4, -4); g.stroke(); }
+    [-14, 14].forEach(function (x) { g.beginPath(); g.moveTo(x, -30); g.lineTo(x, 0); g.lineWidth = 3; g.strokeStyle = '#a3512f'; g.stroke(); });
+  }
+  // a canvas picture (dataURL) of a hen / an egg / the coop, for the shop and the board
+  var picCache = {};
+  function pic(key, size, fn) {
+    var k = key + ':' + size;
+    if (picCache[k]) return picCache[k];
+    var d = Math.min(3, window.devicePixelRatio || 1), c = document.createElement('canvas'); c.width = Math.round(size * d); c.height = Math.round(size * d);
+    var g = c.getContext('2d'); g.scale(d, d); fn(g, size);
+    return (picCache[k] = c.toDataURL());
+  }
+  function henPic(ci, size) { return pic('hen' + ci, size, function (g, s) { g.translate(s * 0.5, s * 0.86); g.scale(s / 76, s / 76); drawHen(g, { c: ci }); }); }
+  function eggPic(size) { return pic('egg', size, function (g, s) { g.translate(s / 2, s * 0.55); var k = s / 30; drawEgg(g, -5 * k, 2 * k, k * 0.8); drawEgg(g, 6 * k, 3 * k, k * 0.75); drawEgg(g, 0, -2 * k, k * 0.95); }); }
+  function coopPic(size) { return pic('coop', size, function (g, s) { g.translate(s / 2, s * 0.94); g.scale(s / 230, s / 230); drawCoop(g, 0); }); }
+  function grainPic(size) { return pic('grain', size, function (g, s) { g.translate(s / 2, s * 0.9); g.scale(s / 72, s / 72); drawSack(g); }); }
+
+  // ---------- the farmyard scene ----------
+  // env: { st, g, W(), H(), skyH(), reduced, sfx(n), toast(t), save(), update(), particles, labels, fly(img, x, y),
+  //        openShop(tab), goZone(z), stat(k, n, mode), sticker(id), now() }
+  function scene(env) {
+    var L = null, pets = {}, last = 0, sparkleT = 0;
+    function k() { return L ? L.k : 1; }
+    function layout() {
+      var W = env.W(), H = env.H(), sky = env.skyH();
+      var portrait = W < H * 0.9, kk = clamp(Math.min(W / 430, (H - sky) / 400), 0.62, 2.3);
+      var coopX = portrait ? W * 0.5 : Math.max(130 * kk, W * 0.3), coopY = sky + 168 * kk;
+      var nestY = coopY + 44 * kk, troughX = portrait ? W * 0.32 : Math.min(W - 140 * kk, W * 0.7), troughY = portrait ? H - 26 * kk : coopY + 30 * kk;
+      var sackX = troughX + (portrait ? 92 : 96) * kk, sackY = troughY;
+      L = { W: W, H: H, sky: sky, k: kk, portrait: portrait, coopX: coopX, coopY: coopY, nestY: nestY, troughX: troughX, troughY: troughY, sackX: sackX, sackY: sackY,
+        yard: { x0: 30 * kk, x1: W - 30 * kk, y0: nestY + 38 * kk, y1: H - 12 * kk } };
+      if (L.yard.y1 - L.yard.y0 < 60 * kk) L.yard.y0 = L.yard.y1 - 60 * kk;
+      L.nests = nestSpots();
+    }
+    function nestSpots() {
+      var cap = coopCap(env.st), out = [], per = Math.min(cap, L.portrait ? 3 : 6), rows = Math.ceil(cap / per), sp = 62 * L.k;
+      for (var i = 0; i < cap; i++) {
+        var r = Math.floor(i / per), c = i % per, inRow = Math.min(per, cap - r * per);
+        out.push({ x: L.coopX + (c - (inRow - 1) / 2) * sp, y: L.nestY + r * 34 * L.k });
+      }
+      if (rows > 1) L.yard.y0 = Math.max(L.yard.y0, L.nestY + rows * 34 * L.k + 20 * L.k);
+      return out;
+    }
+    // background: a sandy yard over the grass, a few hay bales and flowers (deterministic, scaled with the width)
+    function bg(b, W, H, sky) {
+      if (!L) layout();
+      var kk = L.k;
+      b.fillStyle = '#ead7a6';
+      b.beginPath(); b.moveTo(0, sky + 60 * kk);
+      for (var x = 0; x <= W + 40; x += 40) b.lineTo(x, sky + 50 * kk + Math.sin(x / 90) * 10 * kk);
+      b.lineTo(W, H); b.lineTo(0, H); b.closePath(); b.fill();
+      b.strokeStyle = 'rgba(160,120,60,.25)'; b.lineWidth = 2;
+      var seed = 11; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+      for (var i = 0; i < W * H / 4200; i++) { var px = rnd() * W, py = sky + 70 * kk + rnd() * (H - sky - 70 * kk); b.beginPath(); b.moveTo(px - 3, py); b.lineTo(px + 3, py); b.stroke(); }
+      b.fillStyle = 'rgba(160,120,60,.35)'; for (i = 0; i < W / 20; i++) { b.beginPath(); b.arc(rnd() * W, sky + 70 * kk + rnd() * (H - sky - 70 * kk), 1.6 + rnd() * 1.5, 0, 7); b.fill(); }
+      // props along the fence: hay bales, spaced across the width so a wide screen is not empty
+      var props = [], step = 300 * kk;
+      for (var px2 = 70 * kk; px2 < W - 60 * kk; px2 += step) props.push(px2);
+      props.forEach(function (x, j) {
+        if (Math.abs(x - L.coopX) < 160 * kk || Math.abs(x - L.troughX) < 90 * kk || Math.abs(x - L.sackX) < 70 * kk) return;
+        b.save(); b.translate(x, sky + 50 * kk); b.scale(kk * 0.9, kk * 0.9);
+        if (j % 2) hayBale(b); else { hayBale(b); b.translate(14, -30); b.scale(0.7, 0.7); hayBale(b); }
+        b.restore();
+      });
+    }
+    function petOf(h) {
+      var p = pets[h.id];
+      if (!p) {
+        var Y = L.yard;
+        p = pets[h.id] = { x: Y.x0 + Math.random() * (Y.x1 - Y.x0), y: Y.y0 + Math.random() * (Y.y1 - Y.y0), tx: 0, ty: 0, face: Math.random() < 0.5 ? 1 : -1, mode: 'idle', tm: Math.random() * 2, peck: 0, step: 0, hop: -1, blink: 0, happy: 0 };
+      }
+      return p;
+    }
+    function step(dt) {
+      var F = env.st.farm, Y = L.yard, troughN = n2(F.trough);
+      F.hens.forEach(function (h, i) {
+        var p = petOf(h);
+        p.x = clamp(p.x, Y.x0, Y.x1); p.y = clamp(p.y, Y.y0, Y.y1);
+        p.tm -= dt; p.happy = Math.max(0, p.happy - dt);
+        if (p.hop >= 0) { p.hop += dt * 2.6; if (p.hop >= 1) p.hop = -1; }
+        p.blink = (Math.sin(env.now() / 900 + i * 7) > 0.985) ? 1 : 0;
+        if (env.reduced) { p.peck = 0; return; }
+        if (p.mode === 'walk') {
+          var dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), sp = 46 * L.k;
+          if (d < 4) { p.mode = p.eat ? 'eat' : 'peck'; p.tm = 1.5 + Math.random() * 2.5; }
+          else { p.x += dx / d * sp * dt; p.y += dy / d * sp * dt; p.step += dt * 12; if (Math.abs(dx) > 2) p.face = dx > 0 ? 1 : -1; }
+          p.peck += (0 - p.peck) * Math.min(1, dt * 10);
+        } else if (p.mode === 'peck' || p.mode === 'eat') {
+          p.peck = Math.max(0, Math.sin(env.now() / 160 + i)) * (p.mode === 'eat' ? 1 : 0.8);
+          if (p.tm <= 0) { p.mode = 'idle'; p.tm = 0.6 + Math.random() * 1.5; p.eat = false; }
+        } else {
+          p.peck += (0 - p.peck) * Math.min(1, dt * 8);
+          if (p.tm <= 0) {
+            p.mode = 'walk';
+            if (troughN > 0 && Math.random() < 0.35) { p.eat = true; p.tx = L.troughX + (Math.random() - 0.5) * 80 * L.k; p.ty = clamp(L.troughY + 12 * L.k, Y.y0, Y.y1); }
+            else { p.eat = false; p.tx = clamp(p.x + (Math.random() - 0.5) * 220 * L.k, Y.x0, Y.x1); p.ty = clamp(p.y + (Math.random() - 0.5) * 120 * L.k, Y.y0, Y.y1); }
+          }
+        }
+      });
+    }
+    function draw(t, now) {
+      if (!L) layout();
+      var g = env.g, st = env.st, F = st.farm, kk = L.k;
+      var dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+      step(dt);
+      var objs = [];
+      objs.push({ y: L.coopY, f: function () { g.save(); g.translate(L.coopX, L.coopY); g.scale(kk, kk); drawCoop(g, t); g.restore(); } });
+      // nests: one per place in the coop; a nest without a hen shows a "+"
+      L.nests.forEach(function (n, i) {
+        var h = F.hens[i];
+        objs.push({ y: n.y, f: function () {
+          g.save(); g.translate(n.x, n.y); g.scale(kk, kk);
+          var eggs = h ? h.nb + h.nf : 0;
+          drawNest(g, eggs, t, !h);
+          if (!h) {
+            g.beginPath(); g.arc(0, -4, 11, 0, 7); g.fillStyle = '#fff'; g.fill(); ink(g, 2.2);
+            g.beginPath(); g.moveTo(-5, -4); g.lineTo(5, -4); g.moveTo(0, -9); g.lineTo(0, 1); ink(g, 2.6);
+          } else if (eggs) {
+            var a = 0.5 + 0.5 * Math.sin(t * 3 + i);
+            g.globalAlpha = a; g.fillStyle = '#ffd84a'; g.beginPath(); g.arc(18, -16, 3, 0, 7); g.fill(); g.globalAlpha = 1;
+          }
+          g.restore();
+        } });
+      });
+      // trough and sack
+      objs.push({ y: L.troughY, f: function () {
+        g.save(); g.translate(L.troughX, L.troughY); g.scale(kk, kk); drawTrough(g, n2(F.trough), TROUGH_CAP); g.restore();
+        badge(L.troughX, L.troughY - 44 * kk, n2(F.trough) + '/' + TROUGH_CAP, n2(F.trough) ? '#2a8a56' : '#cf412d');
+        g.save(); g.translate(L.sackX, L.sackY); g.scale(kk, kk); drawSack(g); g.restore();
+        badge(L.sackX, L.sackY - 66 * kk, String(n2(F.grain)), '#b07800');
+      } });
+      F.hens.forEach(function (h) {
+        var p = petOf(h);
+        objs.push({ y: p.y, f: function () {
+          var lift = p.hop >= 0 ? Math.sin(Math.PI * p.hop) * 18 * kk : 0, s = kk * 1.05;
+          g.save(); g.translate(p.x, p.y + 4 * kk); g.scale(s, s * 0.35); g.beginPath(); g.arc(0, 0, 22, 0, 7); g.fillStyle = 'rgba(29,47,111,.12)'; g.fill(); g.restore();
+          g.save(); g.translate(p.x, p.y - lift); g.scale(s * p.face, s);
+          drawHen(g, { c: h.c, peck: p.peck, step: p.step, blink: p.blink, happy: p.happy > 0 });
+          g.restore();
+          // hungry: a little cloud with grain
+          if (!n2(F.trough) && h.nb + h.nf < NEST_CAP) {
+            var bx = p.x + 18 * kk * p.face, by = p.y - 74 * kk + Math.sin(t * 2 + h.id) * 2;
+            g.beginPath(); g.arc(bx, by, 13 * kk, 0, 7); g.fillStyle = '#fff'; g.fill(); ink(g, 2);
+            wheatEar(g, bx, by + 6 * kk, 0.55 * kk);
+          }
+        } });
+      });
+      objs.sort(function (a, b) { return a.y - b.y; }).forEach(function (o) { o.f(); });
+      // a hint when there are hens but no grain at all
+      if (F.hens.length && !n2(F.trough) && !n2(F.grain) && !env.reduced && Math.floor(t) % 6 < 3) {
+        g.save(); g.translate(L.sackX, L.sackY - 96 * kk + Math.sin(t * 4) * 3); wheatEar(g, 0, 0, kk); g.restore();
+      }
+    }
+    function badge(x, y, text, col) {
+      var g = env.g, kk = L.k;
+      g.save(); g.font = Math.round(clamp(16 * kk, 14, 30)) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+      var w = g.measureText(text).width + 16 * Math.max(1, kk * 0.8), h = 24 * Math.max(1, kk * 0.8);
+      rr(g, x - w / 2, y - h / 2, w, h, h / 2); g.fillStyle = '#fff'; g.fill(); ink(g, 2);
+      g.fillStyle = col; g.fillText(text, x, y + 1); g.restore();
+    }
+    function tap(x, y) {
+      if (!L) layout();
+      var st = env.st, F = st.farm, kk = L.k, now = Date.now();
+      // hens first (they walk in front of everything)
+      for (var i = F.hens.length - 1; i >= 0; i--) {
+        var h = F.hens[i], p = petOf(h);
+        if (Math.abs(x - p.x) < 34 * kk && y < p.y + 8 * kk && y > p.y - 64 * kk) {
+          p.hop = 0; p.happy = 1.5; env.sfx('cluck');
+          env.labels.push({ x: p.x, y: p.y - 80 * kk, text: h.name + (h.nb + h.nf ? ' · jajka w gnieździe!' : ''), life: 1.6 });
+          for (var j = 0; j < 4; j++) env.particles.push({ x: p.x, y: p.y - 50 * kk, vx: (Math.random() - 0.5) * 80, vy: -90 - Math.random() * 60, life: 0.7, c: '#fff8ea', r: 3 });
+          return true;
+        }
+      }
+      for (var n = 0; n < L.nests.length; n++) {
+        var ns = L.nests[n];
+        if (Math.abs(x - ns.x) < 30 * kk && Math.abs(y - ns.y) < 22 * kk) {
+          var hh = F.hens[n];
+          if (!hh) { env.openShop('kury'); return true; }
+          var got = nestCollect(st, hh, now);
+          if (!got) { env.toast(hh.name + ': jeszcze nie ma jajka.' + (n2(F.trough) ? ' Kura je i zaraz zniesie.' : ' Nasyp ziarna do korytka!')); env.sfx('tap'); return true; }
+          env.sfx('harvest'); env.save();
+          env.fly(eggPic(64), ns.x, ns.y - 10 * kk);
+          env.toast((got === 1 ? 'Jajko' : got + ' jajka') + ' w spiżarni!');
+          env.stat('eggs', got); env.sticker('egg');
+          env.update();
+          return true;
+        }
+      }
+      if (Math.abs(x - L.troughX) < 56 * kk && y > L.troughY - 40 * kk && y < L.troughY + 6 * kk || Math.abs(x - L.sackX) < 30 * kk && y > L.sackY - 66 * kk && y < L.sackY + 6 * kk) {
+        if (n2(F.trough) >= TROUGH_CAP) { env.toast('Korytko jest pełne.'); env.sfx('tap'); return true; }
+        var moved = troughFill(st, now);
+        if (!moved) { env.toast('Worek jest pusty. Posadź pszenicę w ogródku!'); env.sfx('error'); return true; }
+        env.save(); env.sfx('pour');
+        for (var q = 0; q < 14; q++) env.particles.push({ x: L.sackX - 20 * kk, y: L.sackY - 50 * kk, vx: -60 - Math.random() * 90, vy: -60 - Math.random() * 40, life: 0.8, c: '#f2c94c', r: 2.4 });
+        env.toast('Ziarno w korytku: ' + n2(F.trough) + '. Kury będą jeść!');
+        env.update();
+        return true;
+      }
+      if (Math.abs(x - L.coopX) < 100 * kk && y > L.coopY - 196 * kk && y < L.coopY) {
+        env.toast(F.hens.length ? 'Kurnik: ' + F.hens.length + ' z ' + coopCap(st) + ' kur.' : 'Pusty kurnik. Kup kurę w Sklepie!');
+        if (!F.hens.length) env.openShop('kury');
+        return true;
+      }
+      return false;
+    }
+    function hello() { pets = {}; last = 0; sparkleT = 0; }
+    // where things are (CSS px of the canvas), for tests
+    function spots() { if (!L) layout(); return { nests: L.nests, troughX: L.troughX, troughY: L.troughY, sackX: L.sackX, sackY: L.sackY, coopX: L.coopX, coopY: L.coopY, k: L.k }; }
+    return { layout: layout, bg: bg, draw: draw, tap: tap, reset: hello, spots: spots };
+  }
+
+  NG.farma = NG.farma || {};
+  NG.farma.kury = {
+    HEN_PRICE: HEN_PRICE, COOP_CAP: COOP_CAP, COOP_PRICE: COOP_PRICE, COOP_LV: COOP_LV, EGG_EVERY: EGG_EVERY, EGG_SOON: EGG_SOON,
+    NEST_CAP: NEST_CAP, TROUGH_CAP: TROUGH_CAP, HEN_COLS: HEN_COLS,
+    farmInit: farmInit, coopCap: coopCap, henAdd: henAdd, henTick: henTick, troughFill: troughFill, nestCollect: nestCollect, eggsWaiting: eggsWaiting, n2: n2,
+    drawHen: drawHen, drawEgg: drawEgg, wheatEar: wheatEar, henPic: henPic, eggPic: eggPic, coopPic: coopPic, grainPic: grainPic,
+    scene: scene
+  };
+})();

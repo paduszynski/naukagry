@@ -1270,6 +1270,14 @@
   var GARDEN_KEY = 'naukagry.ogrodek';
   function gardenRead() { try { var o = JSON.parse(localStorage.getItem(GARDEN_KEY)); return o && typeof o === 'object' && o.pantry && typeof o.pantry === 'object' ? o : null; } catch (e) { return null; } }
   function pantryCount(o, gk) { var p = o && o.pantry[gk]; return p ? Math.max(0, (+p.f || 0) + (+p.b || 0)) : 0; }
+  // Farma (ogrodek.js) offers NG.farmPantry { list(), take(g) } with eggs; without it the GARDEN table above is used
+  function farmCrops() {
+    var F = window.NG && NG.farmPantry;
+    if (F && F.list) { try { return F.list().filter(function (c) { return THING[c.k]; }); } catch (e) { /* fall back */ } }
+    var o = gardenRead();
+    return GARDEN.filter(function (c) { return pantryCount(o, c.g) > 0; }).map(function (c) { return { g: c.g, k: c.k, n: c.n, food: c.food, fun: c.fun, have: pantryCount(o, c.g) }; });
+  }
+  function farmTake(gk) { var F = window.NG && NG.farmPantry; return F && F.take ? F.take(gk) : pantryTake(gk); }
   // takes one piece out of the garden pantry (grown from free seeds first: those pay less in garden orders)
   function pantryTake(gk) {
     var o = gardenRead(), p = o && o.pantry[gk];
@@ -2992,21 +3000,21 @@
               if (p.needs.food >= 95) { S2.msg = { text: 'Brzuszek pełny! Może później.', cls: 'ok' }; S2.render(); return; }
               save.basketLeft = basket() - 1; persist(); closeSheet(); feed(p, FOODS[0], true);
             }, 'pick', !left || full));
-          var garden = gardenRead(), crops = GARDEN.filter(function (c) { return pantryCount(garden, c.g) > 0; });
+          var crops = farmCrops();
           if (crops.length) {
-            h4(body, 'Z Twojego ogródka (za darmo)');
+            h4(body, 'Z Twojej farmy (za darmo)');
             crops.sort(function (a, b) { return (isFav(p, b.k) ? 1 : 0) - (isFav(p, a.k) ? 1 : 0); }).forEach(function (c) {
-              var fav = isFav(p, c.k), n = pantryCount(garden, c.g);
-              row(body, thingThumb(c.k), (fav ? '♥ ' : '') + c.n, 'Masz ' + n + ' · +' + gardenFood(c) + ' do brzuszka' + (fav ? ' i humor' : c.fun ? ' · + humor' : '') + ' · z ogródka +50%',
+              var fav = isFav(p, c.k), n = c.have;
+              row(body, thingThumb(c.k), (fav ? '♥ ' : '') + c.n, 'Masz ' + n + ' · +' + gardenFood(c) + ' do brzuszka' + (fav ? ' i humor' : c.fun ? ' · + humor' : '') + ' · z farmy +50%',
                 btn('Daj', function () {
                   if (!live(S2) || food || mode !== 'home') return;
                   if (p.needs.food >= 95) { S2.msg = { text: 'Brzuszek pełny! Może później.', cls: 'ok' }; S2.render(); return; }
-                  if (!pantryTake(c.g)) { S2.render(); return; }
+                  if (!farmTake(c.g)) { S2.render(); return; }
                   closeSheet(); feed(p, { k: c.k, n: c.n, food: gardenFood(c), fun: c.fun, garden: true }, true);
                 }, 'pick', full), fav ? 'cur' : '', fav ? 'fav' : '');
             });
             h4(body, 'Ze sklepiku');
-          } else note(body, 'Warzywa i owoce z Ogródka (ze Spiżarni) też można tu dawać za darmo.');
+          } else note(body, 'Warzywa, owoce i jajka z Farmy (ze Spiżarni) też można tu dawać za darmo.');
           var bal = ctx.balance();
           var list = FOODS.slice().sort(function (a, b) { return (isFav(p, b.k) ? 1 : 0) - (isFav(p, a.k) ? 1 : 0); });
           list.forEach(function (f) {

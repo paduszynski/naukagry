@@ -1310,7 +1310,7 @@
       for (var i = 0; i < 6; i++) { var p = cellXY(Math.floor(B.R / 2), i % B.C); burst(p.x + (Math.random() - 0.5) * Lt.bw, p.y, RAINBOW[i], 10, 2); }
       await wait(1100);
       if (dead) return;
-      var seedLine = 'Do Ogródka: ' + seeds.map(function (s) { return (s.n === 1 ? 'nasionko ' : '2 nasionka ') + SEED_GEN[s.kind]; }).join(' i ') + '.';
+      var seedLine = 'Na Farmę: ' + seeds.map(function (s) { return (s.n === 1 ? 'nasionko ' : '2 nasionka ') + SEED_GEN[s.kind]; }).join(' i ') + '.';
       var n = lvl;
       panelRef = ctx.panel({
         big: starStr(stars), title: 'Brawo!', medals: true,
@@ -1351,7 +1351,7 @@
         h += '<button type="button" class="tj-lv ' + cls + '" data-lv="' + (i <= n ? i : '') + '"' + (i > n ? ' aria-disabled="true"' : '') + '><i>' + i + '</i><s>' +
           (st ? '<b>' + '★★★'.slice(0, st) + '</b>' + '★★★'.slice(0, 3 - st) : (i < n ? '★★★' : '')) + '</s></button>';
       }
-      h += '</div><p class="tj-note">Każdy poziom kosztuje ' + PRICE + ' ★. Warzywa z wygranego poziomu lecą jako nasiona do Ogródka.</p>';
+      h += '</div><p class="tj-note">Każdy poziom kosztuje ' + PRICE + ' ★. Warzywa z wygranego poziomu lecą jako nasiona na Farmę.</p>';
       h += '<button type="button" class="tj-back">Wróć do gier</button></div>';
       mapEl.innerHTML = h;
       mapEl.hidden = false;

@@ -73,14 +73,22 @@
     '<path d="M98 26 L104 42 L110 26 Z" fill="#e0a55a"' + D + '/><path d="M100 30 l8 0 M101.5 34 l5 0" stroke="#b07a35" stroke-width="1"/>' +
     '<circle cx="104" cy="20" r="7" fill="' + PK + '"' + D + '/><circle cx="104" cy="12" r="2.2" fill="' + R + '"' + D + '/>';
 
-  var ogrodek = sh(60, 26) +
-    // big flower in a soil mound, a sprout beside it
-    '<path d="M34 61 Q36 50 60 50 Q84 50 86 61 Z" fill="#8a5a33"' + O + '/>' +
-    '<path d="M60 52 V28"' + O + ' stroke-width="3" fill="none"/>' +
-    '<path d="M60 44 Q48 44 44 34 Q56 34 60 44 Z M60 40 Q72 40 76 30 Q64 30 60 40 Z" fill="' + G + '"' + O + '/>' +
-    (function () { var s = ''; for (var i = 0; i < 6; i++) { var a = i * Math.PI / 3; s += '<circle cx="' + (60 + Math.cos(a) * 9.5).toFixed(1) + '" cy="' + (19 + Math.sin(a) * 9.5).toFixed(1) + '" r="7" fill="' + R + '"' + O + '/>'; } return s; })() +
-    '<circle cx="60" cy="19" r="7" fill="' + Y + '"' + O + '/>' +
-    '<path d="M92 60 v-8 M92 54 q-6 0 -7 -6 q6 0 7 6 M92 52 q6 0 7 -6 q-6 0 -7 6" fill="' + G + '"' + D + '/>';
+  var ogrodek = sh(58, 28) + sh(101, 8) +
+    // Farma: a russet hen (side view facing right), a fresh egg on the ground as the prop
+    '<path d="M50 54 v6 M62 54 v6 M46 60 h8 M58 60 h8" fill="none" stroke="' + INK + '" stroke-width="4.5" stroke-linecap="round"/>' +
+    '<path d="M50 54 v6 M62 54 v6 M46 60 h8 M58 60 h8" fill="none" stroke="#f2a01d" stroke-width="2" stroke-linecap="round"/>' +
+    '<path d="M36 36 L22 14 Q30 14 34 20 L33 10 Q41 14 42 24 L46 16 Q50 22 48 32 Z" fill="#c06a2c"' + O + '/>' +
+    '<path d="M30 38 Q32 28 46 28 L68 30 Q74 22 72 16 L86 22 Q88 34 82 44 Q74 56 56 56 Q34 56 30 38 Z" fill="#e08a45"' + O + '/>' +
+    '<path d="M40 38 Q50 32 64 38 Q60 48 48 48 Q41 46 40 38 Z" fill="#c06a2c"' + D + '/>' +
+    '<path d="M46 40 q6 3 12 0 M47 44 q5 2 9 0" fill="none"' + D + '/>' +
+    '<path d="M71 12 Q71 6 75 7 Q77 2 81 5 Q85 3 85 9 Q88 10 86 14 Z" fill="' + R + '"' + O + '/>' +
+    '<circle cx="79" cy="19" r="9" fill="#e08a45"' + O + '/>' +
+    '<path d="M87 16 L95 19.5 L87 23 Z" fill="' + Y + '"' + D + '/>' +
+    '<path d="M86 23 Q90 24 89 29 Q85 30 84 25 Z" fill="' + R + '"' + D + '/>' +
+    eye(81, 17) +
+    '<path d="M70 32 Q76 34 80 30" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".55"/>' +
+    '<ellipse cx="101" cy="52" rx="6" ry="8" fill="#fff8ea"' + O + '/>' +
+    '<path d="M98 48 Q99 45.5 101 45" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>';
 
   var akwarium = sh(60, 28) +
     // round fish bowl with a fish and a water plant
