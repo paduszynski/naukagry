@@ -3,7 +3,14 @@
  * later shapes cover earlier ones). The visible outlines come from one SVG mask per picture (each region
  * drawn black with a white stroke, in order), so outlines hidden behind later shapes never show and brush
  * strokes stay under the lines. Tap a region to fill it (22 colors, 10 fills: patterns, rainbow, glitter,
- * shading, waves), draw with the brush (mirror: off / 2 / 4 copies), put stamps; eraser, undo, pinch zoom.
+ * shading, waves), draw with the brush (mirror: off / 2 / 4 copies), put stamps; eraser, undo.
+ * Zoom: pinch / two fingers, wheel or trackpad, +/- buttons; drag pans. During a gesture the picture layer is only
+ * moved and scaled by the compositor (cheap); when it stops (or runs out of the drawn margin) the SVG gets a new
+ * viewBox, so lines are always re-drawn sharp at the new scale. A minimap shows where you are; the magnifier
+ * button flies to a region that is still empty (in Numery: one with the chosen number).
+ * Detailed pictures (`det`, games/kolorowanka-pics.js): hundreds of small regions and thinner lines, zoom up to
+ * 16x. Mandalas and fractals have a detailed variant (id + '-s', its own work slot, free when the simple one is
+ * owned); the "Szczegółowe" pack has new ones.
  *
  * Content: picture packs (PACKS), each picture 40 ★ once (a few are free), procedural mandalas (seeded, so a
  * gallery entry rebuilds them from the id), fractals (FRACTALS, built from rules) and "Obrazek dnia", a new free
@@ -22,8 +29,9 @@
 
   var INK = '#1d2f6f', GOLD = '#e3a008', LVL = '#7a4fc4', MUTED = '#5a6690';
   var FONT = '"Patrick Hand","Comic Sans MS",cursive';
-  var PRICE = 40, FIN = 0.75, MAXGAL = 60, MAXPTS = 4000, GALPTS = 1200, ZMAX = 6;
+  var PRICE = 40, FIN = 0.75, MAXGAL = 60, MAXPTS = 4000, GALPTS = 1200, ZMAX = 8, ZDET = 16;
   var SVGNS = 'http://www.w3.org/2000/svg';
+  var testEd = null;   // the mounted game's insides, for browser tests (_test.ed())
 
   // ---------- colors and patterns ----------
   var PAL = ['#e2533f', '#f47b2a', '#f9c623', '#fff08a', '#a8d94a', '#3fae5f', '#1f7a4a', '#36c2b4', '#8fd3f4', '#3f86d8', '#2c3f9e',
@@ -1472,6 +1480,24 @@
     PICS.push({ id: fr[0], name: fr[1], pack: 'fraktale', fr: true, free: i === 0, build: function () { return fractalItems(i, 0); } });
   });
 
+  // ---------- detailed pictures (games/kolorowanka-pics.js) ----------
+  // Variants (id + '-s') are not in PICS: they belong to their simple picture (`base`, bought with it) and have
+  // their own work slot, so old saves of the simple pictures never change.
+  var DET = NG.kolDetail ? NG.kolDetail({ f: f, P: P, el: el, rc: rc, polar: polar, star: star, flower: flower, bumps: bumps, cloud: cloud, blob: blob, heart: heart,
+    leaf: leaf, rays: rays, R: R, L: L, K: K, W: W, eye: eye, flat: flat, Q: Q, A: A, ell: ell, rng: rng, hashStr: hashStr, poly: poly, mid: mid, sector: sector,
+    waves: waves, weed: weed, gem: gem, bubble: bubble, bow: bow }) : null;
+  var VARS = [];
+  if (DET) {
+    MANDALAS.forEach(function (m, i) {
+      var sc = DET.MSCH[i];
+      VARS.push({ id: m[0] + '-s', name: m[1], base: m[0], md: true, det: true, build: function () { return DET.mandala(7001 + i * 6271, sc[0].split(''), sc[1]); } });
+    });
+    FRACTALS.forEach(function (fr) {
+      VARS.push({ id: fr[0] + '-s', name: fr[1], base: fr[0], fr: true, det: true, build: function () { return DET.fractals[fr[0]](DET.FKEYS[fr[0]].split('')); } });
+    });
+    DET.pics.forEach(function (p) { p.pack = 'szczeg'; p.det = true; PICS.push(p); });
+  }
+
   // ---------- "Rysuj": pages for drawing (free, never finished by colouring alone) ----------
   var DRAW = [
     { id: 'rk1', name: 'Czysta kartka', build: function () { return [Q('w', rc(0, 0, 400, 400))]; } },
@@ -1500,6 +1526,7 @@
 
   // ---------- packs ----------
   var PACKS = [
+    { id: 'szczeg', name: 'Szczegółowe', fresh: true },
     { id: 'morze', name: 'Pod wodą', fresh: true },
     { id: 'bajki', name: 'Bajkowo', fresh: true },
     { id: 'slodkie', name: 'Słodkości', fresh: true },
@@ -1513,6 +1540,7 @@
 
   var PB = {};
   PICS.forEach(function (p, i) { p.idx = i; PB[p.id] = p; });
+  VARS.forEach(function (v) { PB[v.id] = v; PB[v.base].vari = v; });
   DRAW.forEach(function (p) { p.draw = true; p.free = true; PB[p.id] = p; });
   PB.jez.free = PB.kot.free = true;   // the two free pictures from the start
   PACKS.forEach(function (pk) { if (pk.ids) pk.ids.split(' ').forEach(function (id) { PB[id].pack = pk.id; }); });
@@ -1533,7 +1561,10 @@
   }
   function items(p) {
     if (!p._it) {
-      var it = p._it = flat(p.build()), n = 0, ref = [];
+      var it = flat(p.build()), n = 0, ref = [], k = 0, dr = {};
+      // detailed pictures list the regions that end up fully behind others (found by the tests): they are left out
+      if (p.drop) { p.drop.forEach(function (i) { dr[i] = 1; }); it = it.filter(function (x) { return x[0] !== 'r' || !dr[k++]; }); }
+      p._it = it;
       it.forEach(function (x) { if (x[0] === 'r') { x.ri = n++; ref.push(x.c ? KEYS.indexOf(x.c) : -1); } });
       p.n = n;
       p.ref = ref.every(function (v) { return v >= 0; }) ? ref : null;
@@ -1646,12 +1677,16 @@
     defsAdd('kol-rb', 'linearGradient', { x1: 0, y1: 0, x2: 1, y2: 1 }, stops);
     defsAdd('kol-rbu', 'linearGradient', { gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: 160, y2: 160, spreadMethod: 'repeat' }, stops);
   }
-  function ensureMask(p, id) { defsAdd(id || 'kol-m-' + p.id, 'mask', { maskUnits: 'userSpaceOnUse', x: -6, y: -6, width: 412, height: 412 }, maskInner(items(p))); }
-  function maskInner(list) {
-    return '<g stroke-linejoin="round" stroke-linecap="round">' + list.map(function (it) {
+  // outline width (picture units): detailed pictures have thinner lines
+  function lineW(p) { return p.lw || (p.det ? 1.35 : 3); }
+  function ensureMask(p, id) { defsAdd(id || 'kol-m-' + p.id, 'mask', { maskUnits: 'userSpaceOnUse', x: -6, y: -6, width: 412, height: 412 }, maskInner(items(p), lineW(p))); }
+  function maskInner(list, lw) {
+    lw = lw || 3;
+    var rw = 'calc(var(--zs,1)*' + lw + 'px)', lwl = 'calc(var(--zs,1)*' + f(lw * 0.87) + 'px)';
+    return '<g stroke-linejoin="round" stroke-linecap="round" style="stroke-width:' + rw + '">' + list.map(function (it) {
       var d = it[1];
-      if (it[0] === 'r') return '<path d="' + d + '" fill="#000" stroke="#fff" style="stroke-width:calc(var(--zs,1)*3px)"' + (it[2] ? ' fill-rule="evenodd"' : '') + '/>';
-      if (it[0] === 'l') return '<path d="' + d + '" fill="none" stroke="#fff" style="stroke-width:calc(var(--zs,1)*2.6px)"/>';
+      if (it[0] === 'r') return '<path d="' + d + '" fill="#000" stroke="#fff"' + (it[2] ? ' fill-rule="evenodd"' : '') + '/>';
+      if (it[0] === 'l') return '<path d="' + d + '" fill="none" stroke="#fff" style="stroke-width:' + lwl + '"/>';
       if (it[0] === 'k') return '<path d="' + d + '" fill="#fff"/>';
       return '<path d="' + d + '" fill="#000"/>';
     }).join('') + '</g>';
@@ -1685,77 +1720,85 @@
   }
   function decList(a, fn) { return (Array.isArray(a) ? a : []).map(fn).filter(Boolean); }
   // over: extra markup on top (number labels, mirror guides)
-  function svgHTML(p, colors, strokes, extra, maskId, stamps, over) {
+  // clip: the editor shows more than the picture (margins, zoom), so the picture is cut at its edge
+  function svgHTML(p, colors, strokes, extra, maskId, stamps, over, clip) {
     maskId = maskId || 'kol-m-' + p.id;
     ensureMask(p, maskId);
-    return '<svg xmlns="' + SVGNS + '" viewBox="0 0 400 400" ' + (extra || '') + '><g class="kf">' + fillsHTML(p, colors) + '</g>' +
+    return '<svg xmlns="' + SVGNS + '" viewBox="0 0 400 400" ' + (extra || '') + '>' + (clip ? '<g clip-path="url(#kol-clip)">' : '') + '<g class="kf">' + fillsHTML(p, colors) + '</g>' +
       '<g class="kb" fill="none" stroke-linecap="round" stroke-linejoin="round" pointer-events="none">' + strokes.map(strokeHTML).join('') + '</g>' +
       '<rect x="-6" y="-6" width="412" height="412" fill="' + INK + '" mask="url(#' + maskId + ')" pointer-events="none"/>' +
-      '<g class="kt" pointer-events="none">' + (stamps || []).map(stampHTML).join('') + '</g>' + (over || '') + '</svg>';
+      '<g class="kt" pointer-events="none">' + (stamps || []).map(stampHTML).join('') + '</g>' + (clip ? '</g>' : '') + (over || '') + '</svg>';
   }
 
   // ---------- region map: a small canvas with one colour per region (painter's order) ----------
   // It finds the visible part of every region: where its number goes in "Numery" (the point farthest from
   // its edges), which regions can't be tapped at all, and which part a brush stroke was drawn on.
-  var RS = 200;
+  // Detailed pictures use a finer map (640) and ids up to 4095 (low byte, high nibble + a check nibble, check byte),
+  // so a blended edge pixel almost never passes for a region.
+  var RS = 200, RSD = 640;
   function encId(i) { return [i & 255, (i * 67 + 13) & 255, (i * 151 + 91) & 255]; }
+  function encId2(i) { return [i & 255, ((i >> 8) << 4) | ((i * 7 + 3) & 15), (i * 151 + 91) & 255]; }
   function raster(p) {
     if (p._ras !== undefined) return p._ras;
     p._ras = null;
-    var its = items(p);
-    if (p.n > 250 || !window.Path2D) return null;
-    var cv = document.createElement('canvas'); cv.width = cv.height = RS;
+    var its = items(p), det = !!p.det, S = det ? RSD : RS, enc = det ? encId2 : encId;
+    if ((!det && p.n > 250) || p.n > 4000 || !window.Path2D) return null;
+    var cv = document.createElement('canvas'); cv.width = cv.height = S;
     var g = cv.getContext('2d');
     if (!g) return null;
-    function col(i) { var e = encId(i); return 'rgb(' + e[0] + ',' + e[1] + ',' + e[2] + ')'; }
-    g.fillStyle = col(0); g.fillRect(0, 0, RS, RS);
-    g.scale(RS / 400, RS / 400);
+    function col(i) { var e = enc(i); return 'rgb(' + e[0] + ',' + e[1] + ',' + e[2] + ')'; }
+    g.fillStyle = col(0); g.fillRect(0, 0, S, S);
+    g.scale(S / 400, S / 400);
     try {
       its.forEach(function (it) {
         var path = new Path2D(it[1]);
         if (it[0] === 'r') { g.fillStyle = col(it.ri + 1); g.fill(path, it[2] ? 'evenodd' : 'nonzero'); }
-        else if (it[0] === 'l') { g.strokeStyle = col(0); g.lineWidth = 2.6; g.lineCap = 'round'; g.stroke(path); }
+        else if (it[0] === 'l') { g.strokeStyle = col(0); g.lineWidth = det ? lineW(p) * 0.87 : 2.6; g.lineCap = 'round'; g.stroke(path); }
         else { g.fillStyle = col(0); g.fill(path); }
       });
     } catch (e) { return null; }
-    var px = g.getImageData(0, 0, RS, RS).data, N = RS * RS, id = new Int16Array(N), k, x, y;
+    var px = g.getImageData(0, 0, S, S).data, N = S * S, id = new Int16Array(N), k, x, y;
     for (k = 0; k < N; k++) {
-      var e = encId(px[k * 4]);
-      id[k] = px[k * 4 + 1] === e[1] && px[k * 4 + 2] === e[2] ? px[k * 4] - 1 : -2;   // -1 ink, -2 a blended edge pixel
+      var r0 = px[k * 4], g0 = px[k * 4 + 1], b0 = px[k * 4 + 2], v0, e;
+      if (det) { v0 = ((g0 >> 4) << 8) | r0; e = encId2(v0); id[k] = g0 === e[1] && b0 === e[2] ? v0 - 1 : -2; }
+      else { e = encId(r0); id[k] = g0 === e[1] && b0 === e[2] ? r0 - 1 : -2; }   // -1 ink, -2 a blended edge pixel
     }
     // distance to the nearest other region (two-pass chamfer)
     var d = new Float32Array(N), D2 = Math.SQRT2;
-    for (y = 0; y < RS; y++) for (x = 0; x < RS; x++) {
-      k = y * RS + x; var v = id[k];
-      d[k] = v < 0 || !x || !y || x === RS - 1 || y === RS - 1 || id[k - 1] !== v || id[k + 1] !== v || id[k - RS] !== v || id[k + RS] !== v ? 0 : 1e9;
+    for (y = 0; y < S; y++) for (x = 0; x < S; x++) {
+      k = y * S + x; var v = id[k];
+      d[k] = v < 0 || !x || !y || x === S - 1 || y === S - 1 || id[k - 1] !== v || id[k + 1] !== v || id[k - S] !== v || id[k + S] !== v ? 0 : 1e9;
     }
-    for (y = 1; y < RS - 1; y++) for (x = 1; x < RS - 1; x++) { k = y * RS + x; if (d[k]) d[k] = Math.min(d[k], d[k - 1] + 1, d[k - RS] + 1, d[k - RS - 1] + D2, d[k - RS + 1] + D2); }
-    for (y = RS - 2; y > 0; y--) for (x = RS - 2; x > 0; x--) { k = y * RS + x; if (d[k]) d[k] = Math.min(d[k], d[k + 1] + 1, d[k + RS] + 1, d[k + RS + 1] + D2, d[k + RS - 1] + D2); }
+    for (y = 1; y < S - 1; y++) for (x = 1; x < S - 1; x++) { k = y * S + x; if (d[k]) d[k] = Math.min(d[k], d[k - 1] + 1, d[k - S] + 1, d[k - S - 1] + D2, d[k - S + 1] + D2); }
+    for (y = S - 2; y > 0; y--) for (x = S - 2; x > 0; x--) { k = y * S + x; if (d[k]) d[k] = Math.min(d[k], d[k + 1] + 1, d[k + S] + 1, d[k + S + 1] + D2, d[k + S - 1] + D2); }
     var lab = [];
     for (k = 0; k < p.n; k++) lab.push({ x: 200, y: 200, d: -1, n: 0 });
     for (k = 0; k < N; k++) {
       var r = id[k];
       if (r < 0 || r >= p.n) continue;
       var L0 = lab[r]; L0.n++;
-      if (d[k] > L0.d) { L0.d = d[k]; L0.x = (k % RS + 0.5) * 400 / RS; L0.y = (Math.floor(k / RS) + 0.5) * 400 / RS; }
+      if (d[k] > L0.d) { L0.d = d[k]; L0.x = (k % S + 0.5) * 400 / S; L0.y = (Math.floor(k / S) + 0.5) * 400 / S; }
     }
-    lab.forEach(function (L1) { L1.d = Math.max(0, L1.d) * 400 / RS; });
-    return (p._ras = { id: id, lab: lab });
+    lab.forEach(function (L1) { L1.d = Math.max(0, L1.d) * 400 / S; });
+    // regions nobody can see or tap (fully behind others, or only a sliver under the lines)
+    var hid = lab.map(function (L1) { return det ? L1.n < 4 || L1.d < 0.75 : L1.n < 6; });
+    return (p._ras = { id: id, lab: lab, S: S, hid: hid });
   }
   function regionAtPt(ras, x, y) {
-    var px = Math.floor(x * RS / 400), py = Math.floor(y * RS / 400);
+    var S = ras.S, px = Math.floor(x * S / 400), py = Math.floor(y * S / 400);
     for (var rr = 0; rr <= 3; rr++) for (var dy = -rr; dy <= rr; dy++) for (var dx = -rr; dx <= rr; dx++) {
       var X = px + dx, Y = py + dy;
-      if (X < 0 || Y < 0 || X >= RS || Y >= RS) continue;
-      var v = ras.id[Y * RS + X];
+      if (X < 0 || Y < 0 || X >= S || Y >= S) continue;
+      var v = ras.id[Y * S + X];
       if (v >= 0) return v;
     }
     return -1;
   }
 
-  // ---------- a finished picture comes alive: every A() group is drawn as its own layer and moves ----------
+  // ---------- a finished picture comes alive: every A() group is its own layer (an SVG of its own, stacked), so
+  // the browser moves whole layers instead of re-drawing hundreds of paths every frame ----------
   function aliveHTML(p, colors, strokes, stamps) {
-    var segs = [], cur = null, ras = raster(p), segOf = [];
+    var segs = [], cur = null, ras = strokes.length || (stamps && stamps.length) ? raster(p) : null, segOf = [], lw = lineW(p);
     items(p).forEach(function (it) {
       var a = it.a || null;
       if (!cur || cur.a !== a) { cur = { a: a, its: [], s: [], t: [] }; segs.push(cur); }
@@ -1767,27 +1810,26 @@
     (stamps || []).forEach(function (t) { segs[segAt(t.x, t.y)].t.push(t); });
     var moving = false, html = segs.map(function (sg, i) {
       var mid = 'kol-am-' + p.id + '-' + i;
-      defsAdd(mid, 'mask', { maskUnits: 'userSpaceOnUse', x: -6, y: -6, width: 412, height: 412 }, maskInner(sg.its));
+      defsAdd(mid, 'mask', { maskUnits: 'userSpaceOnUse', x: -6, y: -6, width: 412, height: 412 }, maskInner(sg.its, lw));
       if (sg.a) moving = true;
-      return '<g' + (sg.a ? ' data-a="' + sg.a.n + '"' : '') + '><g class="af">' + sg.its.map(function (it) {
+      return '<svg xmlns="' + SVGNS + '" viewBox="0 0 400 400"' + (sg.a ? ' data-a="' + sg.a.n + '"' : '') + '><g class="af">' + sg.its.map(function (it) {
         if (it[0] === 'r') return regionHTML(it, colors.charAt(it.ri));
         return it[0] === 'w' ? '<path d="' + it[1] + '" fill="#fff"/>' : '';
       }).join('') + '</g><g fill="none" stroke-linecap="round" stroke-linejoin="round">' + sg.s.map(strokeHTML).join('') + '</g>' +
-        '<rect x="-6" y="-6" width="412" height="412" fill="' + INK + '" mask="url(#' + mid + ')"/>' + sg.t.map(stampHTML).join('') + '</g>';
+        '<rect x="-6" y="-6" width="412" height="412" fill="' + INK + '" mask="url(#' + mid + ')"/>' + sg.t.map(stampHTML).join('') + '</svg>';
     }).join('');
-    if (!moving) html = '<g data-a="breathe">' + html + '</g>';
+    if (!moving) html = '<div class="kol-al" data-a="breathe">' + html + '</div>';
     var R2 = rng(hashStr(p.id)), sp = '';
     for (var i = 0; i < 8; i++) sp += '<path class="ka-spk" style="animation-delay:' + (i * 0.41).toFixed(2) + 's" d="' + star(24 + R2() * 352, 24 + R2() * 352, 10, 2.8, 4) + '" fill="#fff" stroke="' + GOLD + '" stroke-width="1.6"/>';
-    return '<svg xmlns="' + SVGNS + '" viewBox="0 0 400 400" class="kol-alive" aria-hidden="true">' + html + '<g pointer-events="none">' + sp + '</g></svg>';
+    return '<div class="kol-alive" aria-hidden="true">' + html + '<svg xmlns="' + SVGNS + '" viewBox="0 0 400 400" pointer-events="none">' + sp + '</svg></div>';
   }
   // origins come from the real size of each moving part (sway and hop turn around the bottom)
-  function startAlive(svg) {
-    [].forEach.call(svg.querySelectorAll('[data-a]'), function (g, i) {
+  function startAlive(box) {
+    [].forEach.call(box.querySelectorAll('[data-a]'), function (g, i) {
       var n = g.getAttribute('data-a'), b = { x: 0, y: 0, width: 400, height: 400 };
       if (n !== 'breathe') { try { b = (g.querySelector('.af') || g).getBBox(); } catch (e) {} }
       var oy = n === 'sway' || n === 'hop' ? b.y + b.height : b.y + b.height / 2;
-      g.style.transformBox = 'view-box';
-      g.style.transformOrigin = f(b.x + b.width / 2) + 'px ' + f(oy) + 'px';
+      g.style.transformOrigin = f((b.x + b.width / 2) / 4) + '% ' + f(oy / 4) + '%';
       g.style.animationDelay = (-(i * 0.7) % 3).toFixed(2) + 's';
       g.classList.add('ka-' + n);
     });
@@ -1815,6 +1857,8 @@
     plus: ic('<circle cx="13" cy="13" r="9" fill="#fff"/><path d="M20 20l8 8M9 13h8M13 9v8"/>'),
     minus: ic('<circle cx="13" cy="13" r="9" fill="#fff"/><path d="M20 20l8 8M9 13h8"/>'),
     fit: ic('<path d="M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7"/>'),
+    mag: ic('<circle cx="13" cy="13" r="8.5" fill="#fff"/><path d="M19.5 19.5l8 8"/>', '<circle cx="13" cy="13" r="3" fill="#e8459a" stroke="none"/>'),
+    find: ic('<circle cx="13" cy="13" r="9" fill="#fff"/><path d="M20 20l8 8"/>', '<path d="M13 7.5l1.6 3.6 3.9.4-2.9 2.6.8 3.8-3.4-2-3.4 2 .8-3.8-2.9-2.6 3.9-.4z" fill="#e3a008" stroke="none"/>'),
     check: ic('<path d="M6 17l6 6L26 8"/>'),
     lock: ic('<rect x="7" y="14" width="18" height="14" rx="3" fill="#fff"/><path d="M11 14v-4a5 5 0 0 1 10 0v4"/>'),
     next: ic('<path d="M12 6l10 10-10 10"/>'),
@@ -1838,7 +1882,7 @@
     '.kol-tab{flex:1;min-width:0;min-height:48px;border:3px solid ' + INK + ';border-radius:16px;background:#fff;font-size:1.25rem;padding:0 4px;box-shadow:0 3px 0 rgba(29,47,111,.2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.kol-tab.on{background:#ffe9a8}',
     '@media (max-width:420px){.kol-tab{font-size:1.08rem;border-width:2.5px}}',
-    '.kol-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}',
+    '.kol-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}',
     '.kol-card{position:relative;background:#fff;border:3px solid ' + INK + ';border-radius:18px;padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:left;box-shadow:0 4px 0 rgba(29,47,111,.2)}',
     '.kol-card:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(29,47,111,.2)}',
     '.kol-card>svg{width:100%;height:auto;aspect-ratio:1;border-bottom:3px solid ' + INK + '}',
@@ -1890,6 +1934,23 @@
     '@keyframes kolpulse{50%{transform:scale(1.1)}}',
     '.kol-area{position:relative;min-height:0;overflow:hidden;touch-action:none;background:#efe6d6}',
     '.kol-area>svg{position:absolute;inset:0;width:100%;height:100%}',
+    '.kol-cam{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform}',
+    '.kol-cam>svg{position:absolute;display:block}',
+    '.kol-mini{position:absolute;left:8px;top:8px;border:2.5px solid ' + INK + ';border-radius:10px;background:#fff;box-shadow:0 2px 0 rgba(29,47,111,.3);cursor:pointer;touch-action:none}',
+    '.kol-mini[hidden]{display:none}',
+    '.kol-find{background:#fff6d6}',
+    '.kol-ping{transform-box:fill-box;transform-origin:center;animation:kolping 1.4s ease-out forwards}',
+    '@keyframes kolping{0%{transform:scale(2.2);opacity:0}25%{transform:scale(1);opacity:1}60%{opacity:1}100%{transform:scale(1.25);opacity:0}}',
+    '.kol-tt b{display:flex;gap:6px;align-items:baseline}.kol-tt b span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}',
+    '.kol-cnt{color:' + MUTED + ';font-size:.95rem;white-space:nowrap}',
+    '.kol-cname small{color:' + MUTED + ';font-size:1rem}',
+    '.kol-det{position:absolute;top:8px;left:8px;background:#fff;border:2.5px solid ' + INK + ';border-radius:999px;padding:1px 8px 1px 3px;font-size:1.02rem;display:flex;align-items:center;gap:1px}',
+    '.kol-det svg{width:20px;height:20px}',
+    '.kol-var{display:flex;gap:4px;padding:0 6px 7px}',
+    '.kol-var i{flex:1;min-width:0;font-style:normal;text-align:center;border:2px solid ' + INK + ';border-radius:999px;font-size:.88rem;line-height:1.1;padding:3px 2px;background:#fff;display:flex;align-items:center;justify-content:center;gap:1px;white-space:nowrap;overflow:hidden}',
+    '.kol-var i:first-child{flex:none;padding:3px 9px}',
+    '.kol-var i.on{background:#ffe9a8;box-shadow:inset 0 0 0 2px ' + GOLD + '}',
+    '.kol-var svg{width:16px;height:16px;flex:none}',
     '.kol-zoom{position:absolute;right:8px;bottom:6px;display:flex;gap:6px}',
     '.kol-zoom .kol-ib,.kol-mir{box-shadow:0 2px 0 rgba(29,47,111,.3)}',
     '.kol-mir{position:absolute;left:8px;bottom:6px;height:44px;border:2.5px solid ' + INK + ';border-radius:14px;background:#fff;display:flex;align-items:center;gap:3px;padding:0 9px 0 5px;font-size:1.05rem}',
@@ -1943,7 +2004,8 @@
     '.kol-view{position:absolute;inset:0;z-index:15;background:rgba(29,47,111,.4);display:flex;align-items:center;justify-content:center;padding:12px}',
     '.kol-vcard{background:#fff;border:3px solid ' + INK + ';border-radius:22px;padding:12px;width:100%;max-width:min(560px,calc((100vh - 230px) + 120px));display:flex;flex-direction:column;gap:8px;align-items:stretch;max-height:100%;overflow-y:auto}',
     '.kol-vnav{display:flex;align-items:center;gap:6px}',
-    '.kol-vnav>svg{flex:1;min-width:0;width:100%;height:auto;aspect-ratio:1;border:3px solid ' + INK + ';border-radius:12px;background:#fff}',
+    '.kol-vnav>.kol-alive{flex:1;min-width:0;width:100%;aspect-ratio:1;border:3px solid ' + INK + ';border-radius:12px;background:#fff;position:relative;overflow:hidden}',
+    '.kol-alive>svg,.kol-al,.kol-al>svg{position:absolute;inset:0;width:100%;height:100%}',
     '.kol-vnav .kol-ib{width:38px;height:56px;padding:3px}',
     '.kol-vnav .kol-ib[disabled]{visibility:hidden}',
     '.kol-vcard h3{margin:0;font-weight:400;font-size:1.5rem;text-align:center;line-height:1.1}',
@@ -1982,7 +2044,7 @@
     '@keyframes katw{50%{opacity:.3}}',
     '@keyframes kabr{50%{transform:scale(1.03)}}',
     '@keyframes kaspk{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1) rotate(45deg)}}',
-    '@media (prefers-reduced-motion:reduce){.kol-done.pulse,.kol-flash,.kol-dn,.kol-wrong,[class*="ka-"]{animation:none}}'
+    '@media (prefers-reduced-motion:reduce){.kol-done.pulse,.kol-flash,.kol-dn,.kol-wrong,.kol-ping,[class*="ka-"]{animation:none}}'
   ].join('\n');
 
   NG.register('kolorowanka', {
@@ -2007,7 +2069,10 @@
       { id: 'd3', stat: 'daily', at: 3, tier: 1, text: '3 obrazki dnia' },
       { id: 'd14', stat: 'daily', at: 14, tier: 3, text: '14 obrazków dnia' },
       { id: 'r5', stat: 'draw', at: 5, tier: 1, text: '5 rysunków' },
-      { id: 'fr', stat: 'frac', at: FRACTALS.length, tier: 3, text: 'Wszystkie fraktale' }
+      { id: 'fr', stat: 'frac', at: FRACTALS.length, tier: 3, text: 'Wszystkie fraktale' },
+      { id: 'z1', stat: 'det', at: 1, tier: 1, text: 'Pierwszy szczegółowy obrazek' },
+      { id: 'z5', stat: 'det', at: 5, tier: 2, text: '5 szczegółowych obrazków' },
+      { id: 'z15', stat: 'det', at: 15, tier: 3, text: '15 szczegółowych obrazków' }
     ],
     quests: [
       { id: 'pic', stat: 'done', n: [1, 2], text: 'Pokoloruj {n} {obrazek} w Kolorowance', forms: ['obrazek', 'obrazki', 'obrazków'] },
@@ -2029,9 +2094,11 @@
       { id: 'mirror', emoji: '🦋', name: 'Lustrzany rysunek' },
       { id: 'glitter', emoji: '✨', name: 'Brokat' },
       { id: 'draw', emoji: '🎨', name: 'Mój rysunek' },
-      { id: 'pack', emoji: '📦', name: 'Cała paczka' }
+      { id: 'pack', emoji: '📦', name: 'Cała paczka' },
+      { id: 'zoom', emoji: '🔍', name: 'Wielki zoom' },
+      { id: 'det', emoji: '🧩', name: 'Szczegółowy obrazek' }
     ],
-    _test: { PICS: PICS, DRAW: DRAW, PACKS: PACKS, items: items, nRegions: nRegions, encStroke: encStroke, decStroke: decStroke, encStamp: encStamp, decStamp: decStamp, codeChar: codeChar, decode: decode, picById: picById, mandalaItems: mandalaItems, FRACTALS: FRACTALS, fractalItems: fractalItems, dayId: dayId, raster: raster },
+    _test: { PICS: PICS, DRAW: DRAW, PACKS: PACKS, items: items, nRegions: nRegions, encStroke: encStroke, decStroke: decStroke, encStamp: encStamp, decStamp: decStamp, codeChar: codeChar, decode: decode, picById: picById, mandalaItems: mandalaItems, FRACTALS: FRACTALS, fractalItems: fractalItems, dayId: dayId, raster: raster, VARS: VARS, PB: PB, ed: function () { return testEd; } },
 
     mount: function (el, ctx) {
       var state = ctx.load({ own: [], work: {}, gal: [], fin: {} });
@@ -2065,6 +2132,7 @@
       el.appendChild(root);
       DEFS = defs; made = {};
       ensureBase();
+      defsAdd('kol-clip', 'clipPath', {}, '<rect x="-2" y="-2" width="404" height="404"/>');
       defsAdd('kol-hl', 'pattern', { patternUnits: 'userSpaceOnUse', width: 10, height: 10 }, '<rect width="10" height="10" fill="#fff"/><path d="M-2 2L2 -2M0 10L10 0M8 12L12 8" stroke="#bfc6da" stroke-width="2.6"/>');
 
       var view = null;            // current screen node
@@ -2073,17 +2141,28 @@
       var tool = 'fill', pat = 0, col = 0, size = 1, stampK = 0;
       var SIZES = [5, 11, 22], STSIZE = [13, 22, 34];
 
-      function owned(p) { return !!(p.free || p.daily || state.own.indexOf(p.id) >= 0); }
+      function owned(p) { if (p.base) p = PB[p.base]; return !!(p.free || p.daily || state.own.indexOf(p.id) >= 0); }
+      // a picture is done when it or its detailed variant is
+      function doneAny(p) { return finished(p) || !!(p.vari && finished(p.vari)); }
+      function numDoneAny(p) { return !!(state.nd[p.id] || (p.vari && state.nd[p.vari.id])); }
+      // the variant shown on a card (Łatwy / Szczegółowy), remembered per picture
+      function varOn(p) { return !!(p.vari && state.opt.sv && state.opt.sv[p.id]); }
+      function shown(p) { return varOn(p) ? p.vari : p; }
+      function detDone(p) {
+        if (!p.det) return;
+        ctx.stat('det', 1);
+        ctx.sticker('det');
+      }
       function workOf(p) {
         var w = state.work[p.id] || {};
         return { c: fixColors(p, w.c), s: decList(w.s, decStroke), t: decList(w.t, decStamp) };
       }
       // color-by-number progress: only right colours count; regions nobody can see or tap are filled at once
       function numOf(p) {
-        var s = fixColors(p, state.num[p.id]), ras = raster(p), out = '';
+        var s = fixColors(p, state.num[p.id]), ras = p.det ? p._ras : raster(p), out = '';   // detailed: the map is made when the editor opens (menus stay fast)
         for (var i = 0; i < p.n; i++) {
           var want = codeChar(0, p.ref[i]);
-          out += s.charAt(i) === want || (ras && ras.lab[i].n < 6) ? want : '.';
+          out += s.charAt(i) === want || (ras && ras.hid[i]) ? want : '.';
         }
         return out;
       }
@@ -2117,14 +2196,16 @@
         ctx.sticker('day');
       }
       function checkPack(p) {
+        if (p.base) p = PB[p.base];
         if (!p.pack) return;
         var list = packPics(p.pack);
-        if (list.length && list.every(finished)) ctx.sticker('pack');
+        if (list.length && list.every(doneAny)) ctx.sticker('pack');
       }
       // medal for colouring every fractal (free colouring or Numery)
       function fracStat(p) {
+        if (p.base) p = PB[p.base];
         if (p.pack !== 'fraktale') return;
-        ctx.stat('frac', packPics('fraktale').filter(function (q) { return state.fin[q.id] || state.nd[q.id]; }).length, 'max');
+        ctx.stat('frac', packPics('fraktale').filter(function (q) { return doneAny(q) || numDoneAny(q); }).length, 'max');
       }
       function btnEl(cls, html, fn) { var b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html; if (fn) b.onclick = fn; return b; }
       function div(cls, parent) { var d = document.createElement('div'); d.className = cls; if (parent) parent.appendChild(d); return d; }
@@ -2169,19 +2250,36 @@
         inner.appendChild(h);
         return div('kol-grid', inner);
       }
-      function picCard(p, mode) {
-        var own = owned(p), w, done;
+      // a card; pictures with a detailed variant get a "Łatwy / Szczegółowy" switch (the card shows the chosen one)
+      function picCard(base, mode) {
+        var p = shown(base), own = owned(base), w, done;
         if (mode === 'num') { w = { c: own ? numOf(p) : blank(p), s: [], t: [] }; done = !!state.nd[p.id]; }
         else { w = own ? workOf(p) : { c: blank(p), s: [], t: [] }; done = finished(p); }
         var dotsFirst = mode !== 'num' && p.dots && !state.dots[p.id];
         var thumb = dotsFirst ? dotsSVG(p, 0, 'aria-hidden="true"') : svgHTML(p, w.c, w.s, 'aria-hidden="true"', null, w.t);
         var n = nRegions(p), cnt = colored(w.c);
+        var tog = base.vari ? '<span class="kol-var"><i data-var="0"' + (p === base ? ' class="on"' : '') + '>Łatwy</i><i data-var="1"' + (p !== base ? ' class="on"' : '') + '>' + ICON.mag + 'Szczegółowy</i></span>' : '';
         var b = btnEl('kol-card' + (own ? '' : ' lock'), thumb +
           (p.mirror && !cnt && !(w.t && w.t.length) && !(w.s && w.s.length) ? '<span class="kol-mirb">' + ICON.mir[p.mirror] + '</span>' : '') +
-          (own ? (done ? '<span class="kol-badge ok">' + ICON.check + '</span>' : p.free && !p.draw && !cnt ? '<span class="kol-badge free">gratis</span>' : '') : '<span class="kol-badge">' + ICON.lock + PRICE + ' ★</span>') +
-          '<span class="nm"><span></span>' + (own ? '<small>' + (dotsFirst ? (p.dots.length / 2) + ' kropek' : p.draw ? '' : cnt + '/' + n) + '</small>' : '<b>' + PRICE + ' ★</b>') + '</span>',
-          function () { if (own) { ctx.sfx('open'); openPic(p, mode); } else askBuy(p, mode); });
+          (p.det ? '<span class="kol-det" title="Szczegółowy: ' + n + ' pól">' + ICON.mag + n + '</span>' : '') +
+          (own ? (done ? '<span class="kol-badge ok">' + ICON.check + '</span>' : base.free && !p.draw && !cnt ? '<span class="kol-badge free">gratis</span>' : '') : '<span class="kol-badge">' + ICON.lock + PRICE + ' ★</span>') +
+          '<span class="nm"><span></span>' + (own ? '<small>' + (dotsFirst ? (p.dots.length / 2) + ' kropek' : p.draw ? '' : cnt + '/' + n) + '</small>' : '<b>' + PRICE + ' ★</b>') + '</span>' + tog,
+          function (e) {
+            var vb = e && e.target && e.target.closest ? e.target.closest('[data-var]') : null;
+            if (vb) {
+              var on = vb.getAttribute('data-var') === '1';
+              if (on !== varOn(base)) {
+                if (!state.opt.sv || typeof state.opt.sv !== 'object') state.opt.sv = {};
+                if (on) state.opt.sv[base.id] = 1; else delete state.opt.sv[base.id];
+                persist(); ctx.sfx('swap');
+                b.replaceWith(picCard(base, mode));
+              }
+              return;
+            }
+            if (own) { ctx.sfx('open'); openPic(p, mode); } else askBuy(base, mode, p);
+          });
         b.setAttribute('data-pic', p.id);
+        if (base.vari) b.setAttribute('data-base', base.id);
         b.querySelector('.nm span').textContent = p.name;
         return b;
       }
@@ -2206,7 +2304,7 @@
         dayBanner(inner, 'free');
         chipsRow(inner, PACKS);
         PACKS.forEach(function (pk) {
-          var list = packPics(pk.id), grid = sectionHead(inner, pk, list, finished);
+          var list = packPics(pk.id), grid = sectionHead(inner, pk, list, doneAny);
           list.forEach(function (p) { grid.appendChild(picCard(p, 'free')); });
         });
         var note = document.createElement('p'); note.className = 'kol-note';
@@ -2226,7 +2324,7 @@
         PACKS.forEach(function (pk) {
           var list = packPics(pk.id).filter(hasRef);
           if (!list.length) return;
-          var grid = sectionHead(inner, pk, list, function (p) { return !!state.nd[p.id]; });
+          var grid = sectionHead(inner, pk, list, numDoneAny);
           list.forEach(function (p) { grid.appendChild(picCard(p, 'num')); });
         });
       }
@@ -2254,11 +2352,14 @@
       }
       function galList() { return state.gal.filter(function (g) { return picById(g.p); }).reverse(); }
 
-      function askBuy(p, mode) {
+      // p: the picture to buy; target: the variant to open afterwards (the detailed one comes with the simple one)
+      function askBuy(p, mode, target) {
         ctx.sfx('tap');
+        target = target || p;
+        var first = target.det ? 'Szczegółowy obrazek: ' + nRegions(target) + ' pól. Powiększaj palcami i maluj małe pola.' : p.dots ? 'Połącz kropki i pokoloruj ten obrazek.' : p.fr ? 'Fraktal: ten sam kształt powtarza się, coraz mniejszy.' : 'Kup ten obrazek do kolorowania.';
         showPanel({
           title: p.name,
-          lines: [p.dots ? 'Połącz kropki i pokoloruj ten obrazek.' : p.fr ? 'Fraktal: ten sam kształt powtarza się, coraz mniejszy.' : 'Kup ten obrazek do kolorowania.', { text: 'Będzie twój na zawsze' + (hasRef(p) ? ', też w Numerach.' : '.'), muted: true }],
+          lines: [first, { text: 'Będzie twój na zawsze' + (p.vari ? ', łatwy i szczegółowy' : '') + (hasRef(p) ? ', też w Numerach.' : '.'), muted: true }],
           price: PRICE, button: 'Kup', note: 'obrazek ' + p.name,
           onPlay: function () {
             panel = null;
@@ -2269,7 +2370,7 @@
             var cnt = PICS.filter(owned).length;
             ctx.stat('owned', cnt, 'max');
             if (cnt === PICS.length) ctx.sticker('all');
-            openPic(p, mode);
+            openPic(target, mode);
           },
           secondary: [{ label: 'Nie teraz', onClick: function () { panel = null; } }]
         });
@@ -2432,23 +2533,31 @@
         o = o || {};
         closePanel();
         var num = o.mode === 'num' && hasRef(p), w = workOf(p);
+        if (p.det || num) raster(p);
         ed = { p: p, mode: num ? 'num' : 'free', colors: num ? numOf(p) : w.c, strokes: num ? [] : w.s, stamps: num ? [] : w.t, undo: [], regionEls: [], n: nRegions(p), cheered: false, mirror: p.mirror || 0 };
         if (o.undo) ed.undo.push(o.undo);
+        // detailed pictures: regions hidden behind others don't count (and Numery fills them at once)
+        ed.ras = p.det || num ? raster(p) : null;
+        ed.hid = p.det && ed.ras ? ed.ras.hid : null;
+        ed.need = ed.n;
+        if (ed.hid) ed.hid.forEach(function (h) { if (h) ed.need--; });
         if (num) numSetup();
         if (!num && p.draw) tool = tool === 'fill' ? 'brush' : tool;
         var box = div('kol-ed');
-        var over = num ? numLabelsHTML() : '<g class="kol-guide" pointer-events="none" fill="none" stroke="' + LVL + '" stroke-width="1.6" stroke-dasharray="6 6" opacity=".55"><path d="M200 -10V410"/><path d="M-10 200H410"/></g>';
+        var over = (num ? numLabelsHTML() : '<g class="kol-guide" pointer-events="none" fill="none" stroke="' + LVL + '" stroke-width="1.6" stroke-dasharray="6 6" opacity=".55"><path d="M200 -10V410"/><path d="M-10 200H410"/></g>') + '<g class="kol-pings" pointer-events="none"></g>';
         box.innerHTML =
           '<div class="kol-top">' +
             '<button type="button" class="kol-ib" data-a="back" aria-label="Wróć do obrazków">' + ICON.back + '</button>' +
-            '<div class="kol-tt"><b></b><span class="kol-bar"><i></i></span></div>' +
+            '<div class="kol-tt"><b><span></span><small class="kol-cnt"></small></b><span class="kol-bar"><i></i></span></div>' +
             '<button type="button" class="kol-ib" data-a="clear" aria-label="Od nowa">' + ICON.trash + '</button>' +
             '<button type="button" class="kol-ib" data-a="undo" aria-label="Cofnij"' + (num ? ' hidden' : '') + '>' + ICON.undo + '</button>' +
             '<button type="button" class="kol-done" data-a="done"' + (num ? ' hidden' : '') + '>' + ICON.check + 'Gotowe</button>' +
           '</div>' +
-          '<div class="kol-area">' + svgHTML(p, ed.colors, ed.strokes, 'class="kol-pic"', 'kol-me-' + p.id, ed.stamps, over) +
+          '<div class="kol-area"><div class="kol-cam">' + svgHTML(p, ed.colors, ed.strokes, 'class="kol-pic" preserveAspectRatio="none"', 'kol-me-' + p.id, ed.stamps, over, true) + '</div>' +
+            '<canvas class="kol-mini" hidden aria-label="Mapa obrazka"></canvas>' +
             (num ? '' : '<button type="button" class="kol-mir" data-a="mir"></button>') +
-            '<div class="kol-zoom"><button type="button" class="kol-ib" data-a="zin" aria-label="Powiększ">' + ICON.plus + '</button>' +
+            '<div class="kol-zoom">' + (p.draw ? '' : '<button type="button" class="kol-ib kol-find" data-a="find" aria-label="Znajdź puste pole">' + ICON.find + '</button>') +
+            '<button type="button" class="kol-ib" data-a="zin" aria-label="Powiększ">' + ICON.plus + '</button>' +
             '<button type="button" class="kol-ib" data-a="zout" aria-label="Pomniejsz">' + ICON.minus + '</button>' +
             '<button type="button" class="kol-ib" data-a="zfit" aria-label="Cały obrazek">' + ICON.fit + '</button></div>' +
           '</div>' +
@@ -2464,20 +2573,27 @@
             '<div class="kol-pats"></div>' +
             '<div class="kol-pal"></div>') +
           '</div>';
-        box.querySelector('.kol-tt b').textContent = p.name + (num ? ' · numery' : '');
+        box.querySelector('.kol-tt b span').textContent = p.name + (num ? ' · numery' : '');
         setView(box);
         ed.box = box;
         ed.area = box.querySelector('.kol-area');
-        ed.svg = ed.area.querySelector('svg');
+        ed.cam = box.querySelector('.kol-cam');
+        ed.svg = ed.cam.querySelector('svg');
         ed.brushG = ed.svg.querySelector('.kb');
         ed.stampG = ed.svg.querySelector('.kt');
+        ed.pings = ed.svg.querySelector('.kol-pings');
         [].forEach.call(ed.svg.querySelectorAll('[data-r]'), function (e) { ed.regionEls[+e.getAttribute('data-r')] = e; });
         ed.strokeEls = [].slice.call(ed.brushG.children);
         ed.bar = box.querySelector('.kol-bar i');
+        ed.cnt = box.querySelector('.kol-cnt');
         ed.doneBtn = box.querySelector('.kol-done');
         ed.undoBtn = box.querySelector('[data-a="undo"]');
         ed.mask = defs.querySelector('#kol-me-' + p.id);
+        ed.mini = box.querySelector('.kol-mini');
         ed.view = { z: 1, cx: 200, cy: 200, k: 1, W: 0, H: 0, sx: 0, sy: 0 };
+        ed.rv = { z: 1, cx: 200, cy: 200, t: 0 };
+        ed.zmax = p.det ? ZDET : ZMAX;
+        ed.seen = [];
 
         if (num) numCtrl();
         else {
@@ -2511,9 +2627,11 @@
         }
         box.querySelector('[data-a="back"]').onclick = function () { ctx.sfx('close'); showMenu(ed && ed.mode === 'num' ? 'num' : p.draw ? 'draw' : 'pics', true); };
         box.querySelector('[data-a="clear"]').onclick = askClear;
-        box.querySelector('[data-a="zin"]').onclick = function () { zoomBy(1.6); ctx.sfx('tap'); };
-        box.querySelector('[data-a="zout"]').onclick = function () { zoomBy(1 / 1.6); ctx.sfx('tap'); };
-        box.querySelector('[data-a="zfit"]').onclick = function () { ed.view.z = 1; ed.view.cx = 200; ed.view.cy = 200; applyView(); ctx.sfx('tap'); };
+        box.querySelector('[data-a="zin"]').onclick = function () { zoomBy(2); ctx.sfx('tap'); };
+        box.querySelector('[data-a="zout"]').onclick = function () { zoomBy(0.5); ctx.sfx('tap'); };
+        box.querySelector('[data-a="zfit"]').onclick = function () { flyTo(1, 200, 200); ctx.sfx('tap'); };
+        var fb = box.querySelector('[data-a="find"]');
+        if (fb) fb.onclick = function () { findLeft(); };
 
         var a = ed.area;
         a.addEventListener('pointerdown', onDown);
@@ -2521,6 +2639,8 @@
         a.addEventListener('pointerup', onUp);
         a.addEventListener('pointercancel', onCancel);
         a.addEventListener('wheel', onWheel, { passive: false });
+        a.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        ed.mini.addEventListener('pointerdown', onMini);
         ro = new ResizeObserver(function () { measure(); });
         ro.observe(a);
         measure();
@@ -2558,9 +2678,17 @@
           gd.lastChild.style.display = ed.mirror === 2 ? '' : 'none';
         }
       }
+      // coloured regions that count (detailed pictures leave out the ones nobody can see)
+      function visColored() {
+        if (!ed.hid) return colored(ed.colors);
+        var n = 0;
+        for (var i = 0; i < ed.n; i++) if (!ed.hid[i] && ed.colors.charAt(i) !== '.') n++;
+        return n;
+      }
       function syncProgress() {
-        var n = colored(ed.colors);
-        ed.bar.style.width = (n / ed.n * 100).toFixed(1) + '%';
+        var n = visColored();
+        ed.bar.style.width = (n / ed.need * 100).toFixed(1) + '%';
+        ed.cnt.textContent = ed.p.draw ? '' : n + '/' + ed.need;
         if (ed.mode === 'num') return;
         ed.undoBtn.disabled = !ed.undo.length;
         if (ed.p.draw) {
@@ -2569,7 +2697,7 @@
           ed.doneBtn.classList.toggle('pulse', false);
           return;
         }
-        var full = n === ed.n;
+        var full = n === ed.need;
         ed.doneBtn.classList.toggle('pulse', full && state.fin[ed.p.id] !== curSig());
         if (full && !ed.cheered) { ed.cheered = true; ctx.sfx('star'); ctx.toast('Wszystko pokolorowane! Naciśnij „Gotowe”.'); }
         if (!full) ed.cheered = false;
@@ -2577,6 +2705,9 @@
       function curSig() { return sigOf(ed.colors, ed.strokes.map(encStroke), ed.stamps.map(encStamp)); }
 
       // ---------- view (zoom / pan) ----------
+      // ed.view is what the child sees now; ed.rv is what the SVG was last drawn for. The SVG is drawn with a
+      // margin around the area; while a gesture runs only the layer (.kol-cam) is moved and scaled, and the SVG
+      // is drawn again (sharp) when the gesture stops, the margin runs out, or the scale drifts too far.
       function measure() {
         if (!ed) return;
         var r = ed.area.getBoundingClientRect();
@@ -2585,37 +2716,176 @@
         var reserve = Math.max(0, Math.min(54, r.height - r.width * 0.97)), hu = r.height - reserve;
         v.k = Math.max(0.1, Math.min(r.width, hu) / 400 * 0.97);
         v.sx = r.width / 2; v.sy = hu / 2;
-        applyView();
+        ed.mx = Math.round(v.W * 0.5); ed.my = Math.round(v.H * 0.5);
+        var st = ed.svg.style;
+        st.left = -ed.mx + 'px'; st.top = -ed.my + 'px'; st.width = (v.W + 2 * ed.mx) + 'px'; st.height = (v.H + 2 * ed.my) + 'px';
+        var ms = Math.round(Math.max(76, Math.min(130, Math.min(v.W, v.H) * 0.26)));
+        if (ed.miniS !== ms) { ed.miniS = ms; ed.mini.style.width = ed.mini.style.height = ms + 'px'; ed.miniBase = null; }
+        render();
       }
-      function vb() { var v = ed.view; return { w: v.W / (v.k * v.z), h: v.H / (v.k * v.z) }; }
       function clampView() {
         var v = ed.view;
-        v.z = Math.max(1, Math.min(ZMAX, v.z));
+        v.z = Math.max(1, Math.min(ed.zmax, v.z));
         var u = v.k * v.z, lo = Math.min(v.sx / u, 200), hi = Math.max(400 - (v.W - v.sx) / u, 200);
         v.cx = Math.max(lo, Math.min(hi, v.cx));
         lo = Math.min(v.sy / u, 200); hi = Math.max(400 - (v.H - v.sy) / u, 200);
         v.cy = Math.max(lo, Math.min(hi, v.cy));
       }
+      function render() {
+        if (!ed || !ed.view.W) return;
+        clampView();
+        var v = ed.view, r = ed.rv, u = v.k * v.z;
+        r.z = v.z; r.cx = v.cx; r.cy = v.cy; r.t = Date.now(); ed.nRender = (ed.nRender || 0) + 1;
+        ed.svg.setAttribute('viewBox', (v.cx - (v.sx + ed.mx) / u).toFixed(3) + ' ' + (v.cy - (v.sy + ed.my) / u).toFixed(3) + ' ' + ((v.W + 2 * ed.mx) / u).toFixed(3) + ' ' + ((v.H + 2 * ed.my) / u).toFixed(3));
+        ed.cam.style.transform = '';
+        if (ed.mask) ed.mask.style.setProperty('--zs', (1 / Math.pow(v.z, 0.6)).toFixed(3));
+        if (ed.mode === 'num') { numLOD(); hlScale(); }
+        if (v.z >= 7.9 && !ed.zoomSt) { ed.zoomSt = true; ctx.sticker('zoom'); }
+        miniShow();
+      }
+      // the layer follows the view at once; a fresh drawing only when needed
       function applyView() {
         if (!ed || !ed.view.W) return;
         clampView();
-        var v = ed.view, s = vb();
-        if (ed.mask) ed.mask.style.setProperty('--zs', (1 / Math.pow(v.z, 0.6)).toFixed(3));
-        ed.svg.setAttribute('viewBox', f(v.cx - v.sx / (v.k * v.z)) + ' ' + f(v.cy - v.sy / (v.k * v.z)) + ' ' + f(s.w) + ' ' + f(s.h));
+        if (!ed.gest) { render(); return; }
+        var v = ed.view, r = ed.rv, sc = v.z / r.z, u = v.k * v.z;
+        var tx = v.sx * (1 - sc) + (r.cx - v.cx) * u, ty = v.sy * (1 - sc) + (r.cy - v.cy) * u;
+        ed.cam.style.transform = 'translate(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px) scale(' + sc.toFixed(4) + ')';
+        miniShow();
+        // the drawn part (with its margin) in area pixels now, and the part of the picture that must be on screen
+        var x0 = -ed.mx * sc + tx, x1 = (v.W + ed.mx) * sc + tx, y0 = -ed.my * sc + ty, y1 = (v.H + ed.my) * sc + ty;
+        var px0 = Math.max(0, v.sx - v.cx * u), px1 = Math.min(v.W, v.sx + (400 - v.cx) * u), py0 = Math.max(0, v.sy - v.cy * u), py1 = Math.min(v.H, v.sy + (400 - v.cy) * u);
+        var lost = x0 > px0 + 1 || x1 < px1 - 1 || y0 > py0 + 1 || y1 < py1 - 1, blur = ed.gest !== 'fly' && (sc > 1.8 || sc < 0.6);
+        if ((lost || blur) && Date.now() - r.t > 140) render();
       }
+      function gestEnd() { if (ed && ed.gest) { ed.gest = false; render(); } }
       function toPic(cx, cy) {
         var v = ed.view, r = ed.area.getBoundingClientRect(), u = v.k * v.z;
         return { x: v.cx + (cx - r.left - v.sx) / u, y: v.cy + (cy - r.top - v.sy) / u };
       }
       function zoomAt(z, clientX, clientY) {
         var v = ed.view, r = ed.area.getBoundingClientRect(), p = toPic(clientX, clientY);
-        v.z = Math.max(1, Math.min(ZMAX, z));
+        v.z = Math.max(1, Math.min(ed.zmax, z));
         v.cx = p.x - (clientX - r.left - v.sx) / (v.k * v.z);
         v.cy = p.y - (clientY - r.top - v.sy) / (v.k * v.z);
         applyView();
       }
-      function zoomBy(m) { var r = ed.area.getBoundingClientRect(); zoomAt(ed.view.z * m, r.left + ed.view.sx, r.top + ed.view.sy); }
-      function onWheel(e) { e.preventDefault(); zoomAt(ed.view.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); }
+      // a smooth flight to zoom z centred on (cx, cy)
+      var flyRaf = 0;
+      function flyTo(z, cx, cy, ms, done) {
+        if (!ed) return;
+        cancelAnimationFrame(flyRaf);
+        var v = ed.view, z0 = v.z, x0 = v.cx, y0 = v.cy, t0 = 0, dur = reduce ? 1 : ms || 320, myEd = ed;
+        z = Math.max(1, Math.min(ed.zmax, z));
+        ed.gest = 'fly';
+        function step(now) {
+          if (ed !== myEd) return;
+          if (!t0) t0 = now;
+          var t = Math.min(1, (now - t0) / dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          var zz = z0 * Math.pow(z / z0, e);
+          // the centre moves with the zoom change, so the flight looks straight on screen
+          var k = Math.abs(z - z0) < 1e-6 ? e : (1 / z0 - 1 / zz) / (1 / z0 - 1 / z);
+          v.z = zz; v.cx = x0 + (cx - x0) * k; v.cy = y0 + (cy - y0) * k;
+          if (t < 1) { applyView(); flyRaf = requestAnimationFrame(step); }
+          else { ed.gest = false; render(); if (done) done(); }
+        }
+        flyRaf = requestAnimationFrame(step);
+      }
+      function zoomBy(m) { var v = ed.view; flyTo(v.z * m, v.cx, v.cy, 260); }
+      var wheelT = 0;
+      function onWheel(e) {
+        e.preventDefault();
+        if (!ed) return;
+        cancelAnimationFrame(flyRaf);
+        // trackpad pinch (ctrl) and smooth wheels send small steps; a mouse wheel sends big ones
+        var dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY, m = Math.exp(-Math.max(-120, Math.min(120, dy)) * (e.ctrlKey ? 0.01 : 0.0025));
+        ed.gest = 'wheel';
+        zoomAt(ed.view.z * m, e.clientX, e.clientY);
+        clearTimeout(wheelT);
+        wheelT = setTimeout(gestEnd, 160);
+      }
+
+      // ---------- minimap: the whole picture small, with a frame where the view is; tap it to go there ----------
+      function solidOf(ch) {
+        var d = decode(ch);
+        if (!d) return '#ffffff';
+        return d.pat === RB ? '#f9c623' : d.pat === 0 ? PAL[d.col] : hexMix(PAL[d.col], '#ffffff', 0.2);
+      }
+      function miniPaths(p) {
+        if (!p._p2d) { try { p._p2d = items(p).map(function (it) { return new Path2D(it[1]); }); } catch (e) { p._p2d = []; } }
+        return p._p2d;
+      }
+      function miniShow() {
+        var m = ed.mini, on = ed.view.z > 1.15;
+        if (m.hidden === on) m.hidden = !on;
+        if (!on) return;
+        var S = ed.miniS, dpr = Math.min(2, window.devicePixelRatio || 1), N = Math.round(S * dpr);
+        if (m.width !== N) { m.width = m.height = N; }
+        if (!ed.miniBase) {
+          var cv = document.createElement('canvas'); cv.width = cv.height = N;
+          var g = cv.getContext('2d'), its = items(ed.p), ps = miniPaths(ed.p), sc = N / 400, num = ed.mode === 'num';
+          if (!g || !ps.length) return;
+          g.scale(sc, sc);
+          g.lineJoin = 'round';
+          its.forEach(function (it, i) {
+            var path = ps[i];
+            if (it[0] === 'r') {
+              var ch = ed.colors.charAt(it.ri);
+              g.fillStyle = ch === '.' && num && ed.numOf[it.ri] === ed.sel ? '#ffcf3d' : solidOf(ch);
+              g.fill(path, it[2] ? 'evenodd' : 'nonzero');
+              g.strokeStyle = INK; g.lineWidth = 0.55 / sc; g.stroke(path);
+            } else if (it[0] === 'l') { g.strokeStyle = INK; g.lineWidth = 0.5 / sc; g.stroke(path); }
+            else { g.fillStyle = it[0] === 'k' ? INK : '#fff'; g.fill(path); }
+          });
+          ed.miniBase = cv;
+        }
+        var c = m.getContext('2d'), v = ed.view, u = v.k * v.z, k = N / 400;
+        c.clearRect(0, 0, N, N);
+        c.drawImage(ed.miniBase, 0, 0);
+        var x0 = (v.cx - v.sx / u) * k, y0 = (v.cy - v.sy / u) * k, w = v.W / u * k, h = v.H / u * k;
+        c.fillStyle = 'rgba(29,47,111,.28)';
+        c.beginPath(); c.rect(0, 0, N, N); c.rect(x0, y0, w, h); c.fill('evenodd');
+        c.strokeStyle = GOLD; c.lineWidth = 2 * dpr; c.strokeRect(x0, y0, w, h);
+      }
+      var miniT = 0;
+      function miniDirty() { clearTimeout(miniT); miniT = setTimeout(function () { if (ed) { ed.miniBase = null; if (!ed.mini.hidden) miniShow(); } }, 250); }
+      function onMini(e) {
+        e.preventDefault(); e.stopPropagation();
+        var r = ed.mini.getBoundingClientRect();
+        ctx.sfx('tap');
+        flyTo(ed.view.z, (e.clientX - r.left) / r.width * 400, (e.clientY - r.top) / r.height * 400, 300);
+      }
+
+      // ---------- "find what's left": fly to an empty region (in Numery one with the chosen number) ----------
+      function findLeft() {
+        var ras = ed.ras || (ed.ras = raster(ed.p));
+        if (!ras) return;
+        var c = [], i, num = ed.mode === 'num', v = ed.view;
+        for (i = 0; i < ed.n; i++) if (ed.colors.charAt(i) === '.' && !ras.hid[i] && (!num || ed.numOf[i] === ed.sel)) c.push(i);
+        if (!c.length && num) for (i = 0; i < ed.n; i++) if (ed.colors.charAt(i) === '.' && !ras.hid[i]) c.push(i);
+        if (!c.length) { ctx.sfx('tap'); ctx.toast('Wszystko pokolorowane!'); return; }
+        ctx.sfx('whoosh');
+        var fresh = c.filter(function (j) { return ed.seen.indexOf(j) < 0; });
+        if (!fresh.length) { ed.seen = []; fresh = c; }
+        fresh.sort(function (a, b) { var A1 = ras.lab[a], B = ras.lab[b]; return Math.hypot(A1.x - v.cx, A1.y - v.cy) - Math.hypot(B.x - v.cx, B.y - v.cy); });
+        var j = fresh[0], L0 = ras.lab[j];
+        ed.seen.push(j);
+        if (ed.seen.length > 12) ed.seen.shift();
+        var zt = Math.max(v.z, Math.min(ed.zmax, 24 / (v.k * Math.max(0.7, L0.d))));
+        if (num && ed.numOf[j] !== ed.sel) { ed.sel = ed.numOf[j]; numSync(); }
+        flyTo(zt, L0.x, L0.y, 480, function () { ping(j); });
+      }
+      function ping(i) {
+        if (!ed || !ed.ras) return;
+        var L0 = ed.ras.lab[i], u = ed.view.k * ed.view.z, c = document.createElementNS(SVGNS, 'circle');
+        c.setAttribute('cx', f(L0.x)); c.setAttribute('cy', f(L0.y)); c.setAttribute('r', f(Math.max(L0.d, 9 / u) + 6 / u));
+        c.setAttribute('fill', 'none'); c.setAttribute('stroke', GOLD); c.setAttribute('stroke-width', f(4 / u));
+        c.setAttribute('class', 'kol-ping');
+        ed.pings.appendChild(c);
+        setTimeout(function () { c.remove(); }, 1500);
+        var e = ed.regionEls[i];
+        if (e && !reduce) { e.classList.remove('kol-flash'); void e.getBoundingClientRect(); e.classList.add('kol-flash'); }
+      }
 
       // ---------- pointer gestures ----------
       var ptrs = {}, gst = null;
@@ -2625,13 +2895,17 @@
         return { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       }
       function onDown(e) {
-        if (e.target.closest('.kol-zoom') || e.target.closest('.kol-mir') || (e.button && e.button > 0)) return;
+        if (e.target.closest('.kol-zoom') || e.target.closest('.kol-mir') || e.target.closest('.kol-mini') || (e.button && e.button !== 1 && e.button !== 2)) return;
         e.preventDefault();
+        cancelAnimationFrame(flyRaf);
+        if (ed.gest === 'fly') ed.gest = false;
         try { ed.area.setPointerCapture(e.pointerId); } catch (er) {}
         ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
         var n = nPtr(), t = curTool();
         if (n === 1) {
-          gst = { mode: 'one', sx: e.clientX, sy: e.clientY, moved: false, panned: false, c0x: ed.view.cx, c0y: ed.view.cy, strokes: null, erased: [] };
+          // middle / right mouse button: always pan
+          gst = { mode: e.button ? 'pan' : 'one', sx: e.clientX, sy: e.clientY, moved: false, panned: false, c0x: ed.view.cx, c0y: ed.view.cy, strokes: null, erased: [] };
+          if (gst.mode === 'pan') return;
           if (t === 'brush') startStroke(e);
           else if (t === 'erase') eraseAt(e.clientX, e.clientY, true);
         } else if (n === 2 && gst) {
@@ -2639,6 +2913,7 @@
           if (gst.erased && gst.erased.length) commitErase();
           var pi = pinchInfo(), p = toPic(pi.x, pi.y);
           gst = { mode: 'pinch', z0: ed.view.z, d0: pi.d, px: p.x, py: p.y };
+          ed.gest = 'pinch';
         }
       }
       function onMove(e) {
@@ -2647,19 +2922,20 @@
         if (gst.mode === 'pinch') {
           if (nPtr() < 2) return;
           var pi = pinchInfo(), v = ed.view, r = ed.area.getBoundingClientRect();
-          v.z = Math.max(1, Math.min(ZMAX, gst.z0 * pi.d / gst.d0));
+          v.z = Math.max(1, Math.min(ed.zmax, gst.z0 * pi.d / gst.d0));
           v.cx = gst.px - (pi.x - r.left - v.sx) / (v.k * v.z);
           v.cy = gst.py - (pi.y - r.top - v.sy) / (v.k * v.z);
           applyView();
           return;
         }
-        if (gst.mode !== 'one') return;
+        if (gst.mode !== 'one' && gst.mode !== 'pan') return;
         var dx = e.clientX - gst.sx, dy = e.clientY - gst.sy, t = curTool();
-        if (!gst.moved && dx * dx + dy * dy > 64) gst.moved = true;
-        if (t === 'brush') { if (gst.strokes) addPoint(e.clientX, e.clientY); }
-        else if (t === 'erase') eraseAt(e.clientX, e.clientY, false);
+        if (!gst.moved && dx * dx + dy * dy > 100) gst.moved = true;
+        if (gst.mode === 'one' && t === 'brush') { if (gst.strokes) addPoint(e.clientX, e.clientY); }
+        else if (gst.mode === 'one' && t === 'erase') eraseAt(e.clientX, e.clientY, false);
         else if (gst.moved && ed.view.z > 1.01) {
           gst.panned = true;
+          ed.gest = 'pan';
           ed.view.cx = gst.c0x - dx / (ed.view.k * ed.view.z);
           ed.view.cy = gst.c0y - dy / (ed.view.k * ed.view.z);
           applyView();
@@ -2669,23 +2945,58 @@
         if (!ptrs[e.pointerId]) return;
         delete ptrs[e.pointerId];
         if (!gst) return;
-        if (gst.mode === 'pinch') { gst = nPtr() ? { mode: 'wait' } : null; return; }
-        if (gst.mode === 'wait') { if (!nPtr()) gst = null; return; }
-        var t = curTool(), dx = e.clientX - gst.sx, dy = e.clientY - gst.sy, tap = !gst.panned && dx * dx + dy * dy < 900;
+        if (gst.mode === 'pinch') { gst = nPtr() ? { mode: 'wait' } : null; if (!gst) gestEnd(); return; }
+        if (gst.mode === 'wait') { if (!nPtr()) { gst = null; gestEnd(); } return; }
+        if (gst.mode === 'pan') { gst = null; gestEnd(); return; }
+        // a tap colours; a drag (more than a small wobble) never does
+        var t = curTool(), dx = e.clientX - gst.sx, dy = e.clientY - gst.sy, tap = !gst.panned && dx * dx + dy * dy < 196;
         if (t === 'brush') { if (gst.strokes) endStroke(); }
-        else if (t === 'erase') { if (gst.erased.length) commitErase(); else if (!gst.moved) tapRegion(gst.sx, gst.sy, true); }
+        else if (t === 'erase') { if (gst.erased.length) commitErase(); else if (tap) tapRegion(gst.sx, gst.sy, true); }
         else if (t === 'stamp') { if (tap) placeStamp(gst.sx, gst.sy); }
         else if (tap) { if (ed.mode === 'num') tapNum(gst.sx, gst.sy); else tapRegion(gst.sx, gst.sy, false); }
         gst = null;
+        gestEnd();
       }
       function onCancel(e) {
         delete ptrs[e.pointerId];
         if (gst && gst.mode === 'one') { if (gst.strokes) endStroke(); if (gst.erased.length) commitErase(); }
-        if (!nPtr()) gst = null;
+        if (!nPtr()) { gst = null; gestEnd(); }
       }
 
       // ---------- fill / erase regions ----------
+      // hit test: a grid of region boxes, then the topmost region whose shape holds the point
+      function buildHit() {
+        var G = 16, cells = [], bb = [];
+        for (var c = 0; c < G * G; c++) cells.push([]);
+        for (var i = 0; i < ed.n; i++) {
+          var b;
+          try { b = ed.regionEls[i].getBBox(); } catch (e) { b = { x: 0, y: 0, width: 400, height: 400 }; }
+          bb.push([b.x, b.y, b.x + b.width, b.y + b.height]);
+          var gx0 = Math.max(0, Math.floor(b.x / 25)), gx1 = Math.min(G - 1, Math.floor((b.x + b.width) / 25)), gy0 = Math.max(0, Math.floor(b.y / 25)), gy1 = Math.min(G - 1, Math.floor((b.y + b.height) / 25));
+          for (var gy = gy0; gy <= gy1; gy++) for (var gx = gx0; gx <= gx1; gx++) cells[gy * G + gx].push(i);
+        }
+        ed.hit = { G: G, cells: cells, bb: bb };
+      }
+      function inFill(e, x, y) {
+        try { return e.isPointInFill(new DOMPoint(x, y)); } catch (er) {
+          try { var q = ed.svg.createSVGPoint(); q.x = x; q.y = y; return e.isPointInFill(q); } catch (er2) { return null; }
+        }
+      }
       function regionAt(x, y) {
+        var q = toPic(x, y);
+        if (q.x < 0 || q.y < 0 || q.x >= 400 || q.y >= 400) return -1;
+        if (!ed.hit) buildHit();
+        var H2 = ed.hit, list = H2.cells[Math.floor(q.y / 25) * H2.G + Math.floor(q.x / 25)];
+        for (var j = list.length - 1; j >= 0; j--) {
+          var i = list[j], b = H2.bb[i];
+          if (q.x < b[0] || q.x > b[2] || q.y < b[1] || q.y > b[3]) continue;
+          var hit = inFill(ed.regionEls[i], q.x, q.y);
+          if (hit === null) return regionAtDom(x, y);
+          if (hit) return i;
+        }
+        return -1;
+      }
+      function regionAtDom(x, y) {
         var t = document.elementFromPoint(x, y);
         if (!t || !ed.svg.contains(t)) return -1;
         var r = t.getAttribute && t.getAttribute('data-r');
@@ -2696,6 +3007,7 @@
         var e = ed.regionEls[i];
         e.setAttribute('fill', fillOf(ch));
         if (!reduce) { e.classList.remove('kol-flash'); void e.getBoundingClientRect(); e.classList.add('kol-flash'); }
+        miniDirty();
       }
       function tapRegion(x, y, erase) {
         var i = regionAt(x, y);
@@ -2833,7 +3145,7 @@
           if (u.cnt) { if (u.cnt.v) state.cnt[ed.p.id] = u.cnt.v; else delete state.cnt[ed.p.id]; }
           ed.colors = u.colors; ed.strokes = u.strokes.slice(); ed.stamps = (u.stamps || []).slice();
           for (var r = 0; r < ed.n; r++) ed.regionEls[r].setAttribute('fill', fillOf(ed.colors.charAt(r)));
-          rebuildStrokes(); rebuildStamps();
+          rebuildStrokes(); rebuildStamps(); miniDirty();
         }
         ctx.sfx('swap');
         changed();
@@ -2862,7 +3174,7 @@
         delete state.cnt[pid];   // a fresh start: the next finish is a new picture
         ed.colors = blank(ed.p); ed.strokes = []; ed.stamps = [];
         for (var r = 0; r < ed.n; r++) ed.regionEls[r].setAttribute('fill', '#ffffff');
-        rebuildStrokes(); rebuildStamps();
+        rebuildStrokes(); rebuildStamps(); miniDirty();
         ctx.sfx('whoosh');
         changed();
       }
@@ -2874,6 +3186,7 @@
         p.ref.forEach(function (c) { if (ed.order.indexOf(c) < 0) ed.order.push(c); });
         ed.numOf = p.ref.map(function (c) { return ed.order.indexOf(c) + 1; });
         ed.lab = ras ? ras.lab : null;
+        ed.pf = [];
         ed.sel = 0;
         nextSel();
       }
@@ -2885,15 +3198,35 @@
       function numLabelsHTML() {
         if (!ed.lab) return '';
         var math = !!state.opt.math, s = '<g class="kol-lab" pointer-events="none" font-family=\'' + FONT.replace(/"/g, '') + '\' text-anchor="middle" dominant-baseline="central" fill="' + INK + '" stroke="#fff" paint-order="stroke">';
-        for (var i = 0; i < ed.n; i++) {
-          var L0 = ed.lab[i], txt = numLabel(ed.p, i, ed.numOf[i], math), fs = txt.length > 1 ? Math.max(8, Math.min(17, L0.d * 0.85)) : Math.max(9, Math.min(24, L0.d * 1.5));
-          s += '<text data-n="' + i + '" x="' + f(L0.x) + '" y="' + f(L0.y) + '" font-size="' + f(fs) + '" stroke-width="' + f(fs * 0.16) + '"' + (ed.colors.charAt(i) !== '.' ? ' display="none"' : '') + '>' + txt + '</text>';
-        }
+        for (var i = 0; i < ed.n; i++) s += '<text data-n="' + i + '" x="' + f(ed.lab[i].x) + '" y="' + f(ed.lab[i].y) + '" display="none">' + numLabel(ed.p, i, ed.numOf[i], math) + '</text>';
         return s + '</g>';
       }
+      // a number shows only when its region is big enough on screen at this zoom (and is in the drawn part)
+      function numLOD() {
+        if (!ed.lab) return;
+        if (!ed.labEls) { ed.labEls = []; ed.labSt = []; [].forEach.call(ed.svg.querySelectorAll('[data-n]'), function (t) { ed.labEls[+t.getAttribute('data-n')] = t; }); }
+        var v = ed.view, u = v.k * v.z, x0 = v.cx - (v.sx + ed.mx) / u, y0 = v.cy - (v.sy + ed.my) / u, x1 = x0 + (v.W + 2 * ed.mx) / u, y1 = y0 + (v.H + 2 * ed.my) / u;
+        for (var i = 0; i < ed.n; i++) {
+          var t = ed.labEls[i], L0 = ed.lab[i];
+          if (!t) continue;
+          var len = t.textContent.length, rp = L0.d * u, fs, st = '';
+          if (ed.p.det) fs = Math.min(26, rp * 1.5, rp * 1.8 / (0.55 * len));
+          else fs = Math.min(30, u * (len > 1 ? Math.max(8, Math.min(17, L0.d * 0.85)) : Math.max(9, Math.min(24, L0.d * 1.5))));
+          if (ed.colors.charAt(i) === '.' && fs >= 8 && L0.x > x0 && L0.x < x1 && L0.y > y0 && L0.y < y1) st = f(fs / u * 10) / 10;
+          if (ed.labSt[i] === st) continue;
+          ed.labSt[i] = st;
+          if (st === '') t.setAttribute('display', 'none');
+          else { t.removeAttribute('display'); t.setAttribute('font-size', st); t.setAttribute('stroke-width', f(st * 0.16 * 100) / 100); }
+        }
+      }
+      // the stripes on the regions of the chosen number keep about the same size on screen
+      function hlScale() {
+        var hl = defs.querySelector('#kol-hl');
+        if (hl) hl.setAttribute('patternTransform', 'scale(' + (0.95 / (ed.view.k * ed.view.z)).toFixed(4) + ')');
+      }
       function paintNum(i) {
-        var e = ed.regionEls[i], ch = ed.colors.charAt(i);
-        e.setAttribute('fill', ch !== '.' ? fillOf(ch) : ed.numOf[i] === ed.sel ? 'url(#kol-hl)' : '#ffffff');
+        var e = ed.regionEls[i], ch = ed.colors.charAt(i), fl = ch !== '.' ? fillOf(ch) : ed.numOf[i] === ed.sel ? 'url(#kol-hl)' : '#ffffff';
+        if (ed.pf[i] !== fl) { ed.pf[i] = fl; e.setAttribute('fill', fl); }
       }
       function numCtrl() {
         var box = ed.box.querySelector('.kol-nums');
@@ -2913,10 +3246,12 @@
           b.classList.toggle('on', nn === ed.sel);
           b.classList.toggle('done', !leftOf(nn));
         });
-        var c = ed.order[ed.sel - 1], cn = ed.box.querySelector('.kol-cname');
-        cn.innerHTML = '<b></b> <i></i>';
+        var c = ed.order[ed.sel - 1], cn = ed.box.querySelector('.kol-cname'), lf = leftOf(ed.sel);
+        cn.innerHTML = '<b></b> <i></i> <small></small>';
         cn.firstChild.textContent = ed.sel + ' = ' + CNAME[c][0];
-        cn.lastChild.textContent = '· ' + CNAME[c][1];
+        cn.children[1].textContent = '· ' + CNAME[c][1];
+        cn.lastChild.textContent = lf ? '· zostało ' + lf : '';
+        if (ed.selM !== ed.sel) { ed.selM = ed.sel; miniDirty(); }
       }
       function tapNum(x, y) {
         var i = regionAt(x, y);
@@ -2931,8 +3266,8 @@
           return;
         }
         setRegion(i, codeChar(0, ed.p.ref[i]));
-        var t = ed.svg.querySelector('[data-n="' + i + '"]');
-        if (t) t.setAttribute('display', 'none');
+        var t = ed.labEls && ed.labEls[i];
+        if (t) { t.setAttribute('display', 'none'); ed.labSt[i] = ''; }
         ctx.sfx('paint');
         ctx.stat('numf', 1);
         if (!leftOf(ed.sel)) { ctx.sfx('star'); nextSel(); }
@@ -2963,15 +3298,16 @@
         while (state.gal.length > MAXGAL) { state.gal.shift(); dropped = true; }
         persist();
         ctx.sfx('win');
-        confetti();
+        confetti(p.det);
         ctx.stat('num', 1);
         ctx.stat('done', 1);
         ctx.sticker('num');
         if (state.opt.math) ctx.sticker('math');
         markDaily(p);
         fracStat(p);
+        detDone(p);
         persist();
-        var lines = ['Obrazek ożył i jest w galerii.'];
+        var lines = [p.det ? 'Wielki obrazek: ' + ed.need + ' pól! Ożył i jest w galerii.' : 'Obrazek ożył i jest w galerii.'];
         if (dropped) lines.push({ text: 'Najstarszy obrazek zrobił miejsce (galeria mieści ' + MAXGAL + ').', muted: true });
         aliveCard({ p: p, c: colors, s: [], t: [], title: 'Brawo!', lines: lines, buttons: [
           { label: 'Inne obrazki', fn: function () { ctx.sfx('close'); showMenu('num', true); } },
@@ -2992,7 +3328,7 @@
       }
       function finish() {
         if (ed.p.draw) { finishDraw(); return; }
-        var n = colored(ed.colors), need = Math.ceil(ed.n * FIN);
+        var n = visColored(), need = Math.ceil(ed.need * FIN);
         if (n < need) {
           var left = need - n;
           ctx.sfx('tap');
@@ -3015,15 +3351,16 @@
         persist();
         ctx.sfx('win');
         if (isNew) {
-          confetti();
+          confetti(ed.p.det);
           var first = state.gal.length === 1 && !ctx.getStat('done');
           ctx.stat('done', 1);
           ctx.sticker('first');
           markDaily(ed.p);
           checkPack(ed.p);
           fracStat(ed.p);
+          detDone(ed.p);
           persist();
-          lines = ['Obrazek ożył i jest w galerii.'];
+          lines = [ed.p.det ? 'Wielki obrazek: ' + ed.need + ' pól! Ożył i jest w galerii.' : 'Obrazek ożył i jest w galerii.'];
           if (dropped) lines.push({ text: 'Najstarszy obrazek zrobił miejsce (galeria mieści ' + MAXGAL + ').', muted: true });
           else if (first) lines.push({ text: 'Kolorować go można dalej, ile chcesz.', muted: true });
         } else {
@@ -3065,37 +3402,44 @@
         var p = ed.p;
         aliveCard({ p: p, c: entry.c, s: ed.strokes.slice(), t: ed.stamps.slice(), title: 'Brawo!', lines: lines, buttons: buttons });
       }
-      function confetti() {
+      // big: a detailed picture gets more confetti, falling for longer, and a fanfare
+      function confetti(big) {
+        if (big) setTimeout(function () { if (alive) ctx.sfx('star'); }, 500);
         if (reduce) return;
-        var c = div('kol-conf');
-        for (var i = 0; i < 46; i++) {
+        var c = div('kol-conf'), n = big ? 130 : 46, spread = big ? 1.6 : 0.5;
+        for (var i = 0; i < n; i++) {
           var p = document.createElement('i');
           p.style.left = (Math.random() * 100) + '%';
           p.style.background = PAL[(Math.random() * 15) | 0];
           p.style.setProperty('--dx', ((Math.random() - 0.5) * 160) + 'px');
-          p.style.animationDelay = (Math.random() * 0.5) + 's';
+          p.style.animationDelay = (Math.random() * spread) + 's';
+          if (big && i % 3 === 0) { p.style.borderRadius = '50%'; p.style.width = p.style.height = '11px'; }
           c.appendChild(p);
         }
         root.appendChild(c);
         clearTimeout(confT);
-        confT = setTimeout(function () { c.remove(); }, 2400);
+        confT = setTimeout(function () { c.remove(); }, big ? 3600 : 2400);
       }
 
       // ---------- start ----------
       showMenu('pics');
       showPanel({
         title: 'Kolorowanka', medals: true,
-        lines: ['Wybierz obrazek. Dotknij pole, żeby je pomalować.', { text: 'Obrazek dnia jest za darmo, inne po ' + PRICE + ' ★ (kupiony zostaje na zawsze). Nowe: fraktale!', muted: true }],
+        lines: ['Wybierz obrazek. Dotknij pole, żeby je pomalować.', { text: 'Obrazek dnia jest za darmo, inne po ' + PRICE + ' ★ (kupiony zostaje na zawsze). Nowe: szczegółowe obrazki z dużym zoomem!', muted: true }],
         button: 'Zaczynamy', onPlay: function () { panel = null; }
       });
+      testEd = { ed: function () { return ed; }, state: state, flyTo: flyTo, findLeft: findLeft, regionAt: regionAt, toPic: toPic, render: render, openEditor: openEditor, showMenu: showMenu, picById: picById,
+        svg: function (id, colors) { var p = picById(id); if (colors === 'ref') { colors = ''; items(p); for (var i = 0; i < p.n; i++) colors += p.ref ? codeChar(0, p.ref[i]) : '.'; } return svgHTML(p, colors || blank(p), [], 'aria-hidden="true"', null, []); } };
 
       return {
         destroy: function () {
           if (!alive) return;
           alive = false;
           if (ed) persist(); else if (saveT) persist();
-          clearTimeout(saveT); clearTimeout(confT); clearTimeout(revealT);
+          clearTimeout(saveT); clearTimeout(confT); clearTimeout(revealT); clearTimeout(wheelT); clearTimeout(miniT);
+          cancelAnimationFrame(flyRaf);
           if (ro) ro.disconnect();
+          testEd = null;
           closePanel(); closeOverlay();
           root.remove();
           if (DEFS === defs) { DEFS = null; made = {}; }
