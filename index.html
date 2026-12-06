@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Gry za gwiazdki</title>
-<meta name="version" content="2.39">
+<meta name="version" content="2.40">
 <meta name="description" content="Gry dla dzieci za gwiazdki zdobyte w Matmie, Angielskim i Polskim.">
 <meta name="theme-color" content="#3f86d8">
 <link rel="manifest" href="manifest.webmanifest">
@@ -158,7 +158,7 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
 <div id="hub">
   <div class="wrap hub-top">
     <div class="title-row">
-      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.39">2.39</span></h1>
+      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.40">2.40</span></h1>
       <span class="snd" id="snd-hub"></span>
     </div>
     <div class="wallet" id="wallet" aria-live="polite">
@@ -203,7 +203,6 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
 var GAMES = [
   // Moje zwierzątka
   { id: 'zwierzak', sec: 'dom' },
-  { id: 'pokoik', sec: 'dom' },
   { id: 'restauracje', sec: 'dom' },
   { id: 'ogrodek', sec: 'dom', name: 'Ogródek', unlock: 1, price: 'nasiona od 5 ★' },
   { id: 'akwarium', sec: 'dom', name: 'Akwarium', unlock: 1, price: 'rybki od 25 ★' },
@@ -241,7 +240,7 @@ GAMES.forEach(function (g) { g.pic = HUB_TILES.art(g.id, g.sec) || g.pic; g.bg =
 <script src="games/obrazki.js"></script>
 <script src="games/sudoku.js"></script>
 <script src="games/kolorowanka.js"></script>
-<script src="games/pokoik.js"></script>
+<script src="games/pokoik-art.js"></script>
 <script src="games/zwierzak.js"></script>
 <script src="games/restauracje.js"></script>
 <script src="games/restauracje-burger.js"></script>
@@ -437,6 +436,8 @@ GAMES.forEach(function (g) { g.pic = HUB_TILES.art(g.id, g.sec) || g.pic; g.bg =
     else { history.replaceState(null, '', location.pathname); close(); }
   }
   function open(id) {
+    // Pokoik is the Sypialnia in Zwierzątko's house since 2.40: an old link or a restored tab opens it there
+    if (id === 'pokoik') { NG.zwRoom = 'sypialnia'; history.replaceState(null, '', '#zwierzak'); id = 'zwierzak'; }
     var g = games().filter(function (x) { return x.id === id; })[0];
     if (!g) { close(); return; }
     if (S.level().level < g.unlock) { history.replaceState(null, '', location.pathname); close(); return; }

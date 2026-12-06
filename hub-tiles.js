@@ -64,18 +64,6 @@
     eye(86, 28) + '<circle cx="103.5" cy="34.5" r="2.4" fill="' + INK + '"/>' +
     heart(28, 16, 1.3, PK);
 
-  var pokoik = sh(60, 34) +
-    // armchair, straight-on, with a cushion; a picture frame on the wall
-    '<path d="M38 50 h44 v10 h-44 z" fill="#6f49b0"' + O + '/>' +
-    '<path d="M36 46 V22 Q36 12 46 12 H74 Q84 12 84 22 V46 Z" fill="' + P + '"' + O + '/>' +
-    '<path d="M46 14 v26 M60 14 v26 M74 14 v26" stroke="#6f49b0" stroke-width="1.5" opacity=".7"/>' +
-    '<rect x="40" y="38" width="40" height="13" rx="5" fill="' + Y + '"' + O + '/>' +
-    '<rect x="24" y="30" width="16" height="26" rx="7" fill="' + P + '"' + O + '/>' +
-    '<rect x="80" y="30" width="16" height="26" rx="7" fill="' + P + '"' + O + '/>' +
-    '<path d="M42 56 v4 M78 56 v4 M30 56 v4 M90 56 v4"' + O + '/>' +
-    heart(60, 27, 1.1, PK) +
-    '<rect x="99" y="8" width="16" height="13" rx="1.5" fill="' + LB + '"' + D + '/><path d="M101 19 l4 -5 l3 3 l2 -2 l3 4 z" fill="' + G + '"/>';
-
   var restauracje = sh(56, 26) +
     // pizza slice, point down; chef hat as the prop
     '<path d="M57 61 L33 20 Q57 8 81 20 Z" fill="' + Y + '"' + O + '/>' +
@@ -267,7 +255,7 @@
   var BYSEC = {}; SECTIONS.forEach(function (s) { BYSEC[s.id] = s; });
 
   var PICS = {
-    zwierzak: zwierzak, pokoik: pokoik, restauracje: restauracje, ogrodek: ogrodek, akwarium: akwarium,
+    zwierzak: zwierzak, restauracje: restauracje, ogrodek: ogrodek, akwarium: akwarium,
     obroncy: obroncy, sciezki: sciezki, jezyk: jezyk, latawiec: latawiec, wedkarz: wedkarz, banki: banki,
     klocki: klocki, trojki: trojki, memo: memo, rury: rury, obrazki: obrazki, sudoku: sudoku,
     kolorowanka: kolorowanka, pianinko: pianinko

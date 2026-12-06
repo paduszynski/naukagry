@@ -15,12 +15,17 @@
  * Now and then (every 25-60 s, when nothing else happens) two awake pets at home play on their own: toss a ball,
  * chase each other or hop together. Purely cosmetic (no needs, points or saves); any tap or action ends it.
  * Urządzanie (the "Urządź" button in the room's corner): buy furniture, decorations and pet things (legowisko,
- * drapak, domek, miseczki, poduszka, toys) plus wallpapers and floors with stars, drag them around the house, flip,
- * bring forward / send back, put away into the box (Pudło). Most art comes from Pokoik (NG.roomArt); purchases are
- * Zwierzątko's own (save.deco). The old window, heart picture, plant and rug are the built-in starting set and stay
- * on their old spots until moved. Standing things are sorted with the pets by depth; things are only touchable in
- * the decorating mode. Pets use them a little: they sleep in a pet bed, cats scratch the post, others visit toys.
- * Toys (the Zabawki tab) are picked up, tossed, chased and left somewhere new; a tap on a toy sends the chosen pet for it.
+ * drapak, domek, miseczki, poduszka, toys, the kids' toys from the old Pokoik) plus wallpapers and floors (per room)
+ * with stars, drag them around the house, flip, bring forward / send back, put away into the box (Pudło), take a photo.
+ * Most art comes from games/pokoik-art.js (NG.roomArt); purchases are Zwierzątko's own (save.deco). The old window,
+ * heart picture, plant and rug are the built-in starting set and stay on their old spots until moved. Standing things
+ * are sorted with the pets by depth; in the house only toys, plushies and the toy piano answer a tap, everything is
+ * touchable in the decorating mode. Pets use things a little: they sleep in a pet bed, cats scratch the post, others
+ * visit toys, the tent, the rocking horse... Toys (TOY_K) are picked up, tossed, chased and left somewhere new.
+ * The house (WORLD = 4): Salon | the pets' room | Łazienka | Sypialnia. The Sypialnia is the old Pokoik game: its save
+ * (naukagry.pokoik) is imported once into save.deco (importPokoik, save.deco.pk). Only the salon has fixed things;
+ * the bathroom's tub, sink, mat, mirror, towel and shower are movable things (DECO_BATH, save.deco.bath), and the
+ * bath follows the tub wherever it stands.
  * Love (serduszka, 0-5 per pet, LOVE_*): from attentive daily care and learning; each heart unlocks something new.
  * Logical coordinates: 1 unit = S css px, a portrait phone is ~400 units wide.
  */
@@ -46,7 +51,7 @@
   // love (serduszka, 0..5 per pet): from attentive care, capped per kind and per day, never drops.
   // LOVE_AT: love points for each heart; with LOVE_DAY a day the last heart takes about four weeks of visits.
   var LOVE_AT = [0, 5, 15, 30, 50, 80], LOVE_DAY = 5;
-  var WORLD = 3;                                         // the house in screens: salon, the pets' room, bathroom (one room on the screen)
+  var WORLD = 4;                                         // the house in screens: salon, the pets' room, bathroom, bedroom (one room on the screen)
   var LOVE_SRC_CAP = { hello: 2, need: 2, fav: 1, spot: 1, belly: 1, learn: 1, resto: 1 };
   var LOVE_SAY = ['Dopiero się poznajemy.', 'Lubię Cię!', 'Bardzo Cię lubię!', 'Jesteśmy przyjaciółmi!', 'Jesteśmy najlepszymi przyjaciółmi!', 'Kocham Cię najbardziej na świecie!'];
   var SPOTS = ['head', 'cheek', 'back', 'tail'];             // the secret favourite place for petting (zoneAt)
@@ -1337,6 +1342,7 @@
 
   // ---------- DOM icons ----------
   var ICON = {
+    photo: '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="9" width="26" height="18" rx="4" fill="#9fd3f2" stroke="#1d2f6f" stroke-width="2.3"/><path d="M10 9 l2.5 -4 h7 l2.5 4" fill="#9fd3f2" stroke="#1d2f6f" stroke-width="2.3" stroke-linejoin="round"/><circle cx="16" cy="18" r="5.2" fill="#fff" stroke="#1d2f6f" stroke-width="2.3"/><circle cx="25" cy="13" r="1.5" fill="#e3a008"/></svg>',
     deco: '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="8" width="20" height="11" rx="4" fill="#f7a8c4" stroke="#1d2f6f" stroke-width="2.2"/><rect x="2.5" y="13" width="7" height="12" rx="3" fill="#f47fb0" stroke="#1d2f6f" stroke-width="2.2"/><rect x="22.5" y="13" width="7" height="12" rx="3" fill="#f47fb0" stroke="#1d2f6f" stroke-width="2.2"/><rect x="9" y="17" width="14" height="8" rx="2" fill="#fbc7da" stroke="#1d2f6f" stroke-width="2.2"/><path d="M6 25 v3 M26 25 v3" stroke="#1d2f6f" stroke-width="2.4" stroke-linecap="round"/></svg>',
     shop: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 11 h22 l-2.5 17 h-17 z" fill="#ffd0e0" stroke="#1d2f6f" stroke-width="2.3" stroke-linejoin="round"/><path d="M11 11 q0 -8 5 -8 q5 0 5 8" fill="none" stroke="#1d2f6f" stroke-width="2.3"/><path d="M16 15 l1.6 3.4 h3.6 l-2.8 2.4 l1 3.6 l-3.4 -2 l-3.4 2 l1 -3.6 l-2.8 -2.4 h3.6 z" fill="#e3a008" stroke="#1d2f6f" stroke-width="1.3" stroke-linejoin="round"/></svg>',
     box: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13 h24 v15 h-24 z" fill="#e0b07a" stroke="#1d2f6f" stroke-width="2.3" stroke-linejoin="round"/><path d="M4 13 l-2 -6 h11 l3 6 M28 13 l2 -6 h-11 l-3 6" fill="#ecc89a" stroke="#1d2f6f" stroke-width="2.3" stroke-linejoin="round"/><path d="M12 19 h8" stroke="#1d2f6f" stroke-width="2.3" stroke-linecap="round"/></svg>',
@@ -1503,6 +1509,16 @@
     '.zw-gifts span{display:flex;flex-direction:column;align-items:center;min-width:62px;background:#fff;border:2px solid #e6d6bd;border-radius:12px;padding:3px 5px;font-size:1rem;line-height:1}',
     '.zw-gifts span.no{opacity:.45}',
     '.zw-gifts img{width:44px;height:44px}',
+    // the photo of a room (Zdjęcie, from the old Pokoik): a polaroid with confetti over the stage
+    '.zw-photo{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(29,47,111,.5);overflow:hidden}',
+    '.zw-flash{position:absolute;inset:0;background:#fff;animation:zwflash .6s ease-out forwards;pointer-events:none}',
+    '@keyframes zwflash{from{opacity:1}to{opacity:0}}',
+    '.zw-pol{background:#fff;border:3px solid #1d2f6f;border-radius:10px;padding:10px 10px 6px;box-shadow:0 8px 0 rgba(29,47,111,.3);transform:rotate(-3deg);animation:zwpol .6s cubic-bezier(.2,1.4,.4,1);max-width:86%;text-align:center}',
+    '.zw-pol img{display:block;width:min(520px,72vw);max-height:56vh;object-fit:contain;border:2px solid #1d2f6f;border-radius:4px}',
+    '.zw-pol p{margin:6px 0 0;font-size:1.5rem}',
+    '@keyframes zwpol{from{transform:rotate(-14deg) scale(.4);opacity:0}}',
+    '.zw-conf{position:absolute;top:-20px;width:10px;height:16px;border-radius:3px;animation:zwfall 2.4s linear forwards;pointer-events:none}',
+    '@keyframes zwfall{to{transform:translateY(110vh) rotate(720deg)}}',
     '@media (prefers-reduced-motion: reduce){.zw-grow{animation:none}.zw-tools,.zw-badge.bump{animation:none}.zw-chip .nr.low svg,.zw-chip.need .wb{animation:none}.zw-sheet,.zw-sheetw{transition:none}}'
   ].join('');
 
@@ -1572,7 +1588,7 @@
   // (the old fixed window, heart picture, plant and rug). Built-ins are sized from the layout exactly as before
   // and sit on their old spots until the child moves them (x/y null = automatic spot).
   // L: 0 flat on the floor, 1 on the wall, 2 standing (sorted with the pets by depth); at: where it may stand.
-  var DECO_MAX = 80, DECO_LW = 2.2;
+  var DECO_MAX = 110, DECO_LW = 2.2;                        // things standing in the whole house (four rooms)
   var DECO_REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function decoWin(g, ww, night) {
     var wh = ww * 1.05, wx = -ww / 2, wy = -(wh + 8);
@@ -1735,9 +1751,76 @@
         g.beginPath(); g.ellipse(0, -rh, rw, rh, 0, 0, Math.PI * 2); g.fillStyle = '#f7b7c8'; g.fill(); outline(g, 2.5);
         g.beginPath(); g.ellipse(0, -rh, rw * 0.78, rh * 0.7, 0, 0, Math.PI * 2);
         g.setLineDash([8, 7]); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); g.setLineDash([]);
+      } },
+    // the bathroom's things (fixed scenery before 2.40): room 2, on their old spots until the child moves them.
+    // L.IS is the item scale (1 in shop pictures). A tap on a tub at home starts the bath.
+    { k: 'wanna', n: 'wanna z kaczuszką', cat: 'meble', p: 500, lv: 1, L: 2, at: 'floor', lay: true, room: 2,
+      size: function (L) { var k = L.IS || 1, th = 58 * k; return { w: Math.min(L.LW * 0.62, 175 * k), h: th + 22 * k, th: th, k: k }; },
+      auto: function (L) { return { x: L.LW * 0.64, y: decoBathBase(L) }; },
+      draw: function (g, d) {
+        var k = d.k, tw = d.w, th = d.th, tx = -tw / 2, ty = 0;
+        [[tx + tw * 0.18, -1], [tx + tw * 0.82, 1]].forEach(function (f) { g.beginPath(); g.moveTo(f[0], ty - 8); g.lineTo(f[0] + f[1] * 5, ty); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); });
+        [[0.2, 0.26, 12], [0.36, 0.2, 15], [0.55, 0.24, 13], [0.7, 0.18, 11]].forEach(function (q) { g.beginPath(); g.arc(tx + tw * q[0], ty - th + 2 - q[1] * th * 0.3, q[2] * k * 0.9, 0, Math.PI * 2); g.fillStyle = '#f4fbff'; g.fill(); outline(g, 1.6); });
+        g.beginPath(); g.moveTo(tx, ty - th); g.lineTo(tx + tw, ty - th); g.quadraticCurveTo(tx + tw, ty - 6, tx + tw * 0.78, ty - 6); g.lineTo(tx + tw * 0.22, ty - 6); g.quadraticCurveTo(tx, ty - 6, tx, ty - th); g.closePath();
+        g.fillStyle = '#ff9ec7'; g.fill(); outline(g, 2.6);
+        rr(g, tx - 4, ty - th - 6, tw + 8, 10, 5); g.fillStyle = '#fff'; g.fill(); outline(g, 2.2);
+        heart(g, 0, ty - th * 0.45, 7 * k, '#fff');
+        var dx = tx + tw * 0.15, dy = ty - th - 6, dk = k * 0.8;
+        g.beginPath(); g.ellipse(dx, dy - 6 * dk, 10 * dk, 6 * dk, 0, 0, Math.PI * 2); g.fillStyle = '#f5c330'; g.fill(); outline(g, 1.6);
+        g.beginPath(); g.arc(dx + 6 * dk, dy - 14 * dk, 5.5 * dk, 0, Math.PI * 2); g.fillStyle = '#f5c330'; g.fill(); outline(g, 1.6);
+        g.beginPath(); g.moveTo(dx + 11 * dk, dy - 14 * dk); g.lineTo(dx + 16 * dk, dy - 13 * dk); g.lineTo(dx + 11 * dk, dy - 11 * dk); g.closePath(); g.fillStyle = '#f08a24'; g.fill();
+      } },
+    { k: 'umywalka', n: 'umywalka', cat: 'meble', p: 300, lv: 1, L: 2, at: 'floor', lay: true, room: 2,
+      size: function (L) { var k = L.IS || 1; return { w: 62 * k, h: 74 * k, k: k }; },
+      auto: function (L) { return { x: L.LW * 0.22, y: decoBathBase(L) }; },
+      draw: function (g, d) {
+        var k = d.k;
+        rr(g, -8 * k, -50 * k, 16 * k, 50 * k, 4); g.fillStyle = '#fff'; g.fill(); outline(g, 2.2);
+        g.beginPath(); g.moveTo(-30 * k, -62 * k); g.lineTo(30 * k, -62 * k); g.quadraticCurveTo(28 * k, -44 * k, 0, -44 * k); g.quadraticCurveTo(-28 * k, -44 * k, -30 * k, -62 * k); g.closePath();
+        g.fillStyle = '#fff'; g.fill(); outline(g, 2.4);
+        g.beginPath(); g.moveTo(10 * k, -62 * k); g.lineTo(10 * k, -72 * k); g.lineTo(0, -72 * k); g.lineWidth = 3.5; g.strokeStyle = '#9aa6c4'; g.stroke();
+      } },
+    { k: 'mata', n: 'mata łazienkowa', cat: 'ozdoby', p: 120, lv: 1, L: 0, at: 'rug', lay: true, room: 2,
+      size: function (L) { return { w: Math.min(L.LW * 0.4, 110), h: 24 }; },
+      auto: function (L, d) { return { x: L.LW * 0.64, y: decoFloorY(L, 0.3) + d.h / 2 }; },
+      draw: function (g, d) {
+        var w = d.w;
+        rr(g, -w / 2, -24, w, 24, 10); g.fillStyle = '#9fd4b0'; g.fill(); outline(g, 2.2);
+        g.setLineDash([5, 5]); rr(g, -w / 2 + 5, -19, w - 10, 14, 6); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); g.setLineDash([]);
+      } },
+    { k: 'lusterko', n: 'owalne lusterko', cat: 'ozdoby', p: 150, lv: 1, L: 1, at: 'wall', lay: true, room: 2,
+      size: function (L) { var mw = Math.min(L.LW * 0.17, 62); return { w: mw + 4, h: mw * 1.3 + 4, mw: mw }; },
+      auto: function (L, d) { return { x: L.LW * 0.22, y: L.FY * 0.5 + d.mw * 0.1 + 2 }; },
+      draw: function (g, d) {
+        var mw = d.mw, cy = -d.h / 2;
+        g.beginPath(); g.ellipse(0, cy, mw / 2, mw * 0.65, 0, 0, Math.PI * 2); g.fillStyle = '#d9f0ff'; g.fill(); outline(g, 3);
+        g.beginPath(); g.moveTo(-mw * 0.2, cy - mw * 0.35); g.lineTo(-mw * 0.05, cy - mw * 0.2); g.moveTo(-mw * 0.25, cy - mw * 0.15); g.lineTo(-mw * 0.05, cy + mw * 0.05);
+        g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke();
+      } },
+    { k: 'reczniki', n: 'ręcznik na wieszaku', cat: 'ozdoby', p: 100, lv: 1, L: 1, at: 'wall', lay: true, room: 2,
+      size: function () { return { w: 52, h: 50 }; },
+      auto: function (L) { return { x: L.LW * 0.43 - 6, y: L.FY * 0.5 + 13 }; },
+      draw: function (g) {
+        g.beginPath(); g.moveTo(-24, -43); g.lineTo(24, -43); g.lineWidth = 4; g.strokeStyle = '#9aa6c4'; g.stroke(); outline(g, 1.2);
+        rr(g, -18, -46, 36, 46, 5); g.fillStyle = '#ff9ec7'; g.fill(); outline(g, 2.2);
+        g.fillStyle = '#fff'; g.fillRect(-16, -13, 32, 5);
+      } },
+    { k: 'prysznic', n: 'prysznic', cat: 'ozdoby', p: 150, lv: 1, L: 1, at: 'wall', lay: true, room: 2,
+      size: function (L) { return { w: 44, h: Math.max(60, Math.min(L.FY * 0.5 + 88, L.FY - 24)) }; },
+      auto: function (L) { var k = L.IS || 1; return { x: L.LW * 0.64 + Math.min(L.LW * 0.62, 175 * k) * 0.36 - 14, y: L.FY - 12 }; },
+      draw: function (g, d) {
+        var t = -d.h;
+        g.save(); g.translate(14, 0);
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(0, t + 24); g.quadraticCurveTo(0, t + 6, -18, t + 6); g.lineWidth = 5; g.strokeStyle = '#9aa6c4'; g.stroke();
+        g.beginPath(); g.moveTo(-14, t); g.lineTo(-30, t + 14); g.lineTo(-20, t + 22); g.closePath(); g.fillStyle = '#c3cce0'; g.fill(); outline(g, 2);
+        g.restore();
       } }
   ];
+  // the back of the bathroom floor (where the tub and the sink stood) and a spot on the house floor (0 back .. 1 front)
+  function decoBathBase(L) { return L.FY + Math.min((L.LH - L.FY) * 0.24, 56); }
+  function decoFloorY(L, k) { var band = L.LH - L.FY, t = Math.min(band * 0.3, 70), b = Math.min(band * 0.22, 80); return L.FY + t + (band - t - b) * k; }
   var DECO_BUILTIN = ['okienko', 'serce', 'roslinka', 'dywanik'];
+  var DECO_BATH = ['umywalka', 'lusterko', 'reczniki', 'prysznic', 'wanna', 'mata'];   // given once (save.deco.bath)
   // Pokoik items sold here: [price, level, tab] (Zwierzątko's own economy)
   var DECO_PK = {
     komoda: [300, 1, 'meble'], stolik: [150, 1, 'meble'], polka: [150, 1, 'meble'], krzeslo: [150, 2, 'meble'], pufa: [200, 2, 'meble'],
@@ -1747,7 +1830,11 @@
     zegar: [120, 1, 'ozdoby'], dywan: [150, 1, 'ozdoby'], okno: [200, 2, 'ozdoby'], obrazek: [100, 2, 'ozdoby'], plakatkot: [100, 2, 'ozdoby'],
     mis: [120, 2, 'zabawki'], lampki: [180, 2, 'ozdoby'], choragiewki: [120, 3, 'ozdoby'], lustro: [150, 3, 'ozdoby'], lampa: [200, 3, 'ozdoby'],
     teczowy: [200, 4, 'ozdoby'], kula: [200, 4, 'ozdoby'], wiszaca: [180, 4, 'ozdoby'], roslina: [200, 5, 'ozdoby'], globus: [140, 6, 'ozdoby'],
-    ksiezyc: [160, 7, 'ozdoby'], tecza: [150, 8, 'ozdoby']
+    ksiezyc: [160, 7, 'ozdoby'], tecza: [150, 8, 'ozdoby'],
+    // the kids' toys from the old Pokoik (about 3.45 x its prices, the same levels)
+    klocki: [100, 1, 'zabawki'], lalka: [150, 2, 'zabawki'], autko: [100, 2, 'zabawki'], konik: [300, 4, 'zabawki'], namiot: [380, 5, 'zabawki'],
+    domek: [450, 6, 'zabawki'], pianinko: [300, 7, 'zabawki'], jednorozec: [250, 8, 'zabawki'], rakieta: [250, 9, 'zabawki'],
+    kotek: [500, 10, 'zabawki'], piesek: [500, 12, 'zabawki'], plakatrak: [140, 5, 'ozdoby'], tablica: [220, 6, 'ozdoby']
   };
   var DECO_LAMPS = { lampka: 1, lampa: 1, wiszaca: 1, ksiezyc: 1, lampki: 1, okno: 'win', okienko: 'win' };
   var DECO_WALLS = { kremowa: [150, 1], paski: [200, 1], kropki: [200, 1], kwiatki: [250, 3], gwiazdki: [250, 4], chmurki: [300, 6], serduszka: [300, 8], kosmos: [400, 10], tecza: [400, 12] };
@@ -1767,6 +1854,51 @@
       for (var px = (row2 % 2) * 60 + 40; px < LW; px += 120) { g.moveTo(px, py - 34); g.lineTo(px, py); }
     }
     g.strokeStyle = 'rgba(138,90,51,.35)'; g.lineWidth = 1.5; g.stroke();
+  }
+  // every room's own wallpaper and floor (the 'dom' ones): 0 salon, 1 the pets' room, 2 bathroom, 3 bedroom.
+  // Drawn in room units from x 0 to W, the wall down to FY, the floor from FY to LH.
+  var DOM_WALL_N = ['zielone paski', 'domowe paski', 'kafelki', 'liliowe paski'];
+  var DOM_FLOOR_N = ['ciemne deski', 'domowe deski', 'kratka', 'miękki dywan'];
+  function decoRoomWall(g, i, W, FY) {
+    var x, y, r;
+    if (i === 0) { g.fillStyle = '#e4f2dc'; g.fillRect(0, 0, W + 2, FY); g.fillStyle = '#d4eacb'; for (x = 12; x < W; x += 46) g.fillRect(x, 0, 10, FY); }
+    else if (i === 2) {
+      var tile = 30, wy = FY * 0.5;
+      g.fillStyle = '#eaf7ff'; g.fillRect(0, 0, W + 2, FY);
+      g.fillStyle = '#bfe3f7'; g.fillRect(0, wy, W + 2, FY - wy);
+      g.beginPath();
+      for (y = wy; y < FY; y += tile) { g.moveTo(0, y); g.lineTo(W + 2, y); }
+      for (x = 0; x < W + 2; x += tile) { g.moveTo(x, wy); g.lineTo(x, FY); }
+      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.stroke();
+      g.beginPath(); g.moveTo(0, wy); g.lineTo(W + 2, wy); outline(g, 2);
+    } else if (i === 3) {
+      // the bedroom: soft lilac stripes with little twinkling stars
+      g.fillStyle = '#f1eafc'; g.fillRect(0, 0, W + 2, FY);
+      g.fillStyle = '#e5dbf8'; for (x = 10; x < W; x += 44) g.fillRect(x, 0, 16, FY);
+      g.beginPath();
+      for (x = 40, r = 0; x < W; x += 44, r++) for (y = 34 + (r % 2) * 32; y < FY - 16; y += 64) {
+        g.moveTo(x, y - 5); g.quadraticCurveTo(x, y, x + 5, y); g.quadraticCurveTo(x, y, x, y + 5); g.quadraticCurveTo(x, y, x - 5, y); g.quadraticCurveTo(x, y, x, y - 5);
+      }
+      g.fillStyle = '#ffffff'; g.fill();
+    } else decoDomWall(g, W, FY);
+  }
+  function decoRoomFloor(g, i, W, LH, FY) {
+    var x, y, r;
+    if (i === 0) {
+      g.fillStyle = '#c4874f'; g.fillRect(0, FY, W + 2, LH - FY + 2);
+      g.beginPath();
+      for (y = FY + 26, r = 0; y < LH; y += 26, r++) { g.moveTo(0, y); g.lineTo(W, y); for (x = (r % 2) * 45 + 20; x < W; x += 90) { g.moveTo(x, y - 26); g.lineTo(x, y); } }
+      g.strokeStyle = 'rgba(110,60,25,.3)'; g.lineWidth = 1.5; g.stroke();
+    } else if (i === 2) {
+      var ft = 34;
+      for (y = FY, r = 0; y < LH + ft; y += ft, r++) for (x = 0; x * ft < W + ft; x++) { g.fillStyle = (r + x) % 2 ? '#d6ecf8' : '#ffffff'; g.fillRect(x * ft, y, ft, ft); }
+    } else if (i === 3) {
+      // a soft carpet
+      g.fillStyle = '#b9c7ef'; g.fillRect(0, FY, W + 2, LH - FY + 2);
+      g.beginPath();
+      for (y = FY + 14, r = 0; y < LH; y += 22, r++) for (x = (r % 2) * 16 + 8; x < W; x += 32) { g.moveTo(x + 2.2, y); g.arc(x, y, 2.2, 0, Math.PI * 2); }
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.fill();
+    } else decoDomFloor(g, W, LH, FY);
   }
   // the catalogue (built on first use, so Pokoik's art is there): { k, n, cat, p, lv, w, h, L, at, own|lay, small }
   var decoCat = null;
@@ -1792,17 +1924,18 @@
   function decoThumb(I, lock) {
     if (!I.own) return NG.roomArt ? NG.roomArt.itemThumb(I.k, 120, lock) : '';
     return thumb('d' + I.k + (lock ? 'l' : ''), 120, 120, function (cg) {
-      var L = { LW: 400, LH: 560, FY: 280 }, d = I.lay ? I.size(L) : { w: I.w, h: I.h }, s = 120 * 0.84 / Math.max(d.w, d.h);
+      var L = { LW: 400, LH: 560, FY: 280, IS: 1 }, d = I.lay ? I.size(L) : { w: I.w, h: I.h }, s = 120 * 0.84 / Math.max(d.w, d.h);
       cg.translate(60, 60 + d.h * s / 2); cg.scale(s, s);
       if (I.lay) I.draw(cg, d, 0.6, false); else I.draw(cg, 1.8 / s, 0.6, {});
       if (lock) { cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'source-in'; cg.fillStyle = '#c3cce0'; cg.fillRect(0, 0, 400, 400); }
     });
   }
-  function decoSurfThumb(kind, B) {
+  // a wallpaper or floor in the shop; the house's own ones ('dom') look different in every room
+  function decoSurfThumb(kind, B, room) {
     if (B.pk && NG.roomArt) return NG.roomArt.surfThumb(kind, B.k, 168, 112);
-    return thumb('ds' + kind + B.k, 168, 112, function (cg) {
-      if (kind === 'w') decoDomWall(cg, 168, 112);
-      else { decoDomWall(cg, 168, 30); decoDomFloor(cg, 168, 112, 30); cg.fillStyle = '#c98f5a'; cg.fillRect(0, 24, 170, 8); }
+    return thumb('ds' + kind + B.k + room, 168, 112, function (cg) {
+      if (kind === 'w') decoRoomWall(cg, room, 168, 112);
+      else { decoRoomWall(cg, room, 168, 30); decoRoomFloor(cg, room, 168, 112, 30); cg.fillStyle = '#c98f5a'; cg.fillRect(0, 24, 170, 8); }
     });
   }
 
@@ -1826,7 +1959,7 @@
   }
   var RESTO_FOOD = [0, 30, 40, 50];                          // a restaurant meal by its stars: about one paid feeding
 
-  // ---------- visiting pets (Pokoik draws one of them walking around the room) ----------
+  // ---------- the pets for other games (Obrońcy łąki, Trzy ścieżki, the restaurants) ----------
   NG.petArt = {
     // the saved pets: [{ id, sp, stage, name, home, wear }], wear limited to what the child owns in Jeżyk w biegu
     pets: function () {
@@ -1960,15 +2093,18 @@
       if (save.pets.length && !save.pets.some(function (p) { return p.home; })) save.pets[0].home = true;
 
       // ---------- decorating (save.deco): owned things, wallpapers, floors and what stands where ----------
-      // items: [{ id, k, x, y, f, dz }], x/y fractions of the room (null = a built-in on its old automatic spot),
-      // f flipped, dz a depth nudge (fraction of the room height) from "Do przodu" / "Do tyłu".
+      // v4: items: [{ id, k, x, y, f, dz }], x/y fractions of the whole house (null = a built-in on its old automatic
+      // spot), f flipped, dz a depth nudge (fraction of the house height) from "Do przodu" / "Do tyłu".
+      // rooms: [{ wall, floor }] for the salon, the pets' room, bathroom and bedroom ('dom' = the room's own look).
+      // pk: the old Pokoik save is imported (1: its welcome card still to show, 2: done).
       var DC = decoCatalog();
+      function blankRooms() { var a = []; for (var i = 0; i < WORLD; i++) a.push({ wall: 'dom', floor: 'dom' }); return a; }
       (function () {
         var d = save.deco;
         if (!d || typeof d !== 'object' || Array.isArray(d)) {
           // a house before decorating: the old window, heart picture, plant and rug, all on their old spots
-          d = save.deco = { v: 3, owned: {}, walls: ['dom'], floors: ['dom'], wall: 'dom', floor: 'dom', items: [], nextId: 1 };
-          DECO_BUILTIN.forEach(function (k) { d.owned[k] = 1; d.items.push({ id: d.nextId++, k: k, x: null, y: null, f: false, dz: 0 }); });
+          d = save.deco = { v: 4, owned: {}, walls: ['dom'], floors: ['dom'], rooms: blankRooms(), items: [], nextId: 1, pk: 0, bath: 1 };
+          DECO_BUILTIN.concat(DECO_BATH).forEach(function (k) { d.owned[k] = 1; d.items.push({ id: d.nextId++, k: k, x: null, y: null, f: false, dz: 0 }); });
           return;
         }
         function known(k) { return typeof k === 'string' && (!!DC.by[k] || (!DC.ok && /^[a-z]{2,16}$/.test(k))); }   // without Pokoik's art nothing of it is dropped
@@ -1996,8 +2132,97 @@
         // v3: the house is salon | room | bathroom, a third each (v1 had only the room, v2 had the room twice as wide)
         if (!(d.v >= 2)) items.forEach(function (it) { if (it.x != null) it.x = (1 + it.x) / 3; });
         else if (d.v === 2) items.forEach(function (it) { var x = it.x; if (x != null) it.x = x < 0.25 ? x * 4 / 3 : x > 0.75 ? 2 / 3 + (x - 0.75) * 4 / 3 : 1 / 3 + (4 * x - 1) / 6; });
-        save.deco = { v: 3, owned: own, walls: walls, floors: floors, wall: walls.indexOf(d.wall) >= 0 ? d.wall : 'dom', floor: floors.indexOf(d.floor) >= 0 ? d.floor : 'dom', items: items, nextId: next };
+        // v4: the bedroom joins on the right, so the house is 4/3 as wide and the old rooms keep their places
+        if (!(d.v >= 4)) items.forEach(function (it) { if (it.x != null) it.x = it.x * 3 / 4; });
+        // a wallpaper and floor for every room; before v4 there was one pair and it was in the pets' room
+        var rooms = blankRooms();
+        if (d.v >= 4 && Array.isArray(d.rooms)) d.rooms.slice(0, WORLD).forEach(function (r, i) {
+          if (!r || typeof r !== 'object') return;
+          if (walls.indexOf(r.wall) >= 0) rooms[i].wall = r.wall;
+          if (floors.indexOf(r.floor) >= 0) rooms[i].floor = r.floor;
+        });
+        else { if (walls.indexOf(d.wall) >= 0) rooms[1].wall = d.wall; if (floors.indexOf(d.floor) >= 0) rooms[1].floor = d.floor; }
+        // 2.40: the bathroom's tub, sink, mat, mirror, towel and shower became things like the others: every child
+        // gets them once, standing on their old spots (auto), and can move them or put them in the box
+        if (d.bath !== 1) DECO_BATH.forEach(function (k) { own[k] = Math.min(99, (own[k] || 0) + 1); items.push({ id: next++, k: k, x: null, y: null, f: false, dz: 0 }); });
+        save.deco = { v: 4, owned: own, walls: walls, floors: floors, rooms: rooms, items: items, nextId: next, pk: d.pk === 1 || d.pk === 2 ? d.pk : 0, bath: 1 };
       })();
+      importPokoik();
+
+      // ---------- the old Pokoik game becomes the bedroom (once) ----------
+      // Everything the child had in Pokoik is theirs here too (the owned counts add up, wallpapers and floors have the
+      // same keys). Things standing in its first room stand in the bedroom on about the same spots; those from its
+      // second room and anything over DECO_MAX wait in the box. The first room's wallpaper and floor go to the bedroom.
+      // Never any stars, and the old key stays. Pokoik's floor starts at 0.68 of its height, the house's at 0.44, so
+      // y is converted by band (wall or floor); a thing standing on another one (a teddy on the bed, a flower on a
+      // shelf) keeps its height above that one's base and is drawn in front of it, like it was in Pokoik.
+      function importPokoik() {
+        var dc = save.deco; if (dc.pk || !DC.ok) return;
+        var st = null;
+        try { st = JSON.parse(localStorage.getItem('naukagry.pokoik')); } catch (e) { st = null; }
+        if (!st || typeof st !== 'object' || Array.isArray(st)) { dc.pk = 2; return; }   // never played Pokoik
+        var RA = NG.roomArt, own = st.owned && typeof st.owned === 'object' && !Array.isArray(st.owned) ? st.owned : {}, k, got = 0;
+        function owned(k) { var n = Math.floor(+own[k]); return n > 0 ? n : 0; }
+        for (k in own) if (RA.byKey[k] && DC.by[k] && owned(k)) { dc.owned[k] = Math.min(99, (dc.owned[k] || 0) + owned(k)); got++; }
+        [['walls', DC.wb], ['floors', DC.fb]].forEach(function (o) {
+          if (Array.isArray(st[o[0]])) st[o[0]].forEach(function (x) { if (typeof x === 'string' && x !== 'dom' && o[1][x]) { got++; if (dc[o[0]].indexOf(x) < 0) dc[o[0]].push(x); } });
+        });
+        if (!got) { dc.pk = 2; return; }   // nothing in it (a broken save): no news card
+        var r1 = st.rooms && typeof st.rooms === 'object' && st.rooms.r1 && typeof st.rooms.r1 === 'object' ? st.rooms.r1 : {};
+        if (dc.walls.indexOf(r1.wall) >= 0) dc.rooms[3].wall = r1.wall;
+        if (dc.floors.indexOf(r1.floor) >= 0) dc.rooms[3].floor = r1.floor;
+        // the first room as Pokoik showed it: known things, never more than owned, drawn in this order within a layer
+        var used = {}, list = (Array.isArray(r1.items) ? r1.items : []).filter(function (it) {
+          if (!it || typeof it !== 'object' || !RA.byKey[it.k] || !DC.by[it.k] || !isFinite(+it.x) || !isFinite(+it.y)) return false;
+          used[it.k] = (used[it.k] || 0) + 1;
+          return used[it.k] <= owned(it.k);
+        }).map(function (it) { return { k: it.k, x: clamp(+it.x, 0, 1), y: clamp(+it.y, 0, 1), f: !!it.f, I: RA.byKey[it.k] }; });
+        // Pokoik's screen and one room of the house in item units (a portrait phone); the floors start at PF and HF
+        var PW = 320, PH = 560, ZW = 400, ZH = 600, PF = 0.68, HF = 0.44;
+        // The name plate hangs at the top of the wall in the middle of the room: its bottom is at about 0.1 of the
+        // height on every screen, and it is up to ~80 units wide to each side of the middle for a long name. A wall
+        // thing that would cover it moves down until its top is below the plate even on the shortest room (a wide
+        // screen: about 528 units high, RU); what stands on a shelf moves with the shelf, lights over a window too.
+        var RU = 528;
+        function wallY(it) {
+          var I = it.I, y = it.y / PF * HF, lo = 0.11 + I.h / RU;
+          if (I.at === 'wall' && Math.abs(it.x - 0.5) * ZW < I.w / 2 + 80 && y < lo) y = Math.min(lo, HF - 14 / ZH);
+          return y;
+        }
+        // the wall and the rugs first, so a shelf is placed before what stands on it
+        function conv(it, i) {
+          var I = it.I, b = null;
+          // what it stands on: a standing thing drawn before it (so it was in front of it) or a shelf on the wall,
+          // under it and so close below that its feet are within that thing's height (or a little above its top:
+          // it is put down onto it); the nearest one wins
+          if (I.L === 2) list.forEach(function (o, j) {
+            var J = o.I;
+            if (o === it || !(J.L === 2 && j < i || J.L === 1 && J.at === 'wall' && it.y < PF)) return;
+            if (Math.abs(it.x - o.x) * PW < J.w / 2 && o.y > it.y && o.y - (J.h + 28) / PH <= it.y && (!b || o.y < b.y)) b = o;
+          });
+          var hw = Math.min(0.12, I.w / 2 / ZW / WORLD), x, y, dz = 0;
+          it.b = b;
+          if (b) {
+            x = b.nx + (it.x - b.x) * PW / ZW / WORLD;
+            y = b.ny - Math.min(b.y - it.y, b.I.h / PH) * PH / ZH;
+            if (b.I.L === 2) dz = Math.max(0, b.ny + b.dz - y) + 0.002;
+          } else if (I.L === 1) y = clamp(wallY(it), (I.h + 6) / ZH, HF - 14 / ZH);   // within the wall (as ipos keeps it)
+          else if (I.L === 0) y = HF + Math.max(0, it.y - PF) / (1 - PF) * (1 - HF);
+          // standing on the floor; one that stood on nothing above the floor in Pokoik stands at the back of the floor
+          else y = Math.max(HF + 0.012, HF + Math.max(0, it.y - PF) / (1 - PF) * (1 - HF));
+          if (!b) x = (WORLD - 1 + it.x) / WORLD;
+          it.nx = clamp(x, (WORLD - 1) / WORLD + hw, 1 - hw); it.ny = clamp(y, 0, 1); it.dz = clamp(dz, -0.5, 0.5);
+        }
+        list.forEach(function (it, i) { if (it.I.L !== 2) conv(it, i); });
+        list.forEach(function (it, i) { if (it.I.L === 2) conv(it, i); });
+        list.forEach(function (it) {
+          // the rest waits in the box, and so does a thing whose base went there (it would hang in the air)
+          if (dc.items.length >= DECO_MAX || it.b && !it.b.put) return;
+          dc.items.push({ id: dc.nextId++, k: it.k, x: it.nx, y: it.ny, f: it.f, dz: it.dz });
+          it.put = true;
+        });
+        dc.pk = 1;
+      }
 
       // ---------- Jeżyk w biegu wardrobe (read-only) ----------
       function jezyk() {
@@ -2043,7 +2268,7 @@
       var decoBtn = document.createElement('button'); decoBtn.type = 'button'; decoBtn.className = 'zw-deco'; decoBtn.hidden = true;
       decoBtn.innerHTML = ICON.deco + '<span>Urządź</span>'; cvWrap.appendChild(decoBtn);
       decoBtn.onclick = function () { enterDeco(); };
-      // arrows at the sides of the wall: to the next room (salon | the pets' room | bathroom)
+      // arrows at the sides of the wall: to the next room (salon | the pets' room | bathroom | bedroom)
       function navBtn(side) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'zw-nav ' + (side < 0 ? 'l' : 'r'); b.hidden = true;
         b.innerHTML = '<b aria-hidden="true">' + (side < 0 ? '‹' : '›') + '</b><span></span>';
@@ -2076,17 +2301,19 @@
       var g = cv.getContext('2d');
 
       var W = 1, H = 1, DPR = 1, S = 1, LW = 400, LH = 600, FY = 330, HS = 2.4;
-      // the house is three rooms side by side (salon | the pets' room | bathroom), each as wide as the screen, seen from
+      // the house is four rooms side by side (salon | the pets' room | bathroom | bedroom), each as wide as the screen, seen from
       // further away (Z < 1 zooms out; S includes it). LW is the whole house in home/deco and the screen elsewhere; VW is
       // the screen, room the one on it, camX its left edge in the house (camT where the camera glides to).
       var VW = 400, Z = 1, room = 1, camX = 0, camT = null, camInit = false, worldW0 = 0, markers = [];
+      if (NG.zwRoom === 'sypialnia') room = 3;   // an old link to Pokoik (index.html) opens the bedroom
+      NG.zwRoom = null;
       var mode = 'home';           // home | bath | polana | catch | hide | aport | dig | bubbles | dance | wheel
       var raf = 0, running = true, last = 0, T = 0, timers = [], hudT = 0, saveT = 0, hintT = rnd(16, 24), duoT = rnd(10, 16);
       var parts = [], speech = null, food = null, bath = null, dark = 0, duo = null, curMusic = null, play = null, playT = rnd(8, 25);
       var GS = null, sheet = null, overlay = null, panel = null, growQ = [];
       var trickBar = false, gift = null, giftT = rnd(25, 50), kiss = null, kissAt = -999;   // love: trick buttons, a present on the floor, a kiss
       var taps = [], drag = null, plate = { x: 0, y: 0, w: 0, h: 0 };
-      var IS = 1, bgC = null, bgDirty = true, decoSel = null, boxBadge = null;   // decorating: item scale, cached wall+floor, selected item
+      var IS = 1, bgC = null, bgK = 1, bgDirty = true, decoSel = null, boxBadge = null;   // decorating: item scale, cached wall+floor (bgK: its scale), selected item
 
       function later(fn, ms) { var id = setTimeout(function () { var i = timers.indexOf(id); if (i >= 0) timers.splice(i, 1); fn(); }, ms); timers.push(id); return id; }
       function persist() { save.lastSeen = Date.now(); ctx.save(save); }
@@ -2369,19 +2596,18 @@
       }
       // a random x in the room the pet is in
       function roomX(p, mg) { var a = VW * roomOf(R(p).x); return rnd(a + mg, Math.max(a + mg, a + VW - mg)); }
-      var ROOM_N = ['Salon', 'Pokój', 'Łazienka'];
+      var ROOM_N = ['Salon', 'Pokój', 'Łazienka', 'Sypialnia'];
       function viewX(a, b) { return camX + VW * rnd(a, b); }   // a spot on the screen (fractions of its width)
       function onScreen(x, m) { return x > camX - (m || 0) && x < camX + VW + (m || 0); }
-      // fixed things in the salon and the bathroom (house units); they stand at the back, behind every pet
+      // fixed things in the salon (house units); they stand at the back, behind every pet. The bathroom's things are
+      // movable things in save.deco (DECO_BATH) since 2.40.
       function scenery() {
         var band = LH - FY, base = FY + Math.min(band * 0.24, 56);
         return {
           base: base,
           sofa: { x: VW * 0.55, y: base, w: Math.min(VW * 0.8, 220 * IS), h: 74 * IS },
           lamp: { x: Math.max(VW * 0.11, 24 * IS), y: base }, shelf: { x: VW * 0.74, y: FY * 0.6 },
-          rug: { x: VW * 0.5, y: floorY(0.5), rx: Math.min(VW * 0.42, 170), ry: Math.min(band * 0.17, 50) },
-          tub: { x: VW * 2.64, y: base, w: Math.min(VW * 0.62, 175 * IS), h: 58 * IS },
-          sink: { x: VW * 2.22, y: base }, mat: { x: VW * 2.64, y: floorY(0.3), w: Math.min(VW * 0.4, 110) }
+          rug: { x: VW * 0.5, y: floorY(0.5), rx: Math.min(VW * 0.42, 170), ry: Math.min(band * 0.17, 50) }
         };
       }
       function hitBox(o, px, py) { return px > o.x - o.w / 2 && px < o.x + o.w / 2 && py > o.y - o.h - 10 && py < o.y + 8; }
@@ -2550,6 +2776,7 @@
           actBtn('shop', 'Sklep', function () { openDecoShop(); });
           var bx = actBtn('box', 'Pudło', openDecoBox);
           boxBadge = document.createElement('span'); boxBadge.className = 'zw-badge'; bx.appendChild(boxBadge);
+          actBtn('photo', 'Zdjęcie', takePhoto);
           var done = document.createElement('button'); done.type = 'button'; done.className = 'zw-big'; done.textContent = 'Gotowe'; done.onclick = leaveDeco;
           bar.appendChild(done);
           updateDecoBar();
@@ -2855,13 +3082,29 @@
         }
         return out;
       }
-      function startBath() {
+      // the tubs standing in the house (things in save.deco); a tap on one starts the bath there
+      function tubs() { return decoItems().filter(function (it) { return it.k === 'wanna'; }); }
+      function tubAt(px, py) {
+        var best = null;
+        tubs().forEach(function (it) {
+          var ip = ipos(it), b = ibox(it, ip), k = ikey(it, ip);
+          if (px > b.l && px < b.r && py > b.t && py < b.b && (!best || k > best.k)) best = { it: it, k: k };
+        });
+        return best && best.it;
+      }
+      // the "Kąpiel" button: a tub in the room on the screen, else one in the bathroom, else any (none: in the box)
+      function bathTub() {
+        var all = tubs(), f = function (rm) { return all.filter(function (it) { return roomOf(ipos(it).x) === rm; })[0]; };
+        return f(room) || f(2) || all[0] || null;
+      }
+      function startBath(tub) {
         var p = sel();
         if (mode !== 'home' || food || !p || p.asleep) return;
+        tub = tub && tub.k === 'wanna' ? tub : bathTub();   // (a button click passes its event)
         var r = R(p); r.call = null; r.visit = null; r.tx = r.x; r.ty = r.y; r.face = 1; r.walking = false; r.belly = 0; r.roll = 0;
         duo = null; if (toyPlay) toyStop();
         var dirty = clamp((100 - p.needs.clean) / 100, 0, 1);
-        bath = { id: p.id, step: 0, mud: [], foam: [], wet: [], n0: 1, sx: 0, sy: 0, sndT: 0, wT: 0, shakeT: 0, idle: 0, duck: { hop: 0, t: 0 } };
+        bath = { id: p.id, tub: tub ? tub.id : 0, step: 0, mud: [], foam: [], wet: [], n0: 1, sx: 0, sy: 0, sndT: 0, wT: 0, shakeT: 0, idle: 0, duck: { hop: 0, t: 0 } };
         mode = 'bath'; layout();
         var b = bathGeo();
         bath.mud = bathSpots(b.G, b.wl, 3 + Math.round(dirty * 4), 2.6, 3.8);
@@ -2998,11 +3241,21 @@
         addNeed(p, 'clean', (100 - p.needs.clean) * pr);
         if (full) { ctx.stat('baths', 1); ctx.sticker('bath'); ctx.sfx('clear'); grow(p, 'bath'); if (upV('tub')) addNeed(p, 'fun', upV('tub')); if (dirty) addLove(p, 'need', 2); }
         if (pr >= 0.3) cared();
+        var tub = itemById(bath.tub);
         bath = null; parts = parts.filter(function (q) { return q.kind !== 'drop'; });
         setMode('home');
-        var r = R(p), tub = scenery().tub, mg = edge(p);
-        r.x = r.tx = clamp(tub.x - tub.w * 0.15, mg, LW - mg); r.y = r.ty = floorY(0.55); r.face = -1;
-        goRoom(2, true);
+        // the pet comes out next to its tub, wherever it stands (in front of it, or beside it when the tub is at the
+        // front of the floor); with the tub in the box: in the bathroom, where the tub used to be
+        var r = R(p), mg = edge(p), ip = tub && DC.by[tub.k] ? ipos(tub) : null, rm = ip ? roomOf(ip.x) : 2, a = VW * rm;
+        r.face = -1;
+        if (!ip) { r.x = a + VW * 0.64 - Math.min(VW * 0.62, 175 * IS) * 0.15; r.y = floorY(0.55); }
+        else if (ip.y + 36 * HS <= floorY(1)) { r.x = ip.x - ip.d.w * 0.15; r.y = Math.max(floorY(0.55), ip.y + 36 * HS); }
+        else {
+          var off = ip.d.w / 2 + 26 * HS, sd = ip.x - off >= a + mg ? -1 : 1;
+          r.x = ip.x + sd * off; r.y = clamp(ip.y, floorY(0), floorY(1)); r.face = -sd;
+        }
+        r.x = r.tx = clamp(r.x, a + mg, a + VW - mg); r.ty = r.y;
+        goRoom(rm, true);
         if (full) { r.happy = 1.8; r.hop = 0; burst('spark', r.x, r.y - 40 * HS, 6); say(p, 'Pachnę jak kwiatek!', 2.2); }
         else if (pr > 0.1) say(p, 'Trochę czyściej!', 1.8);
         persist();
@@ -4361,7 +4614,7 @@
       // Positions are fractions of the room (LW x LH), sizes follow IS, so a room looks the same on a phone and a
       // wide screen. Hit-testing of things happens only in this mode; at home every tap goes to the pets.
       function DI(k) { return DC.by[k] || null; }
-      function decoL() { return { LW: VW, LH: LH, FY: FY }; }   // the pets' room (auto spots are in it)   // the pets' room (auto spots are in it)
+      function decoL() { return { LW: VW, LH: LH, FY: FY, IS: IS }; }   // one room (a built-in's auto spot is in its room, I.room, the pets' room by default)
       function decoItems() { return save.deco.items.filter(function (it) { return !!DC.by[it.k]; }); }
       function idims(I) { return I.lay ? I.size(decoL()) : { w: I.w * IS, h: I.h * IS }; }
       function yRange(I, d) {
@@ -4375,7 +4628,7 @@
       }
       function ipos(it) {
         var I = DI(it.k), d = idims(I);
-        if (it.x == null) { var a = I.auto(decoL(), d); return { x: VW + a.x, y: a.y, d: d }; }
+        if (it.x == null) { var a = I.auto(decoL(), d); return { x: VW * (I.room == null ? 1 : I.room) + a.x, y: a.y, d: d }; }
         var yr = yRange(I, d), hw = d.w / 2;
         return { x: clamp(it.x * LW, Math.min(hw, LW / 2), Math.max(LW - hw, LW / 2)), y: clamp(it.y * LH, yr[0], yr[1]), d: d };
       }
@@ -4396,6 +4649,7 @@
       }
       function drawItemAt(it, p, lift, night, noShadow) {
         var I = DI(it.k), d = p.d, y = p.y - (lift || 0);
+        if (house() && (p.x + d.w / 2 < camX - 8 || p.x - d.w / 2 > camX + VW + 8)) return;   // in another room
         if (I.L === 2 && !I.lay && !noShadow && p.y > FY + 2) {
           g.beginPath(); g.ellipse(p.x, p.y + 1, d.w * 0.42, Math.min(d.w * 0.07, 6 * IS), 0, 0, Math.PI * 2);
           g.fillStyle = lift ? 'rgba(60,40,20,.22)' : 'rgba(60,40,20,.13)'; g.fill();
@@ -4430,18 +4684,23 @@
         pilka: ['Piłka! Hop!', 'Pobawię się!'], mis: ['Cześć, misiu!', 'Przytulas!'],
         klebek: ['Kłębuszek!', 'Turlu, turlu!'], dzwonek: ['Dzyń, dzyń!', 'Słyszysz?'], kaczuszka: ['Kwa, kwa!', 'Pi, pi!'],
         sznurek: ['Szarp, szarp!', 'Mój sznurek!'], marchewka: ['Marchewka!', 'Mięciutka!'], frisbee: ['Łap!', 'Lecimy!'],
+        // the kids' toys from the old Pokoik
+        klocki: ['A, B, C!', 'Zbuduję wieżę!'], lalka: ['Cześć, laleczko!', 'Pobawimy się?'], autko: ['Brum, brum!', 'Wrrr!'],
+        konik: ['Patataj!', 'Hop, koniku!'], namiot: ['Mój namiocik!', 'Tu się schowam!'], domek: ['Puk, puk!', 'Jaki mały domek!'],
+        pianinko: ['Plim, plim!', 'Gram!'], jednorozec: ['Jednorożec!', 'Przytulas!'], rakieta: ['Lecimy w kosmos!', '3, 2, 1, start!'],
+        kotek: ['Cześć, kotku!', 'Śpisz?'], piesek: ['Hau, hau!', 'Cześć, piesku!'],
         kanapa: ['Ale miękka kanapa!', 'Tu jest wygodnie!', 'Kanapka... znaczy kanapa!'], wanna: ['Plum, plum?', 'Tu się kąpię!', 'Wanna!']
       };
+      // big things a pet stands beside (the others: in front of them, so it looks like sitting in the tent)
+      var VISIT_SIDE = { drapak: 1, budka: 1, miski: 1, pianinko: 1, domek: 1, rakieta: 1, konik: 1, kotek: 1, piesek: 1 };
       function visitSpot(p) {
         if (mode !== 'home') return null;
         var cat = /^kot/.test(p.sp), rm = roomOf(R(p).x), near = function (x) { return roomOf(x) === rm; };
         var list = save.deco.items.filter(function (it) { return VISIT[it.k] && DC.by[it.k] && !toyHeld[it.id] && (it.k !== 'drapak' || cat) && near(ipos(it).x); });
         var scn = scenery(), mg0 = edge(p);
-        [['kanapa', scn.sofa], ['wanna', scn.tub]].forEach(function (o, i) {
-          if (near(o[1].x)) list.push({ id: -1 - i, k: o[0], scn: { x: o[1].x + o[1].w * rnd(-0.3, 0.3), y: floorY(0.04), d: { w: 0, h: 0 } } });
-        });
+        if (near(scn.sofa.x)) list.push({ id: -1, k: 'kanapa', scn: { x: scn.sofa.x + scn.sofa.w * rnd(-0.3, 0.3), y: floorY(0.04), d: { w: 0, h: 0 } } });
         if (!list.length) return null;
-        var it = pick(list), ip = it.scn || ipos(it), mg = mg0, x, beside = it.k === 'drapak' || it.k === 'budka' || it.k === 'miski';
+        var it = pick(list), ip = it.scn || ipos(it), mg = mg0, x, beside = !!VISIT_SIDE[it.k];
         if (beside) {
           var side = Math.random() < 0.5 ? -1 : 1, off = ip.d.w / 2 + 30 * HS * crowd() * 0.6;
           x = ip.x + side * off;
@@ -4457,7 +4716,9 @@
         if (!it) return;
         if (Math.abs(v.ix - r.x) > 4) r.face = v.ix > r.x ? 1 : -1;
         if (v.k === 'drapak') { r.wig = 0.7; ctx.sfx('tap'); }
-        else if (v.k === 'poduszka' || v.k === 'legowisko' || v.k === 'mis' || v.k === 'kanapa') r.happy = Math.max(r.happy, 1.4);
+        else if (v.k === 'poduszka' || v.k === 'legowisko' || v.k === 'mis' || v.k === 'kanapa' || v.k === 'namiot' || v.k === 'domek') r.happy = Math.max(r.happy, 1.4);
+        else if (v.k === 'pianinko') { r.hop = 0; if (onScreen(r.x)) pianoNote(v.ix, r.y - 40 * petScale(p)); }
+        else if (PLUSH[v.k]) { r.happy = Math.max(r.happy, 1.4); if (onScreen(r.x)) burst('heart', v.ix, r.y - 40 * petScale(p), 2); }
         else if (v.k === 'wanna') { r.wig = 0.5; ctx.sfx('bubble'); }
         else r.hop = 0;
         if (!speech && Math.random() < 0.7) popText(pick(VISIT[v.k]), r.x, r.y - 44 * petScale(p), PURPLE, 1.6);
@@ -4467,7 +4728,25 @@
       // ---------- toys: a pet picks one up, tosses it and chases it, shakes it or trots around with it, then leaves it
       // somewhere new (the toy's spot in save.deco moves). A tap on a toy sends the chosen pet running for it.
       // toyPlay = { id: pet, it: item id, ph: go|hold|fly|chase, n: rounds left, fly: { x0, y0, x1, y1, t, dur, h, k } }
-      var TOY_K = { mysz: 1, kosc: 1, pilka: 1, mis: 1, klebek: 1, dzwonek: 1, kaczuszka: 1, sznurek: 1, marchewka: 1, frisbee: 1 };
+      var TOY_K = { mysz: 1, kosc: 1, pilka: 1, mis: 1, klebek: 1, dzwonek: 1, kaczuszka: 1, sznurek: 1, marchewka: 1, frisbee: 1, autko: 1, lalka: 1, jednorozec: 1 };
+      // a tap in the house: the toy piano plays a note, a plushie sends up a heart (like in the old Pokoik)
+      var PLUSH = { mis: 1, kotek: 1, piesek: 1, jednorozec: 1, lalka: 1 }, PIANO_NOTES = [60, 62, 64, 67, 69, 72];
+      function pianoNote(x, y) { ctx.note(pick(PIANO_NOTES), 0.5); burst('note', x, y, 1, { col: PURPLE }); }
+      function thingTap(it) {
+        var ip = ipos(it), y = ip.y - ip.d.h;
+        if (it.k === 'pianinko') pianoNote(ip.x, y);
+        else if (PLUSH[it.k]) { burst('heart', ip.x, y, 2); ctx.sfx(it.k === 'piesek' ? 'jump' : 'pop'); }
+      }
+      // the topmost toy piano or plushie under a tap (things are only touchable like this, the rest is for pets)
+      function tapThingAt(px, py) {
+        var best = null;
+        decoItems().forEach(function (it) {
+          if (it.k !== 'pianinko' && !PLUSH[it.k] || toyHeld[it.id]) return;
+          var ip = ipos(it), b = ibox(it, ip), k = ikey(it, ip);
+          if (px > b.l && px < b.r && py > b.t && py < b.b && (!best || k > best.k)) best = { it: it, k: k };
+        });
+        return best && best.it;
+      }
       var toyPlay = null, toyT = rnd(8, 16), toyHeld = {};
       function itemById(id) { var f = null; save.deco.items.forEach(function (o) { if (o.id === id) f = o; }); return f; }
       function toyItems() { return decoItems().filter(function (it) { return TOY_K[it.k] && !toyHeld[it.id]; }); }
@@ -4683,7 +4962,8 @@
         if (!dd || save.deco.items.indexOf(dd.it) < 0) return;
         if (dd.moving) { settleOnTop(dd.it); persist(); ctx.sfx('place'); return; }
         if (decoSel === dd.it) { decoDeselect(); return; }
-        decoSelect(dd.it); ctx.sfx('tap');
+        decoSelect(dd.it);
+        if (dd.it.k === 'pianinko' || PLUSH[dd.it.k]) thingTap(dd.it); else ctx.sfx('tap');
       }
       function enterDeco() {
         if (mode !== 'home' || food || overlay || panel || sheet || bellyBusy() || !DC.ok) return;
@@ -4696,18 +4976,20 @@
       function leaveDeco() {
         if (mode !== 'deco') return;
         if (sheet) closeSheet();
-        drag = null; persist();
+        drag = null; persist(); pkStat();
         setMode('home'); bringPets(room);
         var p = sel();
         if (p && !p.asleep) { R(p).hop = 0; R(p).happy = 1.2; say(p, pick(['Ale ładnie!', 'Pięknie tu!', 'Jak przytulnie!']), 1.8); }
       }
-      function setSurf(kind, k) { if (kind === 'w') save.deco.wall = k; else save.deco.floor = k; bgDirty = true; persist(); }
+      // wallpapers and floors are bought once and chosen for the room on the screen
+      function setSurf(kind, k) { var rs = save.deco.rooms[room]; if (kind === 'w') rs.wall = k; else rs.floor = k; bgDirty = true; persist(); }
       function buySurf(kind, B, S2) {
         var list = kind === 'w' ? save.deco.walls : save.deco.floors;
         if (list.indexOf(B.k) >= 0 || B.lv > ctx.level()) return;
         if (!ctx.spend(B.p, (kind === 'w' ? 'tapeta: ' : 'podłoga: ') + B.n)) { poor(S2); return; }
         list.push(B.k); setSurf(kind, B.k);
         ctx.sfx('buy'); later(function () { ctx.sfx('paint'); }, 160); ctx.sticker('decor');
+        if (kind === 'w' && room === 3) NG.meta.sticker('pokoik', 'tapeta', ctx.toast);   // the old Pokoik sticker, now in the bedroom
         ctx.toast(kind === 'w' ? 'Nowa tapeta: ' + B.n + '!' : 'Nowa podłoga: ' + B.n + '!');
         S2.keepScroll = true; S2.render();
       }
@@ -4721,6 +5003,44 @@
         persist(); closeSheet(); updateDecoBar();
         if (it) { decoSelect(it); decoHello(it, I.n); later(function () { ctx.sfx('place'); }, 140); }
         else ctx.toast('W domku jest pełno. ' + I.n + ' czeka w pudle.');
+      }
+      // the old Pokoik medals (5, 15, 30 things) count the things standing in the bedroom
+      function pkStat() {
+        var n = 0;
+        save.deco.items.forEach(function (it) { if (it.x != null && it.x * WORLD >= WORLD - 1) n++; });
+        if (n && NG.impl.pokoik) NG.meta.stat('pokoik', 'owned', n, 'max', ctx.toast);
+      }
+      // ---------- Zdjęcie (from the old Pokoik): the room on the screen as a polaroid, only to admire ----------
+      var photo = null;
+      function takePhoto() {
+        if (photo || mode !== 'deco' || sheet || drag) return;
+        decoDeselect(); draw();
+        var url = '';
+        try { url = cv.toDataURL('image/jpeg', 0.85); } catch (e) {}
+        var ov = document.createElement('div'); ov.className = 'zw-photo';
+        var pol = document.createElement('div'); pol.className = 'zw-pol';
+        pol.innerHTML = (url ? '<img alt="">' : '') + '<p></p>';
+        if (url) pol.querySelector('img').src = url;
+        pol.querySelector('p').textContent = ROOM_N[room] + ' · ' + pick(['Ale pięknie!', 'Super pokój!', 'Jak przytulnie!', 'Cudownie!']);
+        var ok = document.createElement('button'); ok.type = 'button'; ok.className = 'ng-btn'; ok.textContent = 'Super!';
+        ov.appendChild(pol); ov.appendChild(ok);
+        if (!reduce) {
+          var cols = ['#f47fb0', '#ffd36e', '#6fb7ff', '#6fd3a0', '#b892e0', '#e2533f'];
+          for (var i = 0; i < 28; i++) {
+            var c = document.createElement('span'); c.className = 'zw-conf';
+            c.style.left = (Math.random() * 100) + '%'; c.style.background = cols[i % cols.length];
+            c.style.animationDelay = (Math.random() * 0.8) + 's'; c.style.animationDuration = (1.8 + Math.random() * 1.4) + 's';
+            ov.appendChild(c);
+          }
+        }
+        var flash = document.createElement('div'); flash.className = 'zw-flash'; if (reduce) flash.style.animationDuration = '0.2s';
+        ov.appendChild(flash);
+        root.appendChild(ov); photo = ov;
+        ctx.sfx('click'); later(function () { ctx.sfx('win'); }, 260);
+        if (NG.impl.pokoik) NG.meta.sticker('pokoik', 'zdjecie', ctx.toast);
+        function shut() { if (!photo) return; photo.remove(); photo = null; ctx.sfx('close'); }
+        ok.onclick = shut;
+        ov.addEventListener('pointerdown', function (e) { if (e.target === ov) shut(); });
       }
       function lockTag(lv) { var s2 = document.createElement('span'); s2.className = 'zw-lockt'; s2.textContent = 'od poziomu ' + lv; return s2; }
       function openDecoShop(tab) {
@@ -4736,15 +5056,16 @@
           });
           body.appendChild(seg);
           if (t === 'w' || t === 'f') {
-            var list = t === 'w' ? DC.walls : DC.floors, own = t === 'w' ? dc.walls : dc.floors, cur = t === 'w' ? dc.wall : dc.floor;
-            note(body, t === 'w' ? 'Tapeta na ściany domku. Kupujesz raz, zmieniasz kiedy chcesz.' : 'Podłoga w domku. Kupujesz raz, zmieniasz kiedy chcesz.');
+            var list = t === 'w' ? DC.walls : DC.floors, own = t === 'w' ? dc.walls : dc.floors, cur = t === 'w' ? dc.rooms[room].wall : dc.rooms[room].floor;
+            note(body, (t === 'w' ? 'Tapeta do pokoju: ' : 'Podłoga do pokoju: ') + ROOM_N[room] + '. Kupujesz raz i wybierasz w każdym pokoju.');
             list.forEach(function (B) {
               var have = own.indexOf(B.k) >= 0, locked = !have && B.lv > lvl, b;
               if (B.k === cur) b = btn('Teraz', null, 'pick', true);
               else if (have) b = btn('Wybierz', function () { if (!live(S2)) return; setSurf(t, B.k); ctx.sfx('paint'); S2.keepScroll = true; S2.render(); }, 'pick');
               else if (locked) b = lockTag(B.lv);
               else b = btn(B.p + ' ★', function () { if (live(S2)) buySurf(t, B, S2); }, '', B.p > bal);
-              var r = row(body, decoSurfThumb(t, B), B.n, have && B.k !== cur ? 'masz' : '', b, B.k === cur ? 'cur' : locked ? 'lock' : '');
+              var nm = B.k === 'dom' ? (t === 'w' ? DOM_WALL_N : DOM_FLOOR_N)[room] : B.n;
+              var r = row(body, decoSurfThumb(t, B, room), nm, have && B.k !== cur ? 'masz' : '', b, B.k === cur ? 'cur' : locked ? 'lock' : '');
               r.querySelector('img').className = 'wide';
             });
           } else {
@@ -4801,6 +5122,8 @@
             if (Math.hypot(q.x - camX - mk.x, q.y - mk.y) < mk.r) { var mp0 = byId(mk.id); if (mp0) { goRoom(roomOf(R(mp0).x)); if (mp0.id !== save.sel) select(mp0); ctx.sfx('whoosh'); } e.preventDefault(); return; }
           }
           if (gift && Math.hypot(q.x - gift.x, q.y - (gift.y - 12 / Z)) < 36 / Z) { takeGift(); e.preventDefault(); return; }
+          var th = !petAt(q.x, q.y) && tapThingAt(q.x, q.y);
+          if (th) { thingTap(th); if (!TOY_K[th.k]) { e.preventDefault(); return; } }   // a plush toy also calls the pet to play
           var tq = !petAt(q.x, q.y) && toyAt(q.x, q.y), ts = sel();
           if (tq && ts && !ts.asleep) {
             if (toyPlay && toyPlay.id === ts.id) toyStop();
@@ -4810,8 +5133,8 @@
           if (p0 && q.x > plate.x && q.x < plate.x + plate.w && q.y > plate.y - 14 && q.y < plate.y + plate.h + 6) { ctx.sfx('tap'); openRename(p0); return; }
           var p = petAt(q.x, q.y);
           if (p && R(p).call && !R(p).call.cb) R(p).call = null;
-          var scn = scenery(), sp1 = sel();
-          if (!p && sp1 && !sp1.asleep && hitBox(scn.tub, q.x, q.y)) { ctx.sfx('tap'); startBath(); e.preventDefault(); return; }
+          var scn = scenery(), sp1 = sel(), tb = !p && sp1 && !sp1.asleep && tubAt(q.x, q.y);
+          if (tb) { ctx.sfx('tap'); startBath(tb); e.preventDefault(); return; }
           if (!p && sp1 && !sp1.asleep && hitBox(scn.sofa, q.x, q.y) && hearts(sp1) >= 1 && !R(sp1).carry && !R(sp1).trick) {
             if (toyPlay && toyPlay.id === sp1.id) toyStop();
             callTo(sp1, scn.sofa.x + rnd(-30, 30), floorY(0.04), function () { var r9 = R(sp1); r9.happy = 1.6; r9.hop = 0; say(sp1, pick(VISIT.kanapa), 1.6); }, 2.2);
@@ -5194,24 +5517,29 @@
       function isNight() { var h = new Date().getHours(); return h >= 20 || h < 7; }
       function buildBg() {
         if (!bgC) bgC = document.createElement('canvas');
+        // the whole house in one canvas; a very wide or sharp screen gets it a little less sharp (memory)
         var bw0 = Math.round(LW * S * DPR) + 4;
-        if (bgC.width !== bw0 || bgC.height !== cv.height) { bgC.width = bw0; bgC.height = cv.height; }
+        bgK = Math.min(1, 16384 / bw0, Math.sqrt(24e6 / (bw0 * cv.height)));
+        var bw = Math.round(bw0 * bgK), bh = Math.round(cv.height * bgK);
+        if (bgC.width !== bw || bgC.height !== bh) { bgC.width = bw; bgC.height = bh; }
         var b = bgC.getContext('2d'), dc = save.deco, RA = NG.roomArt, u = IS * 0.8;
         b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, bgC.width, bgC.height);
-        b.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
-        // the pets' room (the middle screen) with the wallpaper and floor the child chose
-        var RW = VW;
-        b.save(); b.translate(VW, 0); b.beginPath(); b.rect(0, 0, RW, LH + 2); b.clip();
-        b.save();
-        if (dc.wall !== 'dom' && RA && DC.wb[dc.wall]) RA.drawWall(b, dc.wall, RW + 2, FY, u); else decoDomWall(b, RW, FY);
-        b.restore(); b.save();
-        if (dc.floor !== 'dom' && RA && DC.fb[dc.floor]) RA.drawFloor(b, dc.floor, FY, RW + 2, LH + 2, u); else decoDomFloor(b, RW, LH, FY);
-        b.restore(); b.restore();
-        drawSalon(b); drawBathRoom(b);
+        b.setTransform(DPR * S * bgK, 0, 0, DPR * S * bgK, 0, 0);
+        // every room with its wallpaper and floor (the room's own look, or one the child bought)
+        for (var i = 0; i < WORLD; i++) {
+          var rs = dc.rooms[i];
+          b.save(); b.translate(VW * i, 0); b.beginPath(); b.rect(0, 0, VW + (i === WORLD - 1 ? 2 : 0.5), LH + 2); b.clip();
+          b.save();
+          if (rs.wall !== 'dom' && RA && DC.wb[rs.wall]) RA.drawWall(b, rs.wall, VW + 2, FY, u); else decoRoomWall(b, i, VW, FY);
+          b.restore(); b.save();
+          if (rs.floor !== 'dom' && RA && DC.fb[rs.floor]) RA.drawFloor(b, rs.floor, FY, VW + 2, LH + 2, u); else decoRoomFloor(b, i, VW, LH, FY);
+          b.restore(); b.restore();
+        }
+        drawSalon(b);
         b.fillStyle = '#c98f5a'; b.fillRect(0, FY - 12, LW + 2, 14);
         b.beginPath(); b.moveTo(0, FY - 12); b.lineTo(LW, FY - 12); b.moveTo(0, FY + 2); b.lineTo(LW, FY + 2); outline(b, 2);
         drawSceneryFront(b);
-        [VW, VW * 2].forEach(function (x) { drawDoorway(b, x); });
+        for (i = 1; i < WORLD; i++) drawDoorway(b, VW * i);
         bgDirty = false;
       }
       // between the rooms: a wide doorway (the wall ends in a post, the floor runs on with a threshold)
@@ -5223,15 +5551,10 @@
         b.beginPath(); b.moveTo(x - 4, 0); b.lineTo(x - 4, FY); b.lineWidth = 1.5; b.strokeStyle = 'rgba(255,255,255,.35)'; b.stroke();
         b.restore();
       }
+      // the salon's fixed things (its wallpaper and floor are drawn with the other rooms)
       function drawSalon(b) {
-        var sc = scenery(), x, y;
+        var sc = scenery();
         b.save(); b.beginPath(); b.rect(0, 0, VW, LH + 2); b.clip();
-        b.fillStyle = '#e4f2dc'; b.fillRect(0, 0, VW, FY);
-        b.fillStyle = '#d4eacb'; for (x = 12; x < VW; x += 46) b.fillRect(x, 0, 10, FY);
-        b.fillStyle = '#c4874f'; b.fillRect(0, FY, VW, LH - FY + 2);
-        b.beginPath();
-        for (y = FY + 26, x = 0; y < LH; y += 26, x++) { b.moveTo(0, y); b.lineTo(VW, y); for (var px = (x % 2) * 45 + 20; px < VW; px += 90) { b.moveTo(px, y - 26); b.lineTo(px, y); } }
-        b.strokeStyle = 'rgba(110,60,25,.3)'; b.lineWidth = 1.5; b.stroke();
         // a round rug, a picture above the sofa, a shelf with books
         var rg = sc.rug;
         b.beginPath(); b.ellipse(rg.x, rg.y, rg.rx, rg.ry, 0, 0, Math.PI * 2); b.fillStyle = '#f5c330'; b.fill(); outline(b, 2.5);
@@ -5254,38 +5577,7 @@
         [[-0.5, 0], [0, -4], [0.5, 0]].forEach(function (l) { b.save(); b.translate(sh.x + sw * 0.34, sh.y - 14); b.rotate(l[0]); b.beginPath(); b.ellipse(0, -10 + l[1], 4, 10, 0, 0, Math.PI * 2); b.fillStyle = '#58b25c'; b.fill(); outline(b, 1.4); b.restore(); });
         b.restore();
       }
-      function drawBathRoom(b) {
-        var sc = scenery(), x, y, x0 = VW * 2;
-        b.save(); b.beginPath(); b.rect(x0, 0, VW + 2, LH + 2); b.clip();
-        b.fillStyle = '#eaf7ff'; b.fillRect(x0, 0, VW + 2, FY);
-        var tile = 30, wy = FY * 0.5;
-        b.fillStyle = '#bfe3f7'; b.fillRect(x0, wy, VW + 2, FY - wy);
-        b.beginPath();
-        for (y = wy; y < FY; y += tile) { b.moveTo(x0, y); b.lineTo(x0 + VW + 2, y); }
-        for (x = x0; x < x0 + VW + 2; x += tile) { b.moveTo(x, wy); b.lineTo(x, FY); }
-        b.strokeStyle = 'rgba(255,255,255,.9)'; b.lineWidth = 2; b.stroke();
-        b.beginPath(); b.moveTo(x0, wy); b.lineTo(x0 + VW + 2, wy); outline(b, 2);
-        // floor: little checks
-        var ft = 34;
-        for (y = FY, x = 0; y < LH + ft; y += ft, x++) for (var c = 0; c * ft < VW + ft; c++) { b.fillStyle = (x + c) % 2 ? '#d6ecf8' : '#ffffff'; b.fillRect(x0 + c * ft, y, ft, ft); }
-        // mirror above the sink, a towel on a rail, the shower over the tub
-        var sk = sc.sink, mw = Math.min(VW * 0.17, 62);
-        b.beginPath(); b.ellipse(sk.x, wy - mw * 0.55, mw / 2, mw * 0.65, 0, 0, Math.PI * 2); b.fillStyle = '#d9f0ff'; b.fill(); outline(b, 3);
-        b.beginPath(); b.moveTo(sk.x - mw * 0.2, wy - mw * 0.9); b.lineTo(sk.x - mw * 0.05, wy - mw * 0.75); b.moveTo(sk.x - mw * 0.25, wy - mw * 0.7); b.lineTo(sk.x - mw * 0.05, wy - mw * 0.5); b.lineWidth = 2.5; b.strokeStyle = '#fff'; b.stroke();
-        var tx = (sk.x + sc.tub.x) / 2 - 6, ty = wy - 30;
-        b.beginPath(); b.moveTo(tx - 24, ty); b.lineTo(tx + 24, ty); b.lineWidth = 4; b.strokeStyle = '#9aa6c4'; b.stroke(); outline(b, 1.2);
-        rr(b, tx - 18, ty - 3, 36, 46, 5); b.fillStyle = '#ff9ec7'; b.fill(); outline(b, 2.2);
-        b.fillStyle = '#fff'; b.fillRect(tx - 16, ty + 30, 32, 5);
-        var tb = sc.tub, shx = tb.x + tb.w * 0.36;
-        b.beginPath(); b.moveTo(shx, tb.y - tb.h); b.lineTo(shx, wy - 70); b.quadraticCurveTo(shx, wy - 88, shx - 18, wy - 88); b.lineWidth = 5; b.strokeStyle = '#9aa6c4'; b.stroke();
-        b.beginPath(); b.moveTo(shx - 14, wy - 94); b.lineTo(shx - 30, wy - 80); b.lineTo(shx - 20, wy - 72); b.closePath(); b.fillStyle = '#c3cce0'; b.fill(); outline(b, 2);
-        // a bath mat
-        var mt = sc.mat;
-        rr(b, mt.x - mt.w / 2, mt.y - 12, mt.w, 24, 10); b.fillStyle = '#9fd4b0'; b.fill(); outline(b, 2.2);
-        b.setLineDash([5, 5]); rr(b, mt.x - mt.w / 2 + 5, mt.y - 7, mt.w - 10, 14, 6); b.strokeStyle = '#fff'; b.lineWidth = 2; b.stroke(); b.setLineDash([]);
-        b.restore();
-      }
-      // things standing on the floor at the back of the salon and the bathroom
+      // things standing on the floor at the back of the salon
       function drawSceneryFront(b) {
         var sc = scenery(), k = IS;
         // floor lamp
@@ -5304,29 +5596,14 @@
         rr(b, x + w * 0.18, y - h * 0.8, w * 0.17, h * 0.32, 8 * k); b.fillStyle = '#ff9ec7'; b.fill(); outline(b, 2);
         rr(b, x + w * 0.64, y - h * 0.78, w * 0.16, h * 0.3, 8 * k); b.fillStyle = '#ffd36e'; b.fill(); outline(b, 2);
         heart(b, x + w * 0.265, y - h * 0.64, 4 * k, '#fff');
-        // sink
-        var sk = sc.sink;
-        rr(b, sk.x - 8 * k, sk.y - 50 * k, 16 * k, 50 * k, 4); b.fillStyle = '#fff'; b.fill(); outline(b, 2.2);
-        b.beginPath(); b.moveTo(sk.x - 30 * k, sk.y - 62 * k); b.lineTo(sk.x + 30 * k, sk.y - 62 * k); b.quadraticCurveTo(sk.x + 28 * k, sk.y - 44 * k, sk.x, sk.y - 44 * k); b.quadraticCurveTo(sk.x - 28 * k, sk.y - 44 * k, sk.x - 30 * k, sk.y - 62 * k); b.closePath();
-        b.fillStyle = '#fff'; b.fill(); outline(b, 2.4);
-        b.beginPath(); b.moveTo(sk.x + 10 * k, sk.y - 62 * k); b.lineTo(sk.x + 10 * k, sk.y - 72 * k); b.lineTo(sk.x, sk.y - 72 * k); b.lineWidth = 3.5; b.strokeStyle = '#9aa6c4'; b.stroke();
-        // bathtub with foam and a duck
-        var tb = sc.tub, tw = tb.w, th = tb.h, tx = tb.x - tw / 2, ty = tb.y;
-        [[tx + tw * 0.18, -1], [tx + tw * 0.82, 1]].forEach(function (f) { b.beginPath(); b.moveTo(f[0], ty - 8); b.lineTo(f[0] + f[1] * 5, ty); b.lineWidth = 5; b.strokeStyle = INK; b.stroke(); });
-        [[0.2, 0.26, 12], [0.36, 0.2, 15], [0.55, 0.24, 13], [0.7, 0.18, 11]].forEach(function (q) { b.beginPath(); b.arc(tx + tw * q[0], ty - th + 2 - q[1] * th * 0.3, q[2] * k * 0.9, 0, Math.PI * 2); b.fillStyle = '#f4fbff'; b.fill(); outline(b, 1.6); });
-        b.beginPath(); b.moveTo(tx, ty - th); b.lineTo(tx + tw, ty - th); b.quadraticCurveTo(tx + tw, ty - 6, tx + tw * 0.78, ty - 6); b.lineTo(tx + tw * 0.22, ty - 6); b.quadraticCurveTo(tx, ty - 6, tx, ty - th); b.closePath();
-        b.fillStyle = '#ff9ec7'; b.fill(); outline(b, 2.6);
-        rr(b, tx - 4, ty - th - 6, tw + 8, 10, 5); b.fillStyle = '#fff'; b.fill(); outline(b, 2.2);
-        heart(b, tb.x, ty - th * 0.45, 7 * k, '#fff');
-        var dx = tx + tw * 0.15, dy = ty - th - 6, dk = k * 0.8;
-        b.beginPath(); b.ellipse(dx, dy - 6 * dk, 10 * dk, 6 * dk, 0, 0, Math.PI * 2); b.fillStyle = '#f5c330'; b.fill(); outline(b, 1.6);
-        b.beginPath(); b.arc(dx + 6 * dk, dy - 14 * dk, 5.5 * dk, 0, Math.PI * 2); b.fillStyle = '#f5c330'; b.fill(); outline(b, 1.6);
-        b.beginPath(); b.moveTo(dx + 11 * dk, dy - 14 * dk); b.lineTo(dx + 16 * dk, dy - 13 * dk); b.lineTo(dx + 11 * dk, dy - 11 * dk); b.closePath(); b.fillStyle = '#f08a24'; b.fill();
       }
       function drawRoom() {
         var night = isNight() || dark > 0.5, cur = sel();
         if (bgDirty || !bgC) buildBg();
-        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bgC, -Math.round(camX * S * DPR), 0); g.restore();
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+        if (bgK === 1) g.drawImage(bgC, -Math.round(camX * S * DPR), 0);
+        else g.drawImage(bgC, camX * S * DPR * bgK, 0, cv.width * bgK, cv.height * bgK, 0, 0, cv.width, cv.height);
+        g.restore();
         // rugs, then things on the wall (in their own order); standing things are drawn with the pets
         [0, 1].forEach(function (L) { decoItems().forEach(function (it) { if (DI(it.k).L === L && !isDragged(it)) drawItemAt(it, ipos(it), 0, night); }); });
         // name plate (the selected pet)
@@ -5630,6 +5907,9 @@
           if (drag && drag.kind === 'item' && drag.moving) drawItemAt(drag.it, ipos(drag.it), 8, false);
           if (mode === 'deco' && decoSel) drawSelBox(decoSel);
           if (!hp.length) text('Tu zamieszka Twoje zwierzątko!', camX + VW / 2, floorY(0.4), 26 / Z, PURPLE);
+          else if (room === 3 && mode === 'home' && camT == null && !save.deco.items.some(function (it) { return it.x != null && it.x * WORLD >= WORLD - 1; })) {
+            text('Pusta Sypialnia. Dotknij: Urządź!', camX + VW / 2, FY * 0.55, 24 / Z, PURPLE);   // the bedroom starts empty
+          }
         }
         drawParts(function (p) { return p.kind !== 'z'; });
         if (dark > 0.01) {
@@ -5808,6 +6088,23 @@
         });
       }
 
+      // once, after the old Pokoik save was imported (save.deco.pk 1 -> 2)
+      function showPokoik() {
+        if (panel || save.deco.pk !== 1) return;
+        save.deco.pk = 2; persist();
+        panel = ctx.panel({
+          title: 'Nowość: Sypialnia!', closable: false, button: 'Idź do Sypialni',
+          lines: ['Twój Pokoik jest teraz Sypialnią w domku!', 'Wszystkie rzeczy z Pokoiku są Twoje także tutaj. To, co się nie zmieściło, czeka w Pudle (przycisk Urządź).',
+            { text: 'Zwierzątka też tam zajrzą: pobawią się lalką, autkiem i jednorożcem, posiedzą w namiocie i zagrają na pianinku.', muted: true }],
+          secondary: [{ label: 'Później', onClick: function () { panel = null; } }],
+          onPlay: function () {
+            panel = null; if (mode !== 'home') return;
+            goRoom(3); ctx.sfx('whoosh');
+            later(function () { var q = sel(); if (q && !q.asleep && mode === 'home') { R(q).hop = 0; R(q).happy = 1.5; say(q, 'Ale tu ładnie!', 2); } }, 1400);
+          }
+        });
+      }
+
       function showLove() {
         var p = sel(); if (!p || panel) return;
         save.seenLove = true; persist();
@@ -5855,6 +6152,7 @@
       homePets().forEach(function (p) { if (p.asleep && p.needs.sleep >= 100) p.asleep = false; });
       save.pets.forEach(function (p) { ctx.sticker('sp-' + p.sp); });
       if (save.pets.length) statsPets();   // a migrated grown-up gets its medal and sticker right away
+      pkStat();
       var ro = new ResizeObserver(function () { layout(); });
       ro.observe(cvWrap);
       renderChips();
@@ -5866,6 +6164,7 @@
       else if (!save.seenHelp) showHelp();
       else if (!save.seenLvl) showLevels();
       else if (!save.seenLove) showLove();
+      else if (save.deco.pk === 1) showPokoik();
       else if (first && first.asleep) say(first, 'Chrr...', 1.5);
       else if (first && away > 6 * 3600000) {
         homePets().forEach(function (p) { var r = R(p); r.hop = 0; r.happy = 1.5; });
