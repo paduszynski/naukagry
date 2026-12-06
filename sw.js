@@ -1,5 +1,5 @@
 // Naukagry service worker: works offline, always tries the network first for the app itself.
-const CACHE = 'naukagry-2.54';
+const CACHE = 'naukagry-2.55';
 const ASSETS = ['./', './index.html', './skarbonka.js', './manifest.webmanifest',
   './games/klocki.js', './games/farma-kury.js', './games/farma-krowa.js', './games/farma-sad.js', './games/farma-kuchnia.js', './games/ogrodek.js', './games/jezyk.js', './games/akwarium.js',
   './games/trojki.js', './games/latawiec.js', './games/rury.js',

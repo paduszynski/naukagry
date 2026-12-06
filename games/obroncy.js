@@ -11,10 +11,18 @@
  *   (about 20-60 s in simulated runs).
  * A run lasts 5 minutes: three big bugs with a crown on the way (ELITE_AT; they leave a present = a free card),
  * then the boss of the land (mole / boar / toad). Beating the boss wins the land and opens the next one.
- * Heroes (hedgehog, fennec, rabbit, turtle, squirrel) differ in health, speed and the first weapon; the last three
- * open by playing (see `need` in HEROES), not for stars.
+ * Heroes (hedgehog, fennec, rabbit, turtle, squirrel, fox, badger, hamster, cat) differ in health, speed, the first
+ *   weapon and a trait (TRAITS, one short line with an icon on the hero card, a badge next to "Poziom" in a run):
+ *   Kolczasty (hurt: a ring of SPIKES), Zwinny (DODGE of the hits), Szczęściarz (LUCK: more berries, magnets, presents),
+ *   Skorupa (SHELL: a hit at low health -> hides in the shell, once per 30 s), Zbieraczka (dew from afar, `mag`),
+ *   Zryw (DASH after the level cards), Kopacz (a HOLE behind the badger: a bug falls in, hurt and dazed),
+ *   Policzki (CHEEK: every 12 drops a burst of +20% dew), 9 żyć (LIVES: once per run back up with half the health).
+ *   All but the first two open by playing (`need` in HEROES), not for stars; the four new ones (`pet`) also open at once
+ *   when the child has such a pet in Zwierzątko, and stay open (save.open).
+ * Budzik (cdMul) also speeds up the acorns (Żołędzie and Żołędziowa karuzela spin faster and hit again sooner).
  * Heroes look like the Zwierzątko pets (NG.petArt, see heroLook); if the child has a pet of that species, the hero
- *   is that pet (its name, stage and clothes). The turtle has no Zwierzątko species and is drawn here in the same style.
+ *   is that pet (its name, stage and clothes; the cat: any of kotr / kotsz / kotp). The turtle has no Zwierzątko
+ *   species and is drawn here in the same style.
  * Stronger bugs are the same bugs in another colour (TIERS): blue = tougher, red = the toughest; they come later in a run.
  * Meadow events (EVENTS): every EVENT_EVERY seconds (not during the boss) one thing appears EVENT_DIST from the hero
  *   (an arrow at the screen edge points to it) and goes away after EVENT_LIFE seconds: a bell (touch it: a ring wave
@@ -28,6 +36,7 @@
  *   built from EN / TIERS / ARENAS / BOSS (Polish name n / name, English name en), so new bugs show up on their own.
  * 50 ★ per run, nothing is paid back: stars come from learning.
  * Save (naukagry.obroncy): hero, arena (last chosen), won { '<arena id>': true }, best { '<arena id>': seconds }, runs,
+ *   open { '<hero id>': true } (heroes opened by a Zwierzątko pet),
  *   long { '<arena id>': best extra seconds }, album { '<kind>': [n per colour], 'elite:<kind>': n, 'boss:<kind>': n }
  *   (bugs chased away; added in commit() from the run's own counts R.alb).
  * Stats: bugs (chased away, add), best (longest run in seconds, max), mins (same in minutes, for the quest),
@@ -35,7 +44,9 @@
  *   long (extra time in seconds, max), kinds (album entries discovered, max).
  * Test hooks (window.NG_DEBUG = {} before loading): NG_DEBUG.obroncy start, step, move, pick, god, speed,
  *   give(id, lvl) (set a card's level, a super-weapon id evolves its weapon), reroll(), event(kind) (an event next to
- *   the hero), winNow() (beat the boss now), stay(yes) (answer the "Zostań dłużej" card), album() (save.album).
+ *   the hero), winNow() (beat the boss now), stay(yes) (answer the "Zostań dłużej" card), album() (save.album),
+ *   heroes(), heroOpen(id), menu() (show the menu again), trait(fire) ({ hero, trait, n = times it worked, gauge };
+ *   fire = make it work now).
  * World units: 1 unit = S css px; S is picked so that every screen shows about the same area of the meadow.
  */
 (function () {
@@ -162,32 +173,37 @@
     } else if (mouth === 'frown') { g.moveTo(x - 2.3, y + 1); g.quadraticCurveTo(x, y - 1, x + 2.3, y + 1); outline(g, 1.4); }
     else { g.moveTo(x - 2.4, y - 0.4); g.quadraticCurveTo(x, y + 1.6, x + 2.4, y - 0.4); outline(g, 1.4); }
   }
+  // st.shell: hidden in the shell (the Skorupa trait): no legs, tail or head, the shell sits on the ground
   function drawTurtle(g, st) {
     var SKIN = '#a6d585', LOW = '#dcefc6', SHELL = '#4f9d5c', PLATE = '#74bf74', RIM = '#ecd68f';
-    var t = st.t || 0, sw = Math.sin(st.legs || 0) * 3, lw = 7.5, far = shade(SKIN, 0.78), fo = 4;
+    var t = st.t || 0, sw = Math.sin(st.legs || 0) * 3, lw = 7.5, far = shade(SKIN, 0.78), fo = 4, hid = !!st.shell;
     var blink = (t % 3.6) > 3.45;
-    // far legs and the little tail, behind
-    petLeg(g, -15 + fo, -14, -15 + fo + sw, -4.5, lw, far); petLeg(g, 9 + fo, -14, 9 + fo - sw, -4.5, lw, far);
-    // the shell stands on its legs, 4 units up
-    g.save(); g.translate(0, -4);
-    g.beginPath(); g.moveTo(-22, -14); g.quadraticCurveTo(-31, -13, -34, -8); g.quadraticCurveTo(-28, -7.5, -21, -9); g.closePath();
-    g.fillStyle = SKIN; g.fill(); outline(g, 1.8);
-    g.restore();
-    // near legs
-    petLeg(g, -15, -14, -15 - sw, -3.5, lw, SKIN); petLeg(g, 9, -14, 9 + sw, -3.5, lw, SKIN);
-    g.save(); g.translate(0, -4);
+    if (!hid) {
+      // far legs and the little tail, behind
+      petLeg(g, -15 + fo, -14, -15 + fo + sw, -4.5, lw, far); petLeg(g, 9 + fo, -14, 9 + fo - sw, -4.5, lw, far);
+      // the shell stands on its legs, 4 units up
+      g.save(); g.translate(0, -4);
+      g.beginPath(); g.moveTo(-22, -14); g.quadraticCurveTo(-31, -13, -34, -8); g.quadraticCurveTo(-28, -7.5, -21, -9); g.closePath();
+      g.fillStyle = SKIN; g.fill(); outline(g, 1.8);
+      g.restore();
+      // near legs
+      petLeg(g, -15, -14, -15 - sw, -3.5, lw, SKIN); petLeg(g, 9, -14, 9 + sw, -3.5, lw, SKIN);
+    }
+    g.save(); g.translate(0, hid ? 6.5 : -4);
     // one silhouette: shell dome + rim + neck + head, stroked thick under the fills
     function dome() { g.moveTo(-26, -12); g.bezierCurveTo(-26, -40, 22, -40, 22, -12); g.closePath(); }
     function rim() { g.moveTo(-28, -13); g.lineTo(24, -13); g.quadraticCurveTo(26, -8, 22, -6.5); g.lineTo(-25, -6.5); g.quadraticCurveTo(-30, -8, -28, -13); g.closePath(); }
     function neck() { g.moveTo(14, -10); g.quadraticCurveTo(20, -8, 24, -14); g.lineTo(28, -21); g.lineTo(20, -24); g.quadraticCurveTo(15, -20, 12, -17); g.closePath(); }
     function head() { g.moveTo(39, -22); g.ellipse(29, -23, 10.5, 9.2, -0.1, 0, TAU); }
-    g.beginPath(); dome(); rim(); neck(); head();
+    g.beginPath(); dome(); rim(); if (!hid) { neck(); head(); }
     g.lineWidth = 4.4; g.strokeStyle = INK; g.lineJoin = 'round'; g.stroke();
-    g.beginPath(); neck(); g.fillStyle = SKIN; g.fill();
-    g.beginPath(); head(); g.fill();
-    // the head's lighter chin, clipped to the head
-    g.save(); g.beginPath(); head(); g.clip();
-    g.beginPath(); g.ellipse(31, -15, 10, 5.2, -0.12, 0, TAU); g.fillStyle = LOW; g.fill(); g.restore();
+    if (!hid) {
+      g.beginPath(); neck(); g.fillStyle = SKIN; g.fill();
+      g.beginPath(); head(); g.fill();
+      // the head's lighter chin, clipped to the head
+      g.save(); g.beginPath(); head(); g.clip();
+      g.beginPath(); g.ellipse(31, -15, 10, 5.2, -0.12, 0, TAU); g.fillStyle = LOW; g.fill(); g.restore();
+    }
     // shell: plates, then the rim
     g.beginPath(); dome(); g.fillStyle = SHELL; g.fill();
     g.save(); g.beginPath(); dome(); g.clip();
@@ -202,6 +218,7 @@
     g.beginPath(); for (var i = 0; i < 6; i++) { var rx = -19 + i * 8.4; g.moveTo(rx, -12.5); g.lineTo(rx - 0.6, -7); }
     g.strokeStyle = shade(RIM, 0.8); g.lineWidth = 1.4; g.stroke();
     g.beginPath(); g.moveTo(-28, -13); g.lineTo(24, -13); outline(g, 2);
+    if (hid) { g.restore(); return; }
     // face: blush, eye, nostril, smile
     g.beginPath(); g.arc(28, -17.5, 2.8, 0, TAU); g.fillStyle = 'rgba(255,120,140,.45)'; g.fill();
     petEye(g, 31.5, -25, 2.9, st.eye, blink);
@@ -534,6 +551,49 @@
     zywoplot: function (g) {
       g.beginPath(); g.arc(0, 1, 9, 0, TAU); g.lineWidth = 2; g.strokeStyle = GOLD; g.stroke();
       [[0, -8], [9, 1], [0, 10], [-9, 1]].forEach(function (p) { g.save(); g.translate(p[0], p[1] + 2); g.scale(0.45, 0.45); drawBush(g, '#f5c542'); g.restore(); });
+    },
+    // hero traits (TRAITS): 'tr_' + the trait id
+    tr_kolczasty: function (g) {
+      for (var i = 0; i < 8; i++) { g.save(); g.rotate(i * TAU / 8); g.translate(7.5, 0); g.scale(0.75, 0.75); drawSpike(g); g.restore(); }
+      ball(g, 0, 0, 5, '#d9a877', 1.4);
+    },
+    tr_zwinny: function (g) {
+      line(g, [-12, -5, -3, -5], 2, '#9aa6c4'); line(g, [-13, 1, -4, 1], 2, '#9aa6c4'); line(g, [-11, 7, -3, 7], 2, '#9aa6c4');
+      g.beginPath(); g.moveTo(-1, 9); g.quadraticCurveTo(10, 8, 12, -9); g.quadraticCurveTo(3, -4, -1, 9); g.closePath(); g.fillStyle = '#f3dcae'; g.fill(); outline(g, 1.6);
+      g.beginPath(); g.moveTo(9, -4); g.quadraticCurveTo(7, -1, 3, 3); outline(g, 1);
+    },
+    tr_szczesciarz: function (g) {
+      line(g, [0, 2, 3, 12], 2, '#2f7d3a');
+      for (var i = 0; i < 4; i++) { g.save(); g.rotate(i * Math.PI / 2 + Math.PI / 4); ell(g, 0, -5.5, 4.6, 5.8, '#5fb04a', 1.4); g.restore(); }
+      ball(g, 0, 0, 1.6, '#ffd23a', 0);
+    },
+    tr_skorupa: function (g) {
+      g.beginPath(); g.moveTo(-12, 6); g.bezierCurveTo(-12, -14, 12, -14, 12, 6); g.closePath(); g.fillStyle = '#4f9d5c'; g.fill(); outline(g, 1.8);
+      ell(g, 0, -1.5, 4.5, 3.6, '#74bf74', 0); ell(g, -7, 2, 2.6, 2.8, '#74bf74', 0); ell(g, 7, 2, 2.6, 2.8, '#74bf74', 0);
+      g.beginPath(); g.moveTo(-14, 6); g.lineTo(14, 6); g.lineTo(13, 9.5); g.lineTo(-13, 9.5); g.closePath(); g.fillStyle = '#ecd68f'; g.fill(); outline(g, 1.6);
+    },
+    tr_zbieraczka: function (g) {
+      g.save(); g.translate(-4, 2); drawDrop(g, '#58b6ee', 6); g.restore();
+      g.save(); g.translate(8, -5); drawDrop(g, '#63d08a', 3.8); g.restore();
+      g.beginPath(); g.arc(-4, 2, 12, -2.4, -1.2); g.lineWidth = 1.8; g.strokeStyle = '#9aa6c4'; g.lineCap = 'round'; g.stroke();
+    },
+    tr_zryw: function (g) {
+      line(g, [-13, -6, -5, -6], 2, '#9aa6c4'); line(g, [-14, 0, -6, 0], 2, '#9aa6c4'); line(g, [-13, 6, -5, 6], 2, '#9aa6c4');
+      g.beginPath(); g.moveTo(-3, -9); g.lineTo(13, 0); g.lineTo(-3, 9); g.lineTo(1, 0); g.closePath(); g.fillStyle = '#ea7a32'; g.fill(); outline(g, 1.6);
+    },
+    tr_kopacz: function (g) {
+      ell(g, 0, 4, 12, 6, '#6f4526', 1.6); ell(g, 0, 5, 8, 3.6, '#3a2412', 0);
+      ball(g, -11, -1, 3.4, '#8a5a33', 1.2); ball(g, 10, -2, 2.8, '#8a5a33', 1.2);
+      star(g, -3, -8, 3.6, '#ffd23a', 1); star(g, 5, -9, 3, '#ffd23a', 1);
+    },
+    tr_policzki: function (g) {
+      ball(g, 0, 1, 11, '#f0b65a', 1.8); ell(g, 2, 4, 6.5, 5.5, '#fff4e2', 0);
+      g.save(); g.translate(2, 5); drawDrop(g, '#58b6ee', 3.4); g.restore();
+      ball(g, -4, -3, 1.6, INK, 0);
+    },
+    tr_zycia: function (g) {
+      heart(g, 0, 1, 10, '#e2533f');
+      g.font = '13px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText('9', 0, 0);
     }
   };
 
@@ -598,19 +658,53 @@
     szyszka: { n: [1, 1, 2, 2, 3], rad: [48, 64, 64, 64, 68], dmg: [16, 17, 17, 27, 30], cd: [2, 2, 2, 2, 2] }
   };
 
+  // ---------- hero traits: one per hero (n, say: the name and the line under the hero cards; its icon is ICON.tr_<id>) ----------
+  var TRAITS = {
+    kolczasty: { n: 'Kolczasty', say: 'Gdy coś go ugryzie, kolce lecą dookoła.' },
+    zwinny: { n: 'Zwinny', say: 'Czasem robi unik i nic nie boli.' },
+    szczesciarz: { n: 'Szczęściarz', say: 'Częściej znajduje jagody, magnesy i prezenty.' },
+    skorupa: { n: 'Skorupa', say: 'Gdy zdrowia jest mało, chowa się w skorupie (raz na 30 s).' },
+    zbieraczka: { n: 'Zbieraczka', say: 'Rosa leci do niej z daleka.' },
+    zryw: { n: 'Zryw', say: 'Po każdym poziomie chwilę biega bardzo szybko i zgarnia rosę.' },
+    kopacz: { n: 'Kopacz', say: 'Co chwilę kopie dołek. Robaczek wpada i kręci mu się w głowie.' },
+    policzki: { n: 'Policzki', say: 'Zbiera rosę do policzków. Pełne policzki dają więcej rosy.' },
+    zycia: { n: '9 żyć', say: 'Raz na wyprawę wstaje z połową zdrowia.' }
+  };
+  // their numbers
+  var SPIKES = { n: 8, dmg: 8, pierce: 0, life: 0.7 };      // Kolczasty: a ring of n spikes every time the hedgehog is hurt
+  var DODGE = 0.15;                                       // Zwinny: the share of hits the fennec dodges
+  var LUCK = { k: 1.5, gift: 0.0012 };                     // Szczęściarz: berries and magnets k times as often + a present per kill
+  var SHELL = { low: 0.35, dur: 2, cd: 30 };              // Skorupa: a hit that leaves less than `low` of the health -> no damage, hides for dur s (cannot walk), once per cd s
+  var DASH = { k: 0.65, dur: 2.5, pick: 1.6 };            // Zryw: +k speed for dur s after the level cards, dew pulled from pick x as far
+  var HOLE = { every: 8, dmg: 30, daze: 2, cap: 3, life: 14, rad: 15, boss: 3 };   // Kopacz: a hole every `every` s (x Budzik), caught bugs (at most cap) take dmg and sit dazed; the boss takes boss x dmg and fills it
+  var CHEEK = { n: 12, bonus: 0.2 };                      // Policzki: every n drops of dew give `bonus` of their dew again (a little burst)
+  var LIVES = { hp: 0.5, inv: 2 };                        // 9 żyć: once per run, back up with hp of the health and inv s of safety
+
   // sp: the Zwierzątko species drawn by NG.petArt (draw/ps/px: the old drawing, only when NG.petArt is missing);
-  // art: drawn here in pet units (the turtle); fem: the name is feminine (Polish past tense / "sama")
+  // sps: every species that can be this hero (the cat: whichever cat the child has); art: drawn here in pet units
+  // (the turtle); fem: the name is feminine (Polish past tense / "sama"); tr: the trait (TRAITS);
+  // need: the play stat that opens it; pet: the hero also opens when the child has such a pet in Zwierzątko
+  // (the accusative for the lock text: "albo miej lisa w Zwierzątkach")
   var HEROES = [
-    { id: 'jezyk', name: 'Jeżyk', hp: 100, spd: 118, w: 'kolce', info: 'Strzela kolcami', sp: 'jez', draw: drawHog },
-    { id: 'fenek', name: 'Fenek', hp: 100, spd: 134, w: 'wir', info: 'Zwinny, puszcza piaskowe wiry', sp: 'fenek', draw: drawFennec, ps: 1.08, px: 41 },
-    { id: 'krolik', name: 'Królik', hp: 95, spd: 142, w: 'marchew', info: 'Szybki, rzuca marchewką', sp: 'krolik', draw: drawRabbit, ps: 1.15, need: { stat: 'best', at: 120, text: 'Wytrzymaj 2 minuty' } },
-    { id: 'zolw', name: 'Żółw', hp: 170, spd: 110, w: 'tup', info: 'Twardy, tupie aż ziemia drży', art: drawTurtle, geo: TURTLE_GEO, need: { stat: 'bugs', at: 400, text: 'Przegoń 400 robaczków' } },
-    { id: 'wiewiorka', name: 'Wiewiórka', hp: 120, spd: 128, w: 'zoledzie', mag: 1.5, info: 'Kręci żołędziami, zbiera rosę z daleka', sp: 'wiew', fem: true, draw: drawSquirrel, need: { stat: 'arenas', at: 1, text: 'Obroń Łąkę' } }
+    { id: 'jezyk', name: 'Jeżyk', hp: 100, spd: 118, w: 'kolce', tr: 'kolczasty', info: 'Strzela kolcami', sp: 'jez', draw: drawHog },
+    { id: 'fenek', name: 'Fenek', hp: 100, spd: 134, w: 'wir', tr: 'zwinny', info: 'Puszcza piaskowe wiry', sp: 'fenek', draw: drawFennec, ps: 1.08, px: 41 },
+    { id: 'krolik', name: 'Królik', hp: 95, spd: 142, w: 'marchew', tr: 'szczesciarz', info: 'Szybki, rzuca marchewką', sp: 'krolik', pet: 'królika', draw: drawRabbit, ps: 1.15, need: { stat: 'best', at: 120, text: 'Wytrzymaj 2 minuty' } },
+    { id: 'zolw', name: 'Żółw', hp: 170, spd: 110, w: 'tup', tr: 'skorupa', info: 'Twardy, tupie aż ziemia drży', art: drawTurtle, geo: TURTLE_GEO, need: { stat: 'bugs', at: 400, text: 'Przegoń 400 robaczków' } },
+    { id: 'wiewiorka', name: 'Wiewiórka', hp: 130, spd: 128, w: 'zoledzie', tr: 'zbieraczka', mag: 1.5, info: 'Kręci żołędziami', sp: 'wiew', pet: 'wiewiórkę', fem: true, draw: drawSquirrel, need: { stat: 'arenas', at: 1, text: 'Obroń Łąkę' } },
+    { id: 'lis', name: 'Lis', hp: 145, spd: 138, w: 'ogon', tr: 'zryw', info: 'Szybki, macha ogonem', sp: 'lis', pet: 'lisa', need: { stat: 'arenas', at: 2, text: 'Obroń 2 krainy' } },
+    { id: 'borsuk', name: 'Borsuk', hp: 130, spd: 114, w: 'jezyny', tr: 'kopacz', info: 'Silny, sadzi jeżyny', sp: 'borsuk', pet: 'borsuka', need: { stat: 'bugs', at: 1500, text: 'Przegoń 1500 robaczków' } },
+    { id: 'chomik', name: 'Chomik', hp: 135, spd: 124, w: 'szyszka', tr: 'policzki', info: 'Rzuca szyszkami', sp: 'chomik', pet: 'chomika', need: { stat: 'lvl', at: 20, text: 'Poziom 20 w wyprawie' } },
+    { id: 'kot', name: 'Kot', hp: 80, spd: 116, w: 'swietlik', tr: 'zycia', info: 'Ma świetlika', sp: 'kotr', sps: ['kotr', 'kotsz', 'kotp'], pet: 'kota', need: { stat: 'arenas', at: 3, text: 'Obroń Nad stawem' } }
   ];
   // pet units -> world units: the hedgehog keeps its old footprint; other species are scaled by sqrt of Zwierzątko's
   // own size factor (a fennec with its ears and tail is drawn smaller there), so all heroes stay about as big as before
   var HERO_K = 0.75, TURTLE_K = 0.7;
   function petArt() { var A = NG.petArt; return A && A.draw && A.geo && A.size ? A : null; }
+  // the child's own pet of the hero's species (any of h.sps), the one at home and the most grown-up first; or null
+  function ownPet(h, mine) {
+    var sps = h.sps || [h.sp];
+    return (mine || []).filter(function (p) { return p && sps.indexOf(p.sp) >= 0; }).sort(function (a, b) { return (b.home - a.home) || (b.stage - a.stage); })[0] || null;
+  }
   // how a hero looks: { k, x0, x1, top (pet units), hop, name, fem, paint(g, st) }, or null = the old drawing.
   // mine: NG.petArt.pets(); if the child has a pet of that species in Zwierzątko, the hero is that pet
   // (its name, stage and clothes), the one at home and the most grown-up first
@@ -618,10 +712,12 @@
     if (h.art) return { k: TURTLE_K, x0: h.geo.x0, x1: h.geo.x1, top: h.geo.top, hop: false, name: h.name, fem: !!h.fem, paint: h.art };
     var A = petArt();
     if (!A || !h.sp || !A.spec || !A.spec(h.sp)) return null;
-    var own = (mine || []).filter(function (p) { return p.sp === h.sp; }).sort(function (a, b) { return (b.home - a.home) || (b.stage - a.stage); })[0];
-    var pet = own ? { sp: h.sp, stage: own.stage, wear: own.wear || {}, name: own.name } : { sp: h.sp, stage: 2, wear: {}, name: h.name };
+    var own = ownPet(h, mine);
+    if (own && !A.spec(own.sp)) own = null;
+    var sp = own ? own.sp : h.sp;
+    var pet = own ? { sp: sp, stage: own.stage, wear: own.wear || {}, name: own.name } : { sp: sp, stage: 2, wear: {}, name: h.name };
     var G, G2, k;
-    try { G = A.geo(pet, 'stand'); G2 = A.geo({ sp: h.sp, stage: 2 }, 'stand'); k = HERO_K * Math.sqrt(A.size(pet)); } catch (e) { return null; }
+    try { G = A.geo(pet, 'stand'); G2 = A.geo({ sp: sp, stage: 2 }, 'stand'); k = HERO_K * Math.sqrt(A.size(pet)); } catch (e) { return null; }
     // a young pet is drawn about as wide as a grown one (a bit bigger head, same place in the game)
     k *= clamp((G2.x1 - G2.x0) / (G.x1 - G.x0), 1, 1.45);
     return {
@@ -632,7 +728,7 @@
   }
   // st: { t, legs, moving, eye, mouth, wag }; feet at (0,0), facing right, in world units
   function paintHero(g, h, look, st) {
-    if (!look) { if (h.draw) h.draw(g, st.legs || 0, !!st.moving); return; }
+    if (!look) { (h.draw || drawHog)(g, st.legs || 0, !!st.moving); return; }   // the new heroes have no old drawing
     g.save(); g.scale(look.k, look.k); look.paint(g, st); g.restore();
   }
   var HB = {}; HEROES.forEach(function (h) { HB[h.id] = h; });
@@ -700,6 +796,10 @@
       { id: 'krolik', emoji: '🐰', name: 'Królik w drużynie' },
       { id: 'zolw', emoji: '🐢', name: 'Żółw w drużynie' },
       { id: 'wiewiorka', emoji: '🐿️', name: 'Wiewiórka w drużynie' },
+      { id: 'lis', emoji: '🦊', name: 'Lis w drużynie' },
+      { id: 'borsuk', emoji: '🦡', name: 'Borsuk w drużynie' },
+      { id: 'chomik', emoji: '🐹', name: 'Chomik w drużynie' },
+      { id: 'kot', emoji: '🐱', name: 'Kot w drużynie' },
       { id: 'lvl15', emoji: '💧', name: 'Poziom 15 w jednej wyprawie' },
       { id: 'super', emoji: '✨', name: 'Pierwsza super-broń' },
       { id: 'album', emoji: '📖', name: 'Pół albumu' }
@@ -711,6 +811,7 @@
       if (!save.best || typeof save.best !== 'object') save.best = {};
       if (!save.long || typeof save.long !== 'object') save.long = {};
       if (!save.album || typeof save.album !== 'object') save.album = {};
+      if (!save.open || typeof save.open !== 'object') save.open = {};   // heroes opened by a Zwierzątko pet (they stay open)
       if (!HB[save.hero]) save.hero = 'jezyk';
       save.arena = clamp(save.arena | 0, 0, ARENAS.length - 1);
       var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -722,12 +823,22 @@
         '.ob-card h2{margin:0;font-weight:400;font-size:2rem;line-height:1}',
         '.ob-card p{margin:0;font-size:1.1rem}',
         '.ob-card .mut{color:#5a6690;font-size:1rem}',
-        '.ob-heroes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}',
-        '@media (max-width:520px){.ob-heroes{grid-template-columns:repeat(3,1fr)}}',
+        // the heroes: 3 x 3 on a phone, 5 + 4 (centred) in between, one row of 9 on a wide screen (the menu card grows)
+        '.ob-heroes{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}',
+        '.ob-hero{flex:0 0 calc((100% - 32px) / 5)}',
+        '@media (max-width:560px){.ob-hero{flex-basis:calc((100% - 16px) / 3)}.ob-hero canvas{max-width:84px}}',
+        '.ob-card.ob-menu{max-width:760px}',
+        '@media (min-width:1180px){.ob-card.ob-menu{max-width:1240px}.ob-hero{flex-basis:calc((100% - 64px) / 9)}}',
+        '@media (min-width:1800px){.ob-card.ob-menu{max-width:1720px}.ob-menu .ob-hero canvas{max-width:150px}.ob-menu .ob-hero b{font-size:1.5rem}.ob-menu .ob-hero small,.ob-menu .ob-hero .tr{font-size:1.05rem}.ob-menu .ob-hero .tr canvas{width:22px;height:22px}}',
         '.ob-hero{border:2.5px solid ' + INK + ';border-radius:16px;background:#f6f9ff;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.05;min-width:0}',
         '.ob-hero canvas{width:100%;max-width:100px;height:auto}',
         '.ob-hero b{font-weight:400;font-size:1.2rem}',
         '.ob-hero small{font-size:.86rem;color:#5a6690}',
+        '.ob-hero .tr{display:flex;align-items:center;justify-content:center;gap:2px;font-size:.9rem;color:#8a6a10}',
+        '.ob-hero .tr canvas{width:18px;height:18px;flex:none}',
+        '.ob-hero.lock .tr canvas{filter:grayscale(1);opacity:.5}',
+        '.ob-trait{display:flex;align-items:center;justify-content:center;gap:6px;font-size:1.05rem!important;color:#5a4a10}',
+        '.ob-trait canvas{width:30px;height:30px;flex:none}',
         '.ob-hero.sel{background:#ffe9a8;box-shadow:0 3px 0 ' + INK + '}',
         '.ob-hero.lock{background:#eef1f7}.ob-hero.lock canvas{filter:grayscale(1);opacity:.45}',
         '.ob-ars{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}',
@@ -797,13 +908,23 @@
         sfxAt[name] = now; ctx.sfx(name);
       }
 
-      function heroOpen(h) { return !h.need || ctx.getStat(h.need.stat) >= h.need.at; }
+      // open: no need, or its play stat is reached, or (h.pet) the child has such a pet in Zwierzątko (then it stays open)
+      function heroOpen(h) { return !h.need || ctx.getStat(h.need.stat) >= h.need.at || !!save.open[h.id] || petOpen(h); }
+      function petOpen(h) { return !!h.pet && !!ownPet(h, mine); }
       // the heroes drawn as the child's own Zwierzątko pets (re-read every time the menu opens)
-      var looks = {};
+      var looks = {}, mine = [];
       function readLooks() {
-        var A = petArt(), mine = [];
-        if (A && A.pets) { try { mine = A.pets(); } catch (e) { mine = []; } }
+        var A = petArt(); mine = [];
+        if (A && A.pets) { try { mine = A.pets() || []; } catch (e) { mine = []; } }
         HEROES.forEach(function (h) { looks[h.id] = heroLook(h, mine); });
+      }
+      // a pet of the child's joins the team: remembered in save.open, its sticker, a toast once
+      function petsJoin() {
+        var met = HEROES.filter(function (h) { return h.pet && !save.open[h.id] && petOpen(h); });
+        if (!met.length) return;
+        met.forEach(function (h) { save.open[h.id] = true; ctx.sticker(h.id); });
+        ctx.save(save);
+        ctx.toast(met.map(heroName).join(', ') + ' ze Zwierzątek ' + (met.length > 1 ? 'dołączają' : 'dołącza') + ' do drużyny!');
       }
       readLooks();
       function heroName(h) { var L = looks[h.id]; return L ? L.name : h.name; }
@@ -822,7 +943,10 @@
           long: false, longT0: 0, eliteT: 0, firstWin: false,
           alb: {}, kc: 0, ec: 0, wonC: false, fresh: [],   // album counts not saved yet; kills / evos already saved; win saved
           spray: 0, sprayA: 0, millA: 0, traba: null, inPond: false,
-          dmgMul: 1, cdMul: 1, spd: hero.spd, pick: 85, armor: 0, regen: 0
+          // the hero's trait: trN = how many times it worked; shell / dash = seconds left, shellCd = the shell's wait,
+          // holeT = seconds to the next hole, cheekN / cheekXp = drops and dew in the cheeks, lifeUsed = 9 żyć spent
+          tr: hero.tr, trN: 0, trC: 0, shell: 0, shellCd: 0, dash: 0, dashQ: false, holeT: HOLE.every, cheekN: 0, cheekXp: 0, lifeUsed: false, dodgeNext: false, why: null,
+          dmgMul: 1, cdMul: 1, spd: hero.spd, pick: 85, pick0: 85, armor: 0, regen: 0
         };
         addUp(hero.w);
       }
@@ -841,10 +965,11 @@
         R.cdMul = 1 - 0.08 * upLv('budzik');
         R.spd = R.hero.spd * (1 + 0.08 * upLv('lapki'));
         R.maxHp = R.hero.hp + 20 * upLv('serce');
-        R.pick = (85 + 26 * upLv('magnes')) * (R.hero.mag || 1);
+        R.pick0 = 85 + 26 * upLv('magnes');   // without the hero's own bonus (Zbieraczka counts the dew past it)
+        R.pick = R.pick0 * (R.hero.mag || 1);
         R.armor = 1.5 * upLv('skorka');
         R.regen = 0.5 * upLv('jagodki');
-        if (upLv('karuzela')) R.pick += EVO.zoledzie.pick;
+        if (upLv('karuzela')) { R.pick += EVO.zoledzie.pick; R.pick0 += EVO.zoledzie.pick; }
       }
       // the super-weapon takes the weapon's place in R.order (and on the HUD)
       function evolve(id) {
@@ -953,9 +1078,11 @@
         dropGem(e.x, e.y, e.xp);
         if (e.elite) R.drops.push({ k: 'gift', x: e.x, y: e.y, t: 0 });
         else {
-          var q = Math.random();
-          if (q < 0.012) R.drops.push({ k: 'berry', x: e.x, y: e.y, t: 0 });
-          else if (q < 0.022) R.drops.push({ k: 'magnet', x: e.x, y: e.y, t: 0 });
+          // Szczęściarz: berries and magnets LUCK.k times as often (the extra ones count for the trait), and presents
+          var lk = R.tr === 'szczesciarz' ? LUCK.k : 1, q = Math.random(), qb = 0.012 * lk, qm = qb + 0.01 * lk;
+          if (q < qb) { if (q < 0.012) R.drops.push({ k: 'berry', x: e.x, y: e.y, t: 0 }); else luckyDrop('berry', e.x, e.y); }
+          else if (q < qm) { if (q < qb + 0.01) R.drops.push({ k: 'magnet', x: e.x, y: e.y, t: 0 }); else luckyDrop('magnet', e.x, e.y); }
+          else if (lk > 1 && Math.random() < LUCK.gift) luckyDrop('gift', e.x, e.y);
         }
       }
       // the run's own album counts (saved in commit)
@@ -969,18 +1096,83 @@
         if (R.gems.length > 500) { R.gems[(Math.random() * R.gems.length) | 0].v += v; return; }
         R.gems.push({ x: x + rnd(-4, 4), y: y + rnd(-4, 4), v: v, pull: false, t: rnd(0, 6) });
       }
-      function damageHero(d) {
-        if (R.inv > 0 || god || state !== 'run') return;
-        d = Math.max(2, d * R.arena.hurt * longF(LONG_HURT) - R.armor);
-        R.hp -= d; R.inv = 0.9; R.ouch = 0.45; R.shake = 0.25;
-        sfx('hit');
-        // being hurt shoves the bugs away, so nobody gets stuck in the middle of a crowd
+      // being hurt (and the traits Skorupa, Zwinny, 9 żyć) shoves the bugs within rad away, so nobody gets stuck in a crowd
+      function shove(rad, k) {
         for (var i = 0; i < R.en.length; i++) {
           var e = R.en[i], dx = e.x - R.x, dy = e.y - R.y, q = Math.hypot(dx, dy) || 1;
-          if (q < 60 && !e.boss) { e.kx += dx / q * 260; e.ky += dy / q * 260; }
+          if (q < rad && !e.boss) { e.kx += dx / q * k; e.ky += dy / q * k; }
         }
+      }
+      function damageHero(d) {
+        if (R.inv > 0 || R.shell > 0 || god || state !== 'run') return;
+        var T = R.tr;
+        if (T === 'zwinny' && (R.dodgeNext || Math.random() < DODGE)) {   // a dodge: nothing hurts, a short safe moment
+          R.dodgeNext = false; R.inv = 0.5; R.trN++;
+          fx({ k: 'text', x: R.x, y: R.y - 44, d: 0.8, s: 'Unik!', col: PURPLE }); fx({ k: 'dodge', x: R.x, y: R.y, d: 0.35, face: R.face });
+          sfx('whoosh', 150);
+          return;
+        }
+        d = Math.max(2, d * R.arena.hurt * longF(LONG_HURT) - R.armor);
+        if (T === 'skorupa' && R.shellCd <= 0 && R.hp - d < R.maxHp * SHELL.low) { shellUp(); return; }
+        R.hp -= d; R.inv = 0.9; R.ouch = 0.45; R.shake = 0.25;
+        sfx('hit');
+        shove(60, 260);
         fx({ k: 'ring', x: R.x, y: R.y, d: 0.3, r: 55, col: '#fff' });
+        if (T === 'kolczasty' && R.hp > 0) spikeRing();
+        if (R.hp <= 0 && T === 'zycia' && !R.lifeUsed) { getUp(); return; }
         if (R.hp <= 0) { R.hp = 0; state = 'down'; R.endT = 0; sfx('lose'); }
+      }
+      // ---------- the traits that act ----------
+      function spikeRing() {   // Kolczasty
+        var a0 = Math.random() * TAU;
+        for (var i = 0; i < SPIKES.n; i++) {
+          var a = a0 + i * TAU / SPIKES.n;
+          R.shots.push({ k: 'spike', x: R.x, y: R.y - 12, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, r: 5, dmg: SPIKES.dmg, pierce: SPIKES.pierce, life: SPIKES.life, hit: {} });
+        }
+        R.trN++; sfx('tick', 60);
+      }
+      function shellUp() {   // Skorupa: no damage, hides for a moment (cannot walk), bugs pushed off
+        R.shell = SHELL.dur; R.shellCd = SHELL.cd; R.inv = Math.max(R.inv, SHELL.dur); R.trN++;
+        shove(70, 300); fx({ k: 'ring', x: R.x, y: R.y, d: 0.45, r: 70, col: '#74bf74' });
+        fx({ k: 'text', x: R.x, y: R.y - 50, d: 1.2, s: 'Skorupa!', col: '#2f7d3a' });
+        R.shake = 0.15; sfx('land');
+      }
+      function getUp() {   // 9 żyć: back up with half the health, once per run
+        R.lifeUsed = true; R.hp = R.maxHp * LIVES.hp; R.inv = LIVES.inv; R.ouch = 0; R.trN++;
+        shove(140, 420); R.eshots.forEach(function (q) { q.life = 0; });   // gone next step (it can run inside the shots loop)
+        fx({ k: 'ring', x: R.x, y: R.y, d: 0.7, r: 140, col: GOLD });
+        banner('9 żyć! ' + heroName(R.hero) + ' ' + (heroFem(R.hero) ? 'wstała!' : 'wstał!'), 2.2, GOLD);
+        sfx('star');
+      }
+      function dashUp() {   // Zryw
+        R.dash = DASH.dur; R.trN++;
+        fx({ k: 'text', x: R.x, y: R.y - 50, d: 1, s: 'Zryw!', col: '#ea7a32' }); sfx('whoosh');
+      }
+      function digHole() {   // Kopacz: a hole right behind the hero
+        R.holeT = HOLE.every * R.cdMul; R.trN++;
+        R.zones.push({ k: 'hole', x: R.x - R.ax * 26, y: R.y - R.ay * 26 + 3, rad: HOLE.rad, dmg: HOLE.dmg, n: 0, t: 0, d: HOLE.life, tick: 0 });
+        sfx('land', 200);
+      }
+      function cheekBurst() {   // Policzki: the full cheeks give a little burst of extra dew that flies back in
+        var b = Math.max(2, Math.round(R.cheekXp * CHEEK.bonus)), k = Math.min(6, b), a0 = Math.random() * TAU;
+        R.cheekN = 0; R.cheekXp = 0; R.trN++;
+        for (var i = 0; i < k; i++) {
+          var a = a0 + i * TAU / k, v = Math.floor(b / k) + (i < b % k ? 1 : 0);
+          R.gems.push({ x: R.x + Math.cos(a) * 16, y: R.y - 8 + Math.sin(a) * 16, v: v, pull: true, sp: -260, t: 0, bonus: true });
+        }
+        fx({ k: 'text', x: R.x, y: R.y - 50, d: 1, s: 'Pełne policzki!', col: '#d98a1c' }); sfx('combo', 200);
+      }
+      // a lucky drop for Szczęściarz (also the test hook)
+      function luckyDrop(k, x, y) { R.drops.push({ k: k, x: x, y: y, t: 0 }); R.trN++; }
+      // the traits with a timer, every step of the run
+      function traits(dt) {
+        if (R.shellCd > 0) R.shellCd -= dt;
+        if (R.shell > 0) R.shell -= dt;
+        if (R.dash > 0) {
+          R.dash -= dt;
+          if (R.moving && !reduced && Math.random() < dt * 14) fx({ k: 'puff', x: R.x - R.ax * 14, y: R.y - 2, d: 0.3, r: 6 });
+        }
+        if (R.tr === 'kopacz') { R.holeT -= dt; if (R.holeT <= 0) digHole(); }
       }
       function nearest(maxD) {
         var best = null, bd = maxD * maxD;
@@ -1026,8 +1218,8 @@
           R.cd.marchew = wv('marchew', 'cd') * R.cdMul;
           sfx('whoosh', 200);
         }
-        if (upLv('zoledzie')) {
-          R.orbA += wv('zoledzie', 'spd') * dt;
+        if (upLv('zoledzie')) {   // Budzik (cdMul) spins the acorns faster and lets them hit a bug again sooner
+          R.orbA += wv('zoledzie', 'spd') / R.cdMul * dt;
           n = wv('zoledzie', 'n');
           var rad = wv('zoledzie', 'rad'), od = wv('zoledzie', 'dmg');
           for (i = 0; i < n; i++) {
@@ -1035,7 +1227,7 @@
             for (var j = R.en.length - 1; j >= 0; j--) {
               var e = R.en[j]; if (e.orb > 0) continue;
               var dx = e.x - ox, dy = e.y - oy;
-              if (dx * dx + dy * dy < (e.r + 8) * (e.r + 8)) { var d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.3; hurt(e, od, (e.x - R.x) / d, (e.y - R.y) / d, 110); }
+              if (dx * dx + dy * dy < (e.r + 8) * (e.r + 8)) { var d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.3 * R.cdMul; hurt(e, od, (e.x - R.x) / d, (e.y - R.y) / d, 110); }
             }
           }
         }
@@ -1155,13 +1347,13 @@
           sfx('whoosh', 200);
         }
         if (upLv('karuzela')) {   // two rings of golden acorns
-          E = EVO.zoledzie; R.orbA += E.spd * dt;
+          E = EVO.zoledzie; R.orbA += E.spd / R.cdMul * dt;
           var ps = carouselPos();
           for (i = 0; i < ps.length; i++) {
             for (j = R.en.length - 1; j >= 0; j--) {
               e = R.en[j]; if (e.orb > 0) continue;
               dx = e.x - ps[i][0]; dy = e.y - ps[i][1];
-              if (dx * dx + dy * dy < (e.r + 9) * (e.r + 9)) { d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.25; hurt(e, E.dmg, (e.x - R.x) / d, (e.y - R.y) / d, 140); }
+              if (dx * dx + dy * dy < (e.r + 9) * (e.r + 9)) { d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.25 * R.cdMul; hurt(e, E.dmg, (e.x - R.x) / d, (e.y - R.y) / d, 140); }
             }
           }
         }
@@ -1267,6 +1459,22 @@
             }
             continue;
           }
+          if (z.k === 'hole') {   // Kopacz: a bug that walks in falls in (dazed, stuck), the boss gets hurt and fills it
+            for (j = 0; j < R.en.length && z.n < HOLE.cap; j++) {
+              e = R.en[j]; if (e.dead || e.born < BORN || e.invuln || e.pit > 0 || e.h) continue;
+              dx = e.x - z.x; dy = e.y - z.y;
+              if (dx * dx + dy * dy > (z.rad + e.r * 0.5) * (z.rad + e.r * 0.5)) continue;
+              if (e.boss) { z.n = HOLE.cap; hurt(e, z.dmg * HOLE.boss, 0, 0, 0); }
+              else {
+                z.n++; e.x = z.x; e.y = z.y; e.kx = e.ky = 0;
+                e.pit = e.daze = HOLE.daze * (e.elite ? 0.5 : 1) / longSpd();
+                hurt(e, z.dmg, 0, 0, 0);
+              }
+              R.trC++; fx({ k: 'puff', x: z.x, y: z.y - 4, d: 0.3, r: 12 }); sfx('hit', 120);
+              if (z.n >= HOLE.cap) z.d = Math.min(z.d, z.t + HOLE.daze + 0.4);   // full: it closes once the last one climbs out
+            }
+            continue;
+          }
           if (z.k === 'staw') {
             dx = R.x - z.x; dy = (R.y - z.y) / 0.7;
             if (dx * dx + dy * dy < z.rad * z.rad && !R.inPond) { R.inPond = true; R.hp = Math.min(R.maxHp, R.hp + EVO.kaluza.heal * dt); }
@@ -1343,6 +1551,7 @@
           if (e.orb > 0) e.orb -= dt;
           if (e.th > 0) e.th -= dt;
           if (e.mill > 0) e.mill -= dt;
+          if (e.pit > 0) { e.pit -= dt; e.kx = e.ky = 0; }   // in a hole (Kopacz): nothing moves it
           if (e.born < BORN) { e.born += dt; continue; }
           if (frozen) { e.x += e.kx * dt; e.y += e.ky * dt; dec = Math.exp(-7 * dt); e.kx *= dec; e.ky *= dec; continue; }
           var dx = R.x - e.x, dy = R.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, vx = 0, vy = 0;
@@ -1429,14 +1638,17 @@
       }
 
       function pickups(dt) {
-        var i, p2 = R.pick * R.pick;
+        var pk = R.pick * (R.dash > 0 ? DASH.pick : 1), i, p2 = pk * pk;   // Zryw: dashing collects from further
         for (i = R.gems.length - 1; i >= 0; i--) {
           var gm = R.gems[i], dx = R.x - gm.x, dy = R.y - 8 - gm.y, d2 = dx * dx + dy * dy;
-          if (!gm.pull && d2 < p2) { gm.pull = true; gm.sp = 60; }
+          if (!gm.pull && d2 < p2) { gm.pull = true; gm.sp = 60; if (R.tr === 'zbieraczka' && d2 > R.pick0 * R.pick0) R.trN++; }
           if (gm.pull) {
             var d = Math.sqrt(d2) || 1; gm.sp = Math.min(520, gm.sp + 900 * dt);
             gm.x += dx / d * gm.sp * dt; gm.y += dy / d * gm.sp * dt;
-            if (d < 14) { R.gems.splice(i, 1); gainXp(gm.v); }
+            if (d < 14 && gm.sp > 0) {
+              R.gems.splice(i, 1); gainXp(gm.v);
+              if (R.tr === 'policzki' && !gm.bonus) { R.cheekN++; R.cheekXp += gm.v; if (R.cheekN >= CHEEK.n) cheekBurst(); }
+            }
           }
         }
         for (i = R.drops.length - 1; i >= 0; i--) {
@@ -1549,9 +1761,10 @@
           my = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
           var kl = Math.hypot(mx, my); if (kl > 1) { mx /= kl; my /= kl; }
         }
-        R.moving = !!(mx || my);
+        R.moving = !!(mx || my) && !(R.shell > 0);   // in the shell (Skorupa) the hero cannot walk
         if (R.moving) {
-          R.x += mx * R.spd * dt; R.y += my * R.spd * dt; R.walk += dt * 14;
+          var sp = R.spd * (R.dash > 0 ? 1 + DASH.k : 1);
+          R.x += mx * sp * dt; R.y += my * sp * dt; R.walk += dt * (R.dash > 0 ? 20 : 14);
           var ml = Math.hypot(mx, my); R.ax = mx / ml; R.ay = my / ml;
           if (Math.abs(mx) > 0.15) R.face = mx > 0 ? 1 : -1;
         }
@@ -1559,6 +1772,7 @@
         if (R.ouch > 0) R.ouch -= dt;
         if (R.regen) R.hp = Math.min(R.maxHp, R.hp + R.regen * dt);
         spawnStep(dt);
+        traits(dt);
         weapons(dt);
         weapons2();
         supers(dt);
@@ -1618,7 +1832,9 @@
         if (e.kind === 'dzik' && e.st === 'aim') {
           g.save(); g.translate(e.x, e.y); g.rotate(Math.atan2(e.dy, e.dx)); g.fillStyle = 'rgba(207,65,45,.22)'; g.fillRect(0, -24, 350, 48); g.restore();
         }
-        if (born < 1) { g.fillStyle = 'rgba(138,90,51,.5)'; g.beginPath(); g.ellipse(e.x, e.y + e.r * 0.6, e.r * 1.2, e.r * 0.45, 0, 0, TAU); g.fill(); }
+        var pit = e.pit > 0;   // in a hole (Kopacz): sunk in, only the top shows
+        if (pit) { air = -e.r * 0.45 / e.sc; g.save(); g.beginPath(); g.rect(e.x - 80, e.y - 160, 160, 162); g.clip(); }
+        else if (born < 1) { g.fillStyle = 'rgba(138,90,51,.5)'; g.beginPath(); g.ellipse(e.x, e.y + e.r * 0.6, e.r * 1.2, e.r * 0.45, 0, 0, TAU); g.fill(); }
         else shadow(e.x, e.y + e.r * 0.9 * (e.boss ? 0.8 : 1), e.r * (e.h ? Math.max(0.4, 1 - e.h / 200) : 1));
         g.save(); g.translate(e.x, e.y - air * e.sc - (e.h || 0));
         if (e.st === 'aim' && !reduced) g.translate(Math.sin(e.t * 50) * 1.5, 0);
@@ -1631,6 +1847,7 @@
         var frozen = R.freeze > 0 && !e.boss;
         if (frozen) { g.globalAlpha = 0.42; ball(g, 0, 0, e.d.r * 1.25, '#bfe6ff', 0); g.globalAlpha = 1; }
         g.restore();
+        if (pit) { g.restore(); ell(g, e.x, e.y + 1.5, e.r * 1.05, e.r * 0.3, 'rgba(46,28,14,.55)', 0); }
         if (frozen && born >= 1) {   // asleep: a little "z" floats up
           var zk = reduced ? 0.3 : (clock * 0.7 + e.id * 0.37) % 1;
           g.globalAlpha = 1 - zk * 0.7; text('z', e.x + e.r * 0.7 + zk * 4, e.y - e.r - 6 - zk * 12 - air, 17, '#2a6fc0', 'center', 4); g.globalAlpha = 1;
@@ -1643,17 +1860,24 @@
         shadow(R.x, R.y + 1, L ? clamp((L.x1 - L.x0) * L.k * 0.34, 13, 19) : 15);
         g.save(); g.translate(R.x, R.y);
         if (state === 'down') { g.rotate(Math.min(1.5, R.endT * 3) * R.face); g.translate(0, -4); }
-        if (R.inv > 0 && state === 'run' && Math.floor(R.inv * 12) % 2) g.globalAlpha = 0.45;
+        if (R.inv > 0 && state === 'run' && !(R.shell > 0) && Math.floor(R.inv * 12) % 2) g.globalAlpha = 0.45;
+        if (R.dash > 0 && R.moving && !reduced) {   // Zryw: speed lines behind
+          for (var di = 0; di < 3; di++) { var dl = 10 + ((clock * 60 + di * 7) % 14); line(g, [-R.face * (18 + dl), -10 - di * 7, -R.face * 18, -10 - di * 7], 2.4, 'rgba(255,255,255,.85)'); }
+        }
         g.scale(R.face, 1);
         // a rabbit hops along (as in Zwierzątko), the others bob a little
         var bob = !R.moving || reduced ? 0 : L && L.hop ? -Math.abs(Math.sin(R.walk * 0.55)) * 7 * L.k : -Math.abs(Math.sin(R.walk)) * 2;
         g.translate(0, bob);
         var down = state === 'down', win = state === 'win', ouch = R.ouch > 0 && state === 'run';
         paintHero(g, R.hero, L, {
-          t: R.t, legs: R.moving ? R.walk : 0, moving: R.moving, wag: R.moving || win ? 0.6 : 0.2,
+          t: R.t, legs: R.moving ? R.walk : 0, moving: R.moving, wag: R.moving || win ? 0.6 : 0.2, shell: R.shell > 0 && state === 'run',
           eye: down ? 'closed' : win ? 'happy' : ouch ? 'sad' : 'open', mouth: down || ouch ? 'frown' : win ? 'open' : 'smile'
         });
         g.restore();
+        if (R.shell > 0 && state === 'run') {   // Skorupa: a soft bubble while hidden
+          var sk = clamp(R.shell / SHELL.dur, 0, 1);
+          g.globalAlpha = 0.25 + 0.2 * sk; g.lineWidth = 3; g.strokeStyle = '#74bf74'; g.beginPath(); g.arc(R.x, R.y - 12, 30 + Math.sin(clock * 8) * 1.5, 0, TAU); g.stroke(); g.globalAlpha = 1;
+        }
         if (R.hp < R.maxHp && state === 'run') {
           g.fillStyle = '#fff'; g.fillRect(R.x - 16, R.y + 8, 32, 5); g.fillStyle = '#3fae5f'; g.fillRect(R.x - 16, R.y + 8, 32 * R.hp / R.maxHp, 5);
           g.lineWidth = 1.2; g.strokeStyle = INK; g.strokeRect(R.x - 16, R.y + 8, 32, 5);
@@ -1672,6 +1896,16 @@
             g.globalAlpha = za * (1 - k); line(g, [px - 3.5, py, px + 3.5, py], 2.6, '#3fae5f'); line(g, [px, py - 3.5, px, py + 3.5], 2.6, '#3fae5f');
           }
         }
+        g.globalAlpha = 1;
+      }
+      // a hole dug by the badger (Kopacz): a dark pit with a heap of earth behind it
+      function drawHole(s, za) {
+        var k = Math.min(1, s.t * 4);   // it opens quickly
+        g.globalAlpha = za;
+        ell(g, s.x + 4, s.y - s.rad * 0.55, s.rad * 0.9 * k, s.rad * 0.45 * k, '#8a5a33', 1.6);
+        ball(g, s.x - s.rad * 0.6, s.y - s.rad * 0.6, 3.5 * k, '#a8744a', 0);
+        ell(g, s.x, s.y, s.rad * 1.2 * k, s.rad * 0.58 * k, '#6f4526', 2);
+        ell(g, s.x, s.y + 1, s.rad * 0.85 * k, s.rad * 0.36 * k, '#2e1c0e', 0);
         g.globalAlpha = 1;
       }
       // cracks in the ground after an earthquake
@@ -1711,6 +1945,7 @@
           var za = clamp(Math.min(s.t * 5, (s.d - s.t) * 2), 0, 1);
           if (s.k === 'kal') { g.globalAlpha = 0.75 * za; ell(g, s.x, s.y, s.rad, s.rad * 0.62, '#8fcdf0', 0); g.globalAlpha = za; g.lineWidth = 2; g.strokeStyle = '#58b6ee'; g.beginPath(); g.ellipse(s.x, s.y, s.rad * (0.45 + 0.3 * Math.sin(clock * 3 + s.x) ** 2), s.rad * 0.3, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; }
           else if (s.k === 'staw') drawPond(s, za);
+          else if (s.k === 'hole') drawHole(s, za);
           else if (s.k === 'quake') drawCracks(s);
           else { g.save(); g.translate(s.x, s.y); g.globalAlpha = za; g.scale(za * (s.gold ? 1.15 : 1), za * (s.gold ? 1.15 : 1)); drawBush(g, s.gold ? '#f5c542' : null); g.restore(); }
         }
@@ -1782,6 +2017,10 @@
             g.globalAlpha = 1 - kk; g.lineCap = 'round';
             g.beginPath(); g.arc(s.x, s.y, s.r * (0.55 + 0.45 * kk), s.a - 1.25 + kk * 0.5, s.a + 1.25); g.lineWidth = 12 * (1 - kk * 0.5); g.strokeStyle = '#fff6e2'; g.stroke();
             g.lineWidth = 3; g.strokeStyle = '#e3c58a'; g.stroke(); g.globalAlpha = 1;
+          } else if (s.k === 'dodge') {   // Zwinny: a white swish where the hero was
+            g.globalAlpha = 1 - kk; g.lineCap = 'round';
+            for (var dj = 0; dj < 3; dj++) line(g, [s.x - s.face * (6 + kk * 20), s.y - 8 - dj * 9, s.x - s.face * (22 + kk * 26), s.y - 8 - dj * 9], 3, '#fff');
+            g.globalAlpha = 1;
           } else if (s.k === 'text') { g.globalAlpha = 1 - kk * kk; text(s.s, s.x, s.y - kk * 22, 18, s.col, 'center', 4); g.globalAlpha = 1; }
         }
       }
@@ -1850,6 +2089,26 @@
         g.save(); g.translate(x, y); g.rotate(a);
         g.beginPath(); g.moveTo(12, 0); g.lineTo(-8, -9); g.lineTo(-8, 9); g.closePath(); g.fillStyle = col; g.fill(); outline(g, 2); g.restore();
       }
+      // how ready the trait is, 0..1 (a ring around its badge), or null = always on
+      function traitGauge() {
+        var T = R.tr;
+        if (T === 'skorupa') return R.shell > 0 ? 1 : R.shellCd > 0 ? 1 - R.shellCd / SHELL.cd : 1;
+        if (T === 'zycia') return R.lifeUsed ? 0 : 1;
+        if (T === 'policzki') return R.cheekN / CHEEK.n;
+        if (T === 'kopacz') return clamp(1 - R.holeT / (HOLE.every * R.cdMul), 0, 1);
+        if (T === 'zryw') return R.dash > 0 ? R.dash / DASH.dur : null;
+        return null;
+      }
+      // the trait's badge next to "Poziom": its icon, a ring that fills up, dim once spent (9 żyć)
+      function traitBadge(x, y) {
+        if (!R.tr) return;
+        var q = traitGauge(), live = R.shell > 0 || R.dash > 0;
+        ball(g, x, y, 12.5, live ? '#fff1b8' : 'rgba(255,255,255,.9)', 1.4);
+        if (q != null && q > 0) { g.beginPath(); g.arc(x, y, 12.5, -Math.PI / 2, -Math.PI / 2 + q * TAU); g.lineWidth = 3.4; g.strokeStyle = q >= 1 ? GOLD : '#3fae5f'; g.lineCap = 'round'; g.stroke(); }
+        if (q === 0) g.globalAlpha = 0.35;
+        g.save(); g.translate(x - 10, y - 10); drawIcon(g, 'tr_' + R.tr, 20, clock); g.restore();
+        g.globalAlpha = 1;
+      }
       function drawHud() {
         var i;
         // experience across the top
@@ -1861,6 +2120,7 @@
         if (R.hp > 0) { g.save(); rr(34, 27, 118, 14, 7); g.clip(); g.fillStyle = R.hp / R.maxHp < 0.3 ? RED : '#3fae5f'; g.fillRect(34, 27, 118 * R.hp / R.maxHp, 14); g.restore(); }
         rr(34, 27, 118, 14, 7); outline(g, 2);
         text('Poziom ' + R.lvl, 12, 56, 19, PURPLE, 'left', 4);
+        traitBadge(g.measureText('Poziom ' + R.lvl).width + 30, 55);
         // what we carry
         for (i = 0; i < R.order.length; i++) {
           var x = 14 + (i % 8) * 25, y = 78 + Math.floor(i / 8) * 26, evo = UPS[R.order[i]].evo;
@@ -1930,7 +2190,7 @@
       // a hero standing in a w x h box (the picker): fitted to the box from its pet geometry
       function heroIcon(c, h, w, hh) {
         var L = looks[h.id];
-        if (!L) { c.translate(h.px || 36, 56); c.scale(h.ps || 1.35, h.ps || 1.35); if (h.draw) h.draw(c, 0, false); return; }
+        if (!L) { c.translate(h.px || 36, 56); c.scale(h.ps || 1.35, h.ps || 1.35); (h.draw || drawHog)(c, 0, false); return; }
         var s = Math.min((w - 6) / (L.x1 - L.x0), (hh - 8) / -L.top);
         c.translate(w / 2 - (L.x0 + L.x1) / 2 * s, hh - 4); c.scale(s, s);
         L.paint(c, { t: 0, legs: 0, eye: 'open', mouth: 'smile', wag: 0.2 });
@@ -1951,8 +2211,9 @@
       }
 
       function showMenu() {
-        state = 'menu'; R = null; ctx.music(ARENAS[save.arena].music); readLooks();
+        state = 'menu'; R = null; ctx.music(ARENAS[save.arena].music); readLooks(); petsJoin();
         var card = openOverlay();
+        card.classList.add('ob-menu');
         function build() {
           card.innerHTML = '';
           card.appendChild(mk('h2', '', 'Obrońcy łąki'));
@@ -1964,13 +2225,29 @@
             b.appendChild(iconCanvas([76, 62], function (c) { heroIcon(c, h, 76, 62); }, 100 / 76));
             b.appendChild(mk('b', '', open ? heroName(h) : h.name));
             b.appendChild(mk('small', '', open ? h.info : '🔒 ' + h.need.text));
+            var tl = mk('span', 'tr');   // the trait: one short line with its icon
+            tl.appendChild(iconCanvas([18, 18], function (c) { drawIcon(c, 'tr_' + h.tr, 18, 0); }));
+            tl.appendChild(document.createTextNode(TRAITS[h.tr].n));
+            b.appendChild(tl);
             b.onclick = function () {
-              if (!open) { ctx.sfx('error'); ctx.toast(h.name + ': ' + h.need.text.toLowerCase() + ', a dołączy do drużyny.'); return; }
+              if (!open) {
+                ctx.sfx('error');
+                ctx.toast(h.name + ': ' + h.need.text.toLowerCase() + (h.pet ? ' albo przygarnij ' + h.pet + ' w Zwierzątkach' : '') + ', a dołączy do drużyny.');
+                return;
+              }
               save.hero = h.id; ctx.save(save); ctx.sfx('tap'); build();
             };
             hs.appendChild(b);
           });
           card.appendChild(hs);
+          // the locked heroes that a Zwierzątko pet would open at once
+          var byPet = HEROES.filter(function (h) { return h.pet && !heroOpen(h); }).map(function (h) { return h.name; });
+          if (byPet.length) card.appendChild(mk('p', 'mut', '🐾 ' + byPet.join(', ').replace(/, ([^,]*)$/, ' i $1') + (byPet.length > 1 ? ' dołączą' : ' dołączy') + ' od razu, jeśli masz takie zwierzątko w Zwierzątkach.'));
+          var sel = HB[save.hero], T = TRAITS[sel.tr], tp = mk('p', 'ob-trait');   // what the chosen hero's trait does
+          tp.appendChild(iconCanvas([30, 30], function (c) { drawIcon(c, 'tr_' + sel.tr, 30, 0); }));
+          var tt = mk('span'); tt.appendChild(mk('b', '', T.n + ': ')); tt.lastChild.style.fontWeight = '400'; tt.lastChild.style.color = '#8a6a10';
+          tt.appendChild(document.createTextNode(T.say)); tp.appendChild(tt);
+          card.appendChild(tp);
           var ars = mk('div', 'ob-ars');
           ARENAS.forEach(function (a, i) {
             var open = arenaOpen(i), b = mk('button', 'ob-ar' + (open ? '' : ' lock') + (save.arena === i ? ' sel' : ''), (open ? '' : '🔒 ') + a.name + (save.won[a.id] ? ' ✔' : ''));
@@ -2134,7 +2411,7 @@
       }
       var choiceBox = null, rerollBtn = null;
       function openChoice() {
-        var why = R.pending.shift();
+        var why = R.why = R.pending.shift();
         state = 'choose'; joy.on = false; keys = {};
         ctx.sfx(why === 'gift' ? 'win' : 'star');
         var card = openOverlay();
@@ -2177,7 +2454,9 @@
         if (state !== 'choose' || !opts || !opts[i]) return;
         addUp(opts[i]); ctx.sfx('buy');
         closeOverlay();
-        if (R.pending.length) openChoice(); else { state = 'run'; R.inv = Math.max(R.inv, 0.5); }
+        if (R.why === 'lvl' && R.tr === 'zryw') R.dashQ = true;   // Zryw: after the last card of the level(s)
+        if (R.pending.length) openChoice();
+        else { state = 'run'; R.inv = Math.max(R.inv, 0.5); if (R.dashQ) { R.dashQ = false; dashUp(); } }
       }
 
       function openPause() {
@@ -2185,6 +2464,10 @@
         state = 'pause'; joy.on = false; keys = {};
         var card = openOverlay();
         card.appendChild(mk('h2', '', 'Przerwa'));
+        var T = TRAITS[R.tr], tp = mk('p', 'ob-trait');   // the hero's trait
+        tp.appendChild(iconCanvas([30, 30], function (c) { drawIcon(c, 'tr_' + R.tr, 30, 0); }));
+        tp.appendChild(document.createTextNode(T.n + ': ' + T.say));
+        card.appendChild(tp);
         var have = mk('div', 'ob-have');
         R.order.forEach(function (id) {
           var sp = mk('span');
@@ -2371,6 +2654,26 @@
           return true;
         },
         stay: function (yes) { return stayLonger(yes !== false); },
+        heroes: function () { return HEROES.map(function (h) { return h.id; }); },
+        heroOpen: function (id) { return !!HB[id] && heroOpen(HB[id]); },
+        menu: function () { closeOverlay(); closePanel(); showMenu(); },
+        // the hero's trait in this run: { hero, trait, n (times it worked), gauge }; fire: make it work now
+        // (Zwinny: the next hit is dodged; Szczęściarz: a lucky present next to the hero; Zbieraczka: nothing to fire)
+        trait: function (fire) {
+          if (!R) return null;
+          var T = R.tr;
+          if (fire && state === 'run') {
+            if (T === 'kolczasty') spikeRing();
+            else if (T === 'zwinny') R.dodgeNext = true;
+            else if (T === 'szczesciarz') luckyDrop('gift', R.x + 40, R.y);
+            else if (T === 'skorupa') { R.shellCd = 0; shellUp(); }
+            else if (T === 'zryw') dashUp();
+            else if (T === 'kopacz') digHole();
+            else if (T === 'policzki') { R.cheekXp = Math.max(R.cheekXp, 12); cheekBurst(); }
+            else if (T === 'zycia' && !R.lifeUsed) getUp();
+          }
+          return { hero: R.hero.id, trait: T, n: R.trN, caught: R.trC, gauge: traitGauge(), shell: R.shell, dash: R.dash, lifeUsed: R.lifeUsed, cheek: R.cheekN };
+        },
         album: function () { return save.album; }, albumList: function () { return albumList(); }
       };
 
