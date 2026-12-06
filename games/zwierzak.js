@@ -488,6 +488,100 @@
     g.beginPath(); g.moveTo(0, -r * 0.55); g.lineTo(0, -r * 0.95); g.strokeStyle = INK; g.lineWidth = lw(r, 0.26); g.lineCap = 'round'; g.stroke(); g.strokeStyle = '#5aa84a'; g.lineWidth = lw(r, 0.13); g.stroke();
     g.restore();
   };
+
+  // ---------- from the Farma kitchen (fed for free, never sold here): cheese, apple pie, fruit cakes ----------
+  // A wedge cut from a round, tip to the left, in r units: the cut face A-C (h tall) in front, the top A-B-C
+  // with the round back B..C on the right. front(band) paints the cut face (clipped): band(t0, t1, col) fills
+  // a strip t0..t1 below the top edge; deco() paints on the top (clipped).
+  function wedge(g, r, top, h, side, front, lid, deco) {
+    var A = [-r, top * r], B = [0.55 * r, (top - 0.55) * r], C = [0.8 * r, (top + 0.15) * r], Q = [1.08 * r, (top - 0.3) * r], H = h * r;
+    function backPath() { g.beginPath(); g.moveTo(B[0], B[1]); g.quadraticCurveTo(Q[0], Q[1], C[0], C[1]); g.lineTo(C[0], C[1] + H); g.quadraticCurveTo(Q[0], Q[1] + H, B[0], B[1] + H); g.closePath(); }
+    function frontPath() { g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(C[0], C[1]); g.lineTo(C[0], C[1] + H); g.lineTo(A[0], A[1] + H); g.closePath(); }
+    function topPath() { g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.quadraticCurveTo(Q[0], Q[1], C[0], C[1]); g.closePath(); }
+    backPath(); g.fillStyle = side; g.fill(); outline(g, lw(r, 0.1));
+    frontPath(); g.save(); g.clip();
+    front(function (t0, t1, col) {
+      g.beginPath(); g.moveTo(A[0], A[1] + t0 * r); g.lineTo(C[0], C[1] + t0 * r); g.lineTo(C[0], C[1] + t1 * r); g.lineTo(A[0], A[1] + t1 * r); g.closePath(); g.fillStyle = col; g.fill();
+    }, A, C);
+    g.restore(); frontPath(); outline(g, lw(r, 0.1));
+    topPath(); g.fillStyle = lid; g.fill();
+    if (deco) { g.save(); g.clip(); deco(A, B, C, Q); g.restore(); topPath(); }
+    outline(g, lw(r, 0.1));
+    return { A: A, B: B, C: C, Q: Q };
+  }
+  function plate(g, r, y) {
+    g.beginPath(); g.ellipse(0, y, r * 1.3, r * 0.34, 0, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); outline(g, lw(r, 0.1));
+    g.beginPath(); g.ellipse(0, y - r * 0.03, r * 0.98, r * 0.22, 0, 0, Math.PI * 2); g.strokeStyle = '#a9c8ee'; g.lineWidth = lw(r, 0.07); g.stroke();
+  }
+  // a point on the line A-C at f (0..1), dy below it
+  function onAC(A, C, f, dy) { return [A[0] + (C[0] - A[0]) * f, A[1] + (C[1] - A[1]) * f + dy]; }
+  // a wedge of yellow cheese with holes, the darker rind on the round back
+  THING.ser = function (g, r) {
+    r *= 1.1;
+    wedge(g, r, -0.22, 0.85, '#eaa526', function (band, A, C) {
+      band(0, 0.85, '#f8cc3c');
+      [[0.15, 0.3, 0.14], [0.42, 0.58, 0.1], [0.62, 0.25, 0.16], [0.85, 0.6, 0.09], [0.3, 0.68, 0.08]].forEach(function (q) {
+        var p = onAC(A, C, q[0], q[1] * r);
+        g.beginPath(); g.ellipse(p[0], p[1], q[2] * r * 1.15, q[2] * r, 0, 0, Math.PI * 2); g.fillStyle = '#dc9f1c'; g.fill();
+        g.beginPath(); g.ellipse(p[0] + q[2] * r * 0.25, p[1] + q[2] * r * 0.25, q[2] * r * 0.8, q[2] * r * 0.65, 0, 0, Math.PI * 2); g.fillStyle = '#c4870f'; g.fill();
+      });
+    }, '#ffdf6e', function (A, B) {
+      [[-0.3, -0.36, 0.12], [0.2, -0.55, 0.09], [0.45, -0.25, 0.1]].forEach(function (q) {
+        g.beginPath(); g.ellipse(q[0] * r, q[1] * r, q[2] * r * 1.3, q[2] * r * 0.7, 0, 0, Math.PI * 2); g.fillStyle = '#e5ad25'; g.fill();
+      });
+      g.beginPath(); g.moveTo(A[0] + r * 0.3, A[1] - r * 0.08); g.lineTo(B[0] - r * 0.2, B[1] + r * 0.16); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = lw(r, 0.08); g.stroke();
+    });
+  };
+  // a slice of apple pie with a lattice top on a plate
+  THING.placek = function (g, r) {
+    plate(g, r, r * 0.55);
+    var W = wedge(g, r, -0.02, 0.46, '#d48e3a', function (band, A, C) {
+      band(0, 0.1, '#e9b25e'); band(0.1, 0.35, '#f5d66e'); band(0.35, 0.46, '#d48e3a');
+      [[0.12, 0.2], [0.33, 0.25], [0.55, 0.19], [0.76, 0.24]].forEach(function (q) {
+        var p = onAC(A, C, q[0], q[1] * r);
+        rr(g, p[0] - r * 0.08, p[1] - r * 0.06, r * 0.16, r * 0.12, r * 0.04); g.fillStyle = '#fff3b8'; g.fill(); g.lineWidth = lw(r, 0.04); g.strokeStyle = 'rgba(160,110,20,.6)'; g.stroke();
+      });
+    }, '#f2c75a', function () {
+      for (var i = -3; i <= 3; i++) {
+        [-1, 1].forEach(function (sd) {
+          g.beginPath(); g.moveTo(i * r * 0.5 - sd * r * 0.5, -r * 0.9); g.lineTo(i * r * 0.5 + sd * r * 0.5, r * 0.3);
+          g.strokeStyle = INK; g.lineWidth = lw(r, 0.24); g.stroke(); g.strokeStyle = '#e9b25e'; g.lineWidth = lw(r, 0.16); g.stroke();
+        });
+      }
+    });
+    // the crimped crust along the round back
+    g.beginPath(); g.moveTo(W.B[0], W.B[1]); g.quadraticCurveTo(W.Q[0], W.Q[1], W.C[0], W.C[1]);
+    g.strokeStyle = INK; g.lineWidth = lw(r, 0.32); g.lineCap = 'round'; g.stroke(); g.strokeStyle = '#e7a84f'; g.lineWidth = lw(r, 0.2); g.stroke();
+    for (var t = 0.15; t < 1; t += 0.22) {
+      var x = (1 - t) * (1 - t) * W.B[0] + 2 * t * (1 - t) * W.Q[0] + t * t * W.C[0], y = (1 - t) * (1 - t) * W.B[1] + 2 * t * (1 - t) * W.Q[1] + t * t * W.C[1];
+      g.beginPath(); g.arc(x, y, r * 0.04, 0, Math.PI * 2); g.fillStyle = '#b8762c'; g.fill();
+    }
+  };
+  // fruit cakes: a three-layer slice on a plate with cream, a fruit filling and the fruit on top
+  var CAKES = {
+    tort_truskawki: { fruit: 'truskawka', sponge: '#fbe3b0', cream: '#ffc6da', fill: '#e8344a' },
+    tort_jablka: { fruit: 'jablko', sponge: '#ecc47e', cream: '#fff4dc', fill: '#f3d36b' },
+    tort_gruszki: { fruit: 'gruszka', sponge: '#fbe3b0', cream: '#e9f5c6', fill: '#bcd84f' },
+    tort_orzechy: { fruit: 'orzechy', sponge: '#a8703f', cream: '#f3dfc0', fill: '#6e4322' },
+    tort_winogrona: { fruit: 'winogrona', sponge: '#fbe3b0', cream: '#e6d2f7', fill: '#9b5ac8' }
+  };
+  Object.keys(CAKES).forEach(function (k) {
+    var T = CAKES[k];
+    THING[k] = function (g, r) {
+      plate(g, r, r * 0.75);
+      var W = wedge(g, r, 0.02, 0.7, T.cream, function (band) {
+        band(0, 0.7, T.sponge); band(0, 0.1, T.cream); band(0.27, 0.36, T.fill); band(0.36, 0.4, T.cream); band(0.53, 0.6, T.fill);
+      }, T.cream, function (A, B, C) {
+        g.beginPath(); g.ellipse(A[0] + r * 0.75, A[1] - r * 0.12, r * 0.5, r * 0.08, -0.32, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.6)'; g.fill();
+      });
+      // a piped cream edge along the round back, a dollop of cream and the fruit on it
+      g.beginPath(); g.moveTo(W.B[0], W.B[1]); g.quadraticCurveTo(W.Q[0], W.Q[1], W.C[0], W.C[1]);
+      g.strokeStyle = INK; g.lineWidth = lw(r, 0.3); g.lineCap = 'round'; g.stroke(); g.strokeStyle = '#fffaf0'; g.lineWidth = lw(r, 0.18); g.stroke();
+      g.beginPath(); g.ellipse(r * 0.18, -r * 0.2, r * 0.32, r * 0.15, 0, 0, Math.PI * 2); g.fillStyle = '#fffaf0'; g.fill(); outline(g, lw(r, 0.08));
+      g.beginPath(); g.ellipse(r * 0.18, -r * 0.3, r * 0.2, r * 0.11, 0, 0, Math.PI * 2); g.fill(); outline(g, lw(r, 0.08));
+      g.save(); g.translate(r * 0.18, -r * 0.52); THING[T.fruit](g, r * (T.fruit === 'orzechy' || T.fruit === 'winogrona' ? 0.38 : 0.32)); g.restore();
+    };
+  });
   THING.pilka = function (g, r) {
     g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fillStyle = '#f5d84a'; g.fill(); outline(g, Math.max(1, r * 0.16));
     g.save(); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.clip();
@@ -502,9 +596,9 @@
   // drawing from Jeżyk w biegu. Lying belly-up, every pet shows a front-view face (frontFace). Sizes are adult units; STAGES scale body/head/legs/eyes for the young.
   // =====================================================================
   var SP = {
-    jez: { n: 'Jeż', names: ['Kolec', 'Igiełka', 'Jeżynka', 'Kolczak'], fav: ['jablko', 'gruszka'], game: 'catch', hog: true },
+    jez: { n: 'Jeż', names: ['Kolec', 'Igiełka', 'Jeżynka', 'Kolczak'], fav: ['jablko', 'gruszka', 'tort_jablka'], game: 'catch', hog: true },
     lis: {
-      n: 'Lis rudy', names: ['Ruda', 'Rudek', 'Liska', 'Kita'], fav: ['jagody', 'jajko'], game: 'aport',
+      n: 'Lis rudy', names: ['Ruda', 'Rudek', 'Liska', 'Kita'], fav: ['jagody', 'jajko', 'tort_truskawki'], game: 'aport',
       col: '#ea7a32', head: '#ea7a32', leg: '#ea7a32', sock: '#33263f', pad: '#8d7f9c', chest: '#fff7ec', bl: 50, bh: 23, legH: 12, legW: 4, bx: -2,
       nk: [0.62, -0.5], hdx: 6, hdy: -9, hr: 11.5, hw: 1, snout: { t: 'point', l: 12, y: 2.5 }, nose: INK, nr: 2.4,
       ear: { t: 'point', x: -3.5, y: -8, w: 10.5, h: 14, ang: -0.14, bulge: 0.3, farX: 6, farA: 0.34, col: '#ea7a32', inner: '#fff1e0', tip: '#33263f' },
@@ -512,7 +606,7 @@
       eye: { x: 0.32, y: -0.18, r: 2.5 }, low: '#fff7ec'
     },
     fenek: {
-      n: 'Fenek', names: ['Fenio', 'Uszatek', 'Sara', 'Piasek'], fav: ['winogrona', 'gruszka'], game: 'bubbles',
+      n: 'Fenek', names: ['Fenio', 'Uszatek', 'Sara', 'Piasek'], fav: ['winogrona', 'gruszka', 'tort_winogrona'], game: 'bubbles',
       col: '#f2d29b', head: '#f2d29b', leg: '#dcb274', pad: '#f3c9b4', belly: '#fff8ea', bl: 40, bh: 21, legH: 11, legW: 3.8, bx: -2,
       nk: [0.62, -0.5], hdx: 5, hdy: -8, hr: 10.5, hw: 1, snout: { t: 'point', l: 9, y: 2.5 }, nose: INK, nr: 2.2,
       ear: { t: 'point', x: -4, y: -6, w: 15.5, h: 23, ang: -0.34, bulge: 0.62, root: 4, farX: 7.5, farA: 0.62, col: '#f2d29b', inner: '#ffc4b0' },
@@ -520,7 +614,7 @@
       eye: { x: 0.3, y: -0.15, r: 2.9 }, low: '#fffaf0'
     },
     wiew: {
-      n: 'Wiewiórka', names: ['Kita', 'Orzeszek', 'Basia', 'Ruda'], fav: ['orzechy', 'szyszka'], game: 'dig',
+      n: 'Wiewiórka', names: ['Kita', 'Orzeszek', 'Basia', 'Ruda'], fav: ['orzechy', 'szyszka', 'tort_orzechy'], game: 'dig',
       col: '#cf5a22', head: '#cf5a22', leg: '#b84a1a', pad: '#ffc9a8', belly: '#fff1d6', bl: 34, bh: 21, legH: 7, legW: 5, bx: 2,
       nk: [0.6, -0.5], hdx: 5, hdy: -7, hr: 10.5, hw: 1, snout: { t: 'round', l: 5.5, h: 6, y: 2.5 }, nose: '#5a2a12', nr: 1.8,
       ear: { t: 'tuft', x: -2.5, y: -8, w: 8, h: 9.5, ang: -0.1, farX: 5, farA: 0.3, col: '#cf5a22', inner: '#ffc9a8' },
@@ -528,7 +622,7 @@
       eye: { x: 0.32, y: -0.15, r: 2.9 }, low: '#fff1d6', whisk: true
     },
     borsuk: {
-      n: 'Borsuk', names: ['Borys', 'Pasiak', 'Bodzio', 'Bunia'], fav: ['miod', 'grzybek'], game: 'hide',
+      n: 'Borsuk', names: ['Borys', 'Pasiak', 'Bodzio', 'Bunia'], fav: ['miod', 'grzybek', 'placek'], game: 'hide',
       col: '#9da3ae', head: '#f6f6f0', leg: '#2d2d39', pad: '#8a8a98', belly: '#3a3b48', bl: 54, bh: 25, legH: 7, legW: 6.5, bx: -2,
       nk: [0.62, -0.35], hdx: 7, hdy: -5, hr: 11.5, hw: 1.05, snout: { t: 'point', l: 12, y: 3 }, nose: INK, nr: 2.6,
       ear: { t: 'round', x: -6, y: -8, w: 7.5, h: 6.5, ang: 0, farX: 5, farA: 0.1, col: '#2d2d39', inner: '#f6f6f0' },
@@ -536,7 +630,7 @@
       eye: { x: 0.3, y: -0.12, r: 2.4 }, ring: true, mark: 'badger'
     },
     chomik: {
-      n: 'Chomik', names: ['Pucek', 'Pyzia', 'Ziarenko', 'Bąbel'], fav: ['ziarenka', 'orzechy'], game: 'wheel',
+      n: 'Chomik', names: ['Pucek', 'Pyzia', 'Ziarenko', 'Bąbel'], fav: ['ziarenka', 'orzechy', 'tort_orzechy'], game: 'wheel',
       col: '#f0b65a', head: '#f0b65a', leg: '#ffb4a8', pad: '#e97f86', belly: '#fff7ea', bigBelly: true, bl: 36, bh: 30, legH: 3, legW: 5, bx: -2,
       nk: [0.55, -0.3], neck: false, hdx: 3, hdy: -4, hr: 13, hw: 1, snout: { t: 'round', l: 5, h: 6.5, y: 2.5 }, nose: '#e57a8a', nr: 1.8,
       ear: { t: 'round', x: -4.5, y: -10, w: 8, h: 7, ang: -0.1, farX: 6, farA: 0.15, col: '#f0b65a', inner: '#ffc0b8' },
@@ -544,7 +638,7 @@
       eye: { x: 0.36, y: -0.18, r: 2.8 }, low: '#fff7ea', whisk: true
     },
     swinka: {
-      n: 'Świnka morska', names: ['Pepa', 'Łatka', 'Kiki', 'Fasolka'], fav: ['marchewka', 'salata'], game: 'dance',
+      n: 'Świnka morska', names: ['Pepa', 'Łatka', 'Kiki', 'Fasolka'], fav: ['marchewka', 'salata', 'tort_truskawki'], game: 'dance',
       col: '#fffaf2', head: '#fffaf2', leg: '#f2c6b8', pad: '#dc958a', belly: null, bl: 48, bh: 26, legH: 3, legW: 5.5, bx: -3,
       nk: [0.62, -0.2], neck: false, hdx: 5, hdy: -2, hr: 13, hw: 1.15, snout: { t: 'round', l: 6.5, h: 8, y: 3 }, nose: '#e58a95', nr: 1.8,
       ear: { t: 'flap', x: -4.5, y: -10, w: 10, h: 9.5, ang: -2, mir: true, lw: 1.6, farX: -4, farA: 0.3, col: '#e8a88e', inner: '#f6c2b0', front: true },
@@ -553,7 +647,7 @@
   };
   // rabbit: long upright ears (a baby's flop back a bit), white puff tail, big hind feet, hops
   SP.krolik = {
-    n: 'Królik', names: ['Kicek', 'Puszek', 'Śnieżka', 'Tuptuś'], fav: ['marchewka', 'salata'], game: 'dance', hops: true, twitch: true,
+    n: 'Królik', names: ['Kicek', 'Puszek', 'Śnieżka', 'Tuptuś'], fav: ['marchewka', 'salata', 'tort_gruszki'], game: 'dance', hops: true, twitch: true,
     col: '#a8927e', head: '#a8927e', leg: '#a8927e', pad: '#f6bcc4', belly: '#f5eee4', bl: 36, bh: 27, legH: 4, legW: 5, bx: 0, hind: true,
     nk: [0.55, -0.45], neck: false, hdx: 3, hdy: -9, hr: 11, hw: 1, snout: { t: 'round', l: 5, h: 5.5, y: 3 }, nose: '#e58a95', nr: 1.7,
     ear: { t: 'petal', x: -3.5, y: -7, w: 7.5, h: 24, ang: -0.2, farX: 4.5, farA: 0.32, col: '#a8927e', inner: '#f6bcc4', flop: -0.75 },
@@ -562,7 +656,7 @@
   };
   // long-haired pale grey cat with one dark stripe from the head along the back to the tail tip
   SP.kotsz = {
-    n: 'Kot szary', names: ['Szaruś', 'Popiel', 'Mruczek', 'Pręgus'], fav: ['mleko', 'ciastko'], game: 'bubbles', cat: true, fluffy: true,
+    n: 'Kot szary', names: ['Szaruś', 'Popiel', 'Mruczek', 'Pręgus'], fav: ['mleko', 'ciastko', 'ser'], game: 'bubbles', cat: true, fluffy: true,
     col: '#bcc0c9', head: '#bcc0c9', leg: '#bcc0c9', pad: '#f6bcc4', belly: '#e6e8ee', bl: 44, bh: 24, legH: 9, legW: 5, bx: 0,
     nk: [0.62, -0.45], hdx: 5, hdy: -8, hr: 11.5, hw: 1, snout: { t: 'round', l: 4, h: 5, y: 3.2 }, nose: '#e58a95', nr: 1.7,
     ear: { t: 'point', x: -3, y: -7, w: 9.5, h: 11, ang: -0.12, farX: 6.5, farA: 0.3, col: '#bcc0c9', inner: '#f6bcc4' },
@@ -571,7 +665,7 @@
   };
   // sleek flame-ginger tabby: slim, a long thin tail curling up, green eyes
   SP.kotr = {
-    n: 'Kot rudy', names: ['Płomyk', 'Iskra', 'Miodek', 'Rudzia'], fav: ['mleko', 'jajko'], game: 'hide', cat: true,
+    n: 'Kot rudy', names: ['Płomyk', 'Iskra', 'Miodek', 'Rudzia'], fav: ['mleko', 'jajko', 'ser'], game: 'hide', cat: true,
     col: '#f39a3a', head: '#f39a3a', leg: '#f39a3a', pad: '#f6bcc4', belly: '#ffc98a', bl: 42, bh: 18, legH: 12, legW: 4.3, bx: 0,
     nk: [0.64, -0.45], hdx: 5, hdy: -9, hr: 10.5, hw: 1, snout: { t: 'round', l: 3.8, h: 4.6, y: 3 }, nose: '#e58a95', nr: 1.6,
     ear: { t: 'point', x: -3, y: -6.5, w: 9, h: 11, ang: -0.12, farX: 6.5, farA: 0.3, col: '#f39a3a', inner: '#f6bcc4' },
@@ -581,7 +675,7 @@
   // a brave forest she-cat after Piaskowa Burza (Sandstorm) from "Wojownicy": pale sandy ginger with faint darker
   // stripes, cream chest, green eyes, lean and long-legged, a medium tail with soft rings
   SP.kotp = {
-    n: 'Kotka piaskowa', names: ['Piaskowa Burza', 'Piaskunia', 'Burzyczka', 'Wydma'], fav: ['jajko', 'jagody'], game: 'catch', cat: true,
+    n: 'Kotka piaskowa', names: ['Piaskowa Burza', 'Piaskunia', 'Burzyczka', 'Wydma'], fav: ['jajko', 'jagody', 'ser'], game: 'catch', cat: true,
     col: '#e9bf86', head: '#e9bf86', leg: '#e9bf86', pad: '#f6bcc4', belly: '#fbe9cc', bl: 43, bh: 19, legH: 12.5, legW: 4.4, bx: 0,
     nk: [0.64, -0.45], hdx: 5, hdy: -9.5, hr: 10.8, hw: 1, snout: { t: 'round', l: 3.9, h: 4.6, y: 3 }, nose: '#e58a95', nr: 1.6,
     ear: { t: 'point', x: -3, y: -6.5, w: 9.5, h: 11.5, ang: -0.14, farX: 6.5, farA: 0.3, col: '#e9bf86', inner: '#f6bcc4' },
@@ -1285,6 +1379,23 @@
     { g: 'ogorek', k: 'ogorek', n: 'Ogórek', food: 36 },
     { g: 'baklazan', k: 'baklazan', n: 'Bakłażan', food: 38 }
   ];
+  // from the Farma kitchen: only in the farm pantry (NG.farmPantry), free, never in the shop (so not in FOODS).
+  // Zwierzątko's own name, base food (+50% like every farm food) and thank-you lines win over the farm's list.
+  var CAKE_SAY = ['Tort! Hurra!', 'Najlepszy tort na świecie!', 'Ale kawałek tortu! Mniam!'];
+  var KITCHEN = {
+    ser: { n: 'Ser', food: 32, say: ['Mniam, serek!', 'Jaki dziurawy ser!', 'Pyszny serek!'] },
+    placek: { n: 'Placek z jabłkami', food: 55, fun: 10, say: ['Placek z jabłkami! Mniam!', 'Jak u babci!', 'Pachnie jabłkami!'] },
+    tort_truskawki: { n: 'Tort truskawkowy', food: 70, fun: 10, say: CAKE_SAY },
+    tort_jablka: { n: 'Tort jabłkowy', food: 70, fun: 10, say: CAKE_SAY },
+    tort_gruszki: { n: 'Tort gruszkowy', food: 70, fun: 10, say: CAKE_SAY },
+    tort_orzechy: { n: 'Tort orzechowy', food: 70, fun: 10, say: CAKE_SAY },
+    tort_winogrona: { n: 'Tort winogronowy', food: 70, fun: 10, say: CAKE_SAY }
+  };
+  function kitchenFood(c) {
+    var k = KITCHEN[c.k] ? c.k : KITCHEN[c.g] ? c.g : '', K = KITCHEN[k];
+    return K ? { g: c.g, k: k, n: K.n, food: K.food, fun: K.fun, say: K.say, have: c.have } : c;
+  }
+  function foodName(k) { return (FOOD_BY[k] || KITCHEN[k] || { n: k }).n; }
   var GARDEN_BONUS = 1.5;   // home-grown food fills the tummy 50% more than its base value
   function gardenFood(c) { return Math.round(c.food * GARDEN_BONUS); }
   var GARDEN_KEY = 'naukagry.ogrodek';
@@ -1293,7 +1404,7 @@
   // Farma (ogrodek.js) offers NG.farmPantry { list(), take(g) } with eggs; without it the GARDEN table above is used
   function farmCrops() {
     var F = window.NG && NG.farmPantry;
-    if (F && F.list) { try { return F.list().filter(function (c) { return THING[c.k]; }); } catch (e) { /* fall back */ } }
+    if (F && F.list) { try { return F.list().map(kitchenFood).filter(function (c) { return THING[c.k]; }); } catch (e) { /* fall back */ } }
     var o = gardenRead();
     return GARDEN.filter(function (c) { return pantryCount(o, c.g) > 0; }).map(function (c) { return { g: c.g, k: c.k, n: c.n, food: c.food, fun: c.fun, have: pantryCount(o, c.g) }; });
   }
@@ -3159,7 +3270,7 @@
                 }, 'pick', full), fav ? 'cur' : '', fav ? 'fav' : '');
             });
             h4(body, 'Ze sklepiku');
-          } else note(body, 'Warzywa, owoce i jajka z Farmy (ze Spiżarni) też można tu dawać za darmo.');
+          } else note(body, 'Warzywa, owoce, jajka i smakołyki z kuchni Farmy (ze Spiżarni) też można tu dawać za darmo.');
           var bal = ctx.balance();
           var list = FOODS.slice().sort(function (a, b) { return (isFav(p, b.k) ? 1 : 0) - (isFav(p, a.k) ? 1 : 0); });
           list.forEach(function (f) {
@@ -3175,7 +3286,7 @@
           if (bal < 10) note(body, 'Gwiazdki zdobędziesz w Matmie, Angielskim i Polskim.');
         });
       }
-      function gardenMeal(c) { return { k: c.k, n: c.n, food: gardenFood(c), fun: c.fun, garden: true }; }
+      function gardenMeal(c) { return { k: c.k, n: c.n, food: gardenFood(c), fun: c.fun, say: c.say, garden: true }; }
       // "Każdy swoje ulubione": for every pet its favourite from the farm pantry first (free, while there are pieces
       // left for it), else the cheapest one from the shop. crops: farmCrops(). [{ p, f, g (pantry key) | price }]
       function favPlan(ps, crops) {
@@ -3325,8 +3436,8 @@
         ctx.stat('feeds', 1); cared(); ctx.sticker('feed'); grow(p, 'feed');
         if (hungry) addLove(p, 'need', 2); if (fav) addLove(p, 'fav', 1);
         r.happy = fav ? 2.2 : 1.6; r.hop = 0; if (fav) r.wagT = 2;
-        burst('heart', r.x + r.face * 10 * s, r.y - 40 * s, fav ? 9 : 4);
-        return { fav: fav, line: fav ? pick(['Moje ulubione!', 'Mniam! Uwielbiam to!']) : F.f.garden ? pick(['Prosto z farmy! Mniam!', 'Ale świeże!', 'Pyszne z farmy!']) : pick(['Mniam!', 'Pyszne!', 'Dziękuję!', 'Mniam, mniam!']) };
+        burst('heart', r.x + r.face * 10 * s, r.y - 40 * s, fav || F.f.say ? 9 : 4);
+        return { fav: fav, line: fav ? pick(['Moje ulubione!', 'Mniam! Uwielbiam to!'].concat(F.f.say || [])) : F.f.say ? pick(F.f.say) : F.f.garden ? pick(['Prosto z farmy! Mniam!', 'Ale świeże!', 'Pyszne z farmy!']) : pick(['Mniam!', 'Pyszne!', 'Dziękuję!', 'Mniam, mniam!']) };
       }
       // leaving in the middle of a meal: whatever was given is eaten at once (nothing paid is lost)
       function flushMeal() {
@@ -3963,7 +4074,7 @@
           if (S2.step === 'name') {
             var sp = S2.data.sp;
             var img = document.createElement('img'); img.className = 'zw-prev'; img.src = petThumb(sp, 0, 180, 110); img.style.width = '180px'; img.style.height = '110px'; img.style.background = '#fbe6c8'; body.appendChild(img);
-            note(body, SP[sp].n + '. Ulubione jedzenie: ' + SP[sp].fav.map(function (k) { return FOOD_BY[k].n.toLowerCase(); }).join(' i ') + '. Ulubiona zabawa: ' + MINI_BY[SP[sp].game].n + '.');
+            note(body, SP[sp].n + '. Ulubione jedzenie: ' + SP[sp].fav.map(function (k) { return foodName(k).toLowerCase(); }).join(', ').replace(/, ([^,]*)$/, ' i $1') + '. Ulubiona zabawa: ' + MINI_BY[SP[sp].game].n + '.');
             note(body, 'Jak będzie mieć na imię?');
             var inp = document.createElement('input'); inp.className = 'zw-name'; inp.maxLength = 14; inp.autocomplete = 'off'; inp.setAttribute('aria-label', 'Imię');
             inp.value = S2.data.name || defaultName(sp); body.appendChild(inp);
@@ -7291,7 +7402,7 @@
       cv._zw = function () {
         return {
           gift: gift ? { k: gift.k, x: gift.x, y: gift.y, id: gift.id } : null, kiss: !!kiss, trickBar: trickBar, gifts: JSON.parse(JSON.stringify(save.gifts)), learnDay: save.learnDay,
-          mode: mode, S: S, LW: LW, VW: VW, Z: Z, room: room, camX: camX, LH: LH, HS: HS, FY: FY, sel: save.sel, slots: save.slots, basketLeft: save.basketLeft, food: !!food, dark: dark, plate: plate, duo: !!duo, growQ: growQ.length, overlay: !!overlay, growBtn: !growBtn.hidden,
+          mode: mode, S: S, LW: LW, VW: VW, Z: Z, room: room, camX: camX, LH: LH, HS: HS, FY: FY, sel: save.sel, slots: save.slots, basketLeft: save.basketLeft, food: !!food, speech: speech ? speech.text : null, dark: dark, plate: plate, duo: !!duo, growQ: growQ.length, overlay: !!overlay, growBtn: !growBtn.hidden,
           pets: save.pets.map(function (p) {
             var r = p.home ? R(p) : MR(p), pose = p.home ? poseOf(p) : 'stand', G = geo(p.sp, p.stage, pose);
             return { love: p.love, hearts: heartsOf(p.love || 0), spot: p.spot, spotKnown: !!p.spotKnown, call: !!(p.home && R(p).call), carry: p.home ? R(p).carry || null : null, trick: p.home && R(p).trick ? R(p).trick.k : null,
