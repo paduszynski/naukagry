@@ -21,10 +21,13 @@
     var MAX_GUESTS = 4, GUEST_EVERY = 2 * HOUR;
   var ORDER_EVERY = 3 * HOUR, ORDER_AFTER = HOUR;
   var MAX_DECO = 12, MAX_SAME = 3;
-  // economy: harvest refunds 30% of what the seed cost; an order pays 80% of the seed price per item grown from
-  // bought seeds (30% for free seeds). Produce that goes to an order returns 110% of its seed cost in total.
-  var HARVEST_BACK = 0.3, ORDER_PAY = 0.8, ORDER_PAY_FREE = 0.3;
-  var ORDER_TARGET = [80, 120];   // stars an order is worth (from bought seeds), capped by the number of beds
+  // economy (2.42, "uczciwe zamówienia"): a bought seed never pays back more than PAY_MAX (95%) of its price.
+  // The harvest gives HARVEST_PCT and an order ORDER_PCT of the seed price, both rounded down (30 + 65 = 95).
+  // Produce from free seeds (birds, Trójki, Rury) and the bees' extra crop cost no stars, so it pays no stars
+  // either. Orders made before 2.42 (o.old) keep the reward they promised: 80% / 30%, rounded.
+  var PAY_MAX = 95, HARVEST_PCT = 30, ORDER_PCT = PAY_MAX - HARVEST_PCT;
+  var OLD_PAY = 0.8, OLD_PAY_FREE = 0.3;
+  var ORDER_TARGET = [70, 100];   // stars an order is worth (from bought seeds), capped by the number of beds
 
   // ---------- upgrades (Sklep -> Ulepszenia): bought once per level with stars, kept forever ----------
   // v: the value at each level (index 0 = not bought yet), price[i]: the cost of level i+1, lv[i]: player level needed
@@ -977,8 +980,87 @@
     return list[list.length - 1];
   }
 
+
+  // ---------- economy core (no DOM; NG.impl.ogrodek.core, used by the game and by the Node economy test) ----------
+  // st: the save. pantry[k] = { b: grown from bought seeds, f: grown from free ones } (Zwierzątko reads it too).
+  function pct(v, p) { return Math.floor(v * p / 100 + 1e-9); }
+  function harvestBack(paid) { return pct(paid || 0, HARVEST_PCT); }
+  function pantryCount(st, k) { var p = st.pantry[k]; return p ? (p.b || 0) + (p.f || 0) : 0; }
+  // stars for n pieces of k from bought (b) or free (f) seeds; o.old: an order from before 2.42
+  function piecePay(k, n, bought, o) {
+    var P = BY[k]; if (!P || n <= 0) return 0;
+    if (o && o.old) return n * Math.max(1, Math.round(P.price * (bought ? OLD_PAY : OLD_PAY_FREE)));
+    return bought ? pct(n * P.price, ORDER_PCT) : 0;
+  }
+  // the most an order can pay (everything from bought seeds)
+  function orderWorth(o) { var v = 0; for (var k in o.items) v += piecePay(k, o.items[k], true, o); return v; }
+  function orderCanFill(st, o) { for (var k in o.items) if (pantryCount(st, k) < o.items[k]) return false; return true; }
+  // what filling the order pays now: pieces from bought seeds are given first
+  function orderPay(st, o) {
+    var v = 0;
+    for (var k in o.items) { var n = o.items[k], p = st.pantry[k] || {}, b = Math.min(p.b || 0, n); v += piecePay(k, b, true, o) + piecePay(k, n - b, false, o); }
+    return v;
+  }
+  // takes the pieces out of the pantry and the order off the gate; returns the stars to pay (0 when it can't be filled)
+  function orderFill(st, o) {
+    if (!orderCanFill(st, o)) return -1;
+    var pay = orderPay(st, o);
+    for (var k in o.items) {
+      var n = o.items[k], p = st.pantry[k], b = Math.min(p.b || 0, n);
+      p.b = (p.b || 0) - b; p.f = (p.f || 0) - (n - b);
+      if (p.b <= 0 && p.f <= 0) delete st.pantry[k];
+    }
+    st.orders = st.orders.filter(function (x) { return x !== o; });
+    return pay;
+  }
+  // an order is worth about ORDER_TARGET stars (more cheap things or fewer dear ones), never more pieces than
+  // there are beds, so one round of planting can fill it. Pet treats (P.pet, 5 ★ seeds) are not ordered.
+  function orderMake(st, lvl, beds, rnd, animals) {
+    rnd = rnd || Math.random;
+    var pool = PLANTS.filter(function (P) { return P.lv <= lvl && !P.rare && !P.pet && P.h <= 48 && FORMS[P.k]; });
+    if (!pool.length) pool = [BY.rzezucha];
+    // often ask for something the child already has or is growing, so orders feel doable
+    var near = pool.filter(function (P) { return pantryCount(st, P.k) > 0 || st.plots.some(function (pl) { return pl && pl.k === P.k; }); });
+    function pick(excl) {
+      var src = (near.length && rnd() < 0.55 ? near : pool).filter(function (P) { return P.k !== excl; });
+      if (!src.length) src = pool.filter(function (P) { return P.k !== excl; });
+      return src.length ? src[Math.floor(rnd() * src.length)] : null;
+    }
+    var used = st.orders.map(function (o) { return o.a; }), free = [];
+    for (var a = 0; a < animals; a++) if (used.indexOf(a) < 0) free.push(a);
+    var who = free.length ? free[Math.floor(rnd() * free.length)] : Math.floor(rnd() * animals);
+    beds = Math.max(1, beds);
+    var target = ORDER_TARGET[0] + rnd() * (ORDER_TARGET[1] - ORDER_TARGET[0]);
+    var items = {}, A = pick(), B = pool.length > 1 && beds > 1 && rnd() < 0.4 ? pick(A.k) : null;
+    var list = B ? [A, B] : [A], share = B ? [0.4 + rnd() * 0.2] : [1];
+    if (B) share.push(1 - share[0]);
+    var left = beds;
+    list.forEach(function (P, i) {
+      var n = Math.round(target * share[i] / Math.max(1, piecePay(P.k, 1, true)));
+      n = Math.max(1, Math.min(n, left - (list.length - 1 - i)));
+      items[P.k] = n; left -= n;
+    });
+    return { id: st.nextId++, a: who, items: items };
+  }
+  function plantAt(st, i, P, paid, now) { st.plots[i] = { k: P.k, t: now, paid: paid }; }
+  // harvest bed i: zielnik, pantry (b or f), the bees' extra piece (always f); returns { P, back, bee, first }
+  function harvestAt(st, i, beePct, rnd) {
+    var pl = st.plots[i], P = BY[pl.k];
+    st.plots[i] = null;
+    var first = !st.book[P.k];
+    st.book[P.k] = (st.book[P.k] || 0) + 1;
+    var pt = st.pantry[P.k] = st.pantry[P.k] || { b: 0, f: 0 };
+    if (pl.paid > 0) pt.b = (pt.b || 0) + 1; else pt.f = (pt.f || 0) + 1;
+    var bee = beePct > 0 && (rnd || Math.random)() * 100 < beePct;
+    if (bee) { pt.f = (pt.f || 0) + 1; st.book[P.k]++; }
+    return { P: P, back: harvestBack(pl.paid), bee: bee, first: first };
+  }
+
   NG.register('ogrodek', {
     meta: { name: 'Ogródek', price: 'nasiona od 5 ★', bg: '#dff3d2', music: 'meadow' },
+    // the economy without DOM, for the Node economy test
+    core: { PLANTS: PLANTS, BY: BY, PAY_MAX: PAY_MAX, HARVEST_PCT: HARVEST_PCT, ORDER_PCT: ORDER_PCT, harvestBack: harvestBack, piecePay: piecePay,
+      orderWorth: orderWorth, orderPay: orderPay, orderCanFill: orderCanFill, orderFill: orderFill, orderMake: orderMake, plantAt: plantAt, harvestAt: harvestAt, pantryCount: pantryCount },
     medals: [
       { id: 'h10', stat: 'harvest', at: 10, tier: 1, text: '10 plonów' },
       { id: 'h50', stat: 'harvest', at: 50, tier: 2, text: '50 plonów' },
@@ -1037,6 +1119,8 @@
         st.deco = st.deco.filter(function (d) { return d && DB[d.k]; });
         st.guests = st.guests.filter(function (gs) { return gs && /^(snail|weed|butterfly|bird)$/.test(gs.k); });
         st.orders = st.orders.filter(function (o) { return o && isObj(o.items) && Object.keys(o.items).every(function (k) { return BY[k] && !BY[k].pet; }); });   // pet treats are no longer ordered
+        // 2.42: orders already at the gate keep the reward they showed (old rates)
+        if (!(st.eco >= 1)) { st.orders.forEach(function (o) { o.old = 1; }); st.eco = 1; }
         if (typeof st.guestT !== 'number') st.guestT = 0;
         if (typeof st.orderT !== 'number') st.orderT = 0;
         if (!(st.nextId > 0)) st.nextId = 1;
@@ -1133,15 +1217,10 @@
       function waterLeft() { return cansLeft() + (tankCap() ? st.tank.n : 0); }
 
       // ---------- pantry and orders ----------
-      function pantryN(k) { var p = st.pantry[k]; return p ? (p.b || 0) + (p.f || 0) : 0; }
-      function unitPay(P, bought) { return Math.max(1, Math.round(P.price * (bought ? ORDER_PAY : ORDER_PAY_FREE))); }
-      function orderValue(o) { var v = 0; for (var k in o.items) v += o.items[k] * unitPay(BY[k], true); return v; }
-      function payFor(o) {
-        var v = 0;
-        for (var k in o.items) { var n = o.items[k], p = st.pantry[k] || {}, b = Math.min(p.b || 0, n); v += b * unitPay(BY[k], true) + (n - b) * unitPay(BY[k], false); }
-        return v;
-      }
-      function canFill(o) { for (var k in o.items) if (pantryN(k) < o.items[k]) return false; return true; }
+      function pantryN(k) { return pantryCount(st, k); }
+      function orderValue(o) { return orderWorth(o); }
+      function payFor(o) { return orderPay(st, o); }
+      function canFill(o) { return orderCanFill(st, o); }
       function itemsText(o) {
         var parts = Object.keys(o.items).map(function (k) {
           var n = o.items[k], f = FORMS[k] || [BY[k].n, BY[k].n, BY[k].n], few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
@@ -1149,33 +1228,7 @@
         });
         return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' i ' + parts[parts.length - 1] : parts[0];
       }
-      // an order is worth about ORDER_TARGET stars (more cheap things or fewer dear ones), never more pieces than
-      // there are beds, so one round of planting can fill it. Pet treats (P.pet, 5 ★ seeds) are not ordered.
-      function makeOrder() {
-        var pool = PLANTS.filter(function (P) { return P.lv <= lvl && !P.rare && !P.pet && P.h <= 48 && FORMS[P.k]; });
-        if (!pool.length) pool = [BY.rzezucha];
-        // often ask for something the child already has or is growing, so orders feel doable
-        var near = pool.filter(function (P) { return pantryN(P.k) > 0 || st.plots.some(function (pl) { return pl && pl.k === P.k; }); });
-        function pick(excl) {
-          var src = (near.length && Math.random() < 0.55 ? near : pool).filter(function (P) { return P.k !== excl; });
-          if (!src.length) src = pool.filter(function (P) { return P.k !== excl; });
-          return src.length ? src[Math.floor(Math.random() * src.length)] : null;
-        }
-        var used = st.orders.map(function (o) { return o.a; }), free = [];
-        for (var a = 0; a < ANIMALS.length; a++) if (used.indexOf(a) < 0) free.push(a);
-        var who = free.length ? free[Math.floor(Math.random() * free.length)] : Math.floor(Math.random() * ANIMALS.length);
-        var beds = Math.max(1, plotCount()), target = ORDER_TARGET[0] + Math.random() * (ORDER_TARGET[1] - ORDER_TARGET[0]);
-        var items = {}, A = pick(), B = pool.length > 1 && beds > 1 && Math.random() < 0.4 ? pick(A.k) : null;
-        var list = B ? [A, B] : [A], share = B ? [0.4 + Math.random() * 0.2] : [1];
-        if (B) share.push(1 - share[0]);
-        var left = beds;
-        list.forEach(function (P, i) {
-          var n = Math.round(target * share[i] / unitPay(P, true));
-          n = Math.max(1, Math.min(n, left - (list.length - 1 - i)));
-          items[P.k] = n; left -= n;
-        });
-        return { id: st.nextId++, a: who, items: items };
-      }
+      function makeOrder() { return orderMake(st, lvl, plotCount(), Math.random, ANIMALS.length); }
       function spawnOrders(now) {
         var changed = false, guard = 0;
         if (!st.orderT) st.orderT = now; // the first order comes right away
@@ -1184,19 +1237,13 @@
         return changed;
       }
       function fillOrder(o) {
-        if (!canFill(o)) return;
-        var A = ANIMALS[o.a] || ANIMALS[0], pay = payFor(o);
-        for (var k in o.items) {
-          var n = o.items[k], p = st.pantry[k], b = Math.min(p.b || 0, n);
-          p.b = (p.b || 0) - b; p.f = (p.f || 0) - (n - b);
-          if (p.b <= 0 && p.f <= 0) delete st.pantry[k];
-        }
-        st.orders = st.orders.filter(function (x) { return x !== o; });
+        var A = ANIMALS[o.a] || ANIMALS[0], pay = orderFill(st, o);
+        if (pay < 0) return;
         st.orderT = Math.max(st.orderT, Date.now() + ORDER_AFTER);
         if (pay > 0) ctx.refund(pay, 'zamówienie: ' + A.n);
         save();
         ctx.sfx('coin');
-        toast(A.n + ' dziękuje! +' + pay + ' ★');
+        toast(A.n + ' dziękuje!' + (pay > 0 ? ' +' + pay + ' ★' : ''));
         ctx.stat('orders', 1);
         ctx.sticker('order');
         updateBar();
@@ -1803,7 +1850,7 @@
         updateBar(); render();
       }
       function plant(i, P, paid) {
-        st.plots[i] = { k: P.k, t: Date.now(), paid: paid };
+        plantAt(st, i, P, paid, Date.now());
         pops[i] = performance.now();
         var c = cells[i];
         if (c) for (var j = 0; j < 10; j++) particles.push({ x: c.baseX, y: c.baseY, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 80, life: 0.6, c: '#6e4527', r: 2.5 });
@@ -1872,10 +1919,11 @@
               it.appendChild(document.createTextNode(Math.min(h, n) + '/' + n + (h >= n ? ' ✓' : '')));
             });
             var act = addEl(cd, 'div', 'act');
-            addEl(act, 'span', 'rw', ok ? '' : 'nagroda: ' + orderValue(o) + ' ★');
+            var pay = ok ? payFor(o) : 0;
+            addEl(act, 'span', 'rw', ok ? (pay < orderValue(o) ? '★ tylko za plony z kupionych nasion' : '') : 'nagroda: ' + orderValue(o) + ' ★');
             var no = addEl(act, 'button', 'og-no', 'Nie teraz'); no.type = 'button';
             no.onclick = function () { declineOrder(o); render(); };
-            var b = addEl(act, 'button', 'og-buy', ok ? 'Oddaj +' + payFor(o) + ' ★' : 'Oddaj'); b.type = 'button';
+            var b = addEl(act, 'button', 'og-buy', ok && pay > 0 ? 'Oddaj +' + pay + ' ★' : 'Oddaj'); b.type = 'button';
             b.disabled = !ok;
             b.onclick = function () { fillOrder(o); render(); };
           });
@@ -1924,15 +1972,7 @@
 
       // ---------- harvest ----------
       function harvest(i) {
-        var pl = st.plots[i], P = BY[pl.k], c = cells[i];
-        st.plots[i] = null;
-        var first = !st.book[P.k];
-        st.book[P.k] = (st.book[P.k] || 0) + 1;
-        var pt = st.pantry[P.k] = st.pantry[P.k] || { b: 0, f: 0 };
-        if (pl.paid > 0) pt.b = (pt.b || 0) + 1; else pt.f = (pt.f || 0) + 1;
-        var bee = upV('bee') && Math.random() * 100 < upV('bee');   // the bees helped: one more of the same, as a free-seed crop
-        if (bee) { pt.f = (pt.f || 0) + 1; st.book[P.k]++; }
-        var back = Math.round((pl.paid || 0) * HARVEST_BACK);
+        var c = cells[i], hv = harvestAt(st, i, upV('bee'), Math.random), P = hv.P, first = hv.first, bee = hv.bee, back = hv.back;
         if (back > 0) ctx.refund(back, 'zbiór: ' + P.n);
         save();
         ctx.sfx('harvest');
