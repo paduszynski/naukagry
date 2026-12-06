@@ -20,6 +20,8 @@
  * Zwierzątko's own (save.deco). The old window, heart picture, plant and rug are the built-in starting set and stay
  * on their old spots until moved. Standing things are sorted with the pets by depth; things are only touchable in
  * the decorating mode. Pets use them a little: they sleep in a pet bed, cats scratch the post, others visit toys.
+ * Toys (the Zabawki tab) are picked up, tossed, chased and left somewhere new; a tap on a toy sends the chosen pet for it.
+ * Love (serduszka, 0-5 per pet, LOVE_*): from attentive daily care and learning; each heart unlocks something new.
  * Logical coordinates: 1 unit = S css px, a portrait phone is ~400 units wide.
  */
 (function () {
@@ -1636,17 +1638,62 @@
         else { g.beginPath(); g.ellipse(x - 6, -17, 5, 1.3, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.8)'; g.fill(); }
       });
     } },
-    { k: 'mysz', n: 'myszka do zabawy', cat: 'ozdoby', p: 60, lv: 1, w: 40, h: 20, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
+    { k: 'mysz', n: 'myszka do zabawy', cat: 'zabawki', p: 60, lv: 1, w: 40, h: 20, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
       g.beginPath(); g.moveTo(-12, -4); g.quadraticCurveTo(-22, -2, -19, -12); g.lineWidth = lw; g.strokeStyle = INK; g.stroke();
       g.beginPath(); g.ellipse(0, -8, 13, 8, 0, 0, Math.PI * 2); g.fillStyle = '#c3cce0'; g.fill(); outline(g, lw);
       g.beginPath(); g.arc(6, -15, 4.5, 0, Math.PI * 2); g.fillStyle = '#f7a8c4'; g.fill(); outline(g, lw * 0.8);
       g.beginPath(); g.arc(13, -8, 2, 0, Math.PI * 2); g.fillStyle = '#f47fb0'; g.fill();
       g.beginPath(); g.arc(7, -10, 1.4, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
     } },
-    { k: 'kosc', n: 'kostka do gryzienia', cat: 'ozdoby', p: 60, lv: 1, w: 46, h: 16, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
+    { k: 'kosc', n: 'kostka do gryzienia', cat: 'zabawki', p: 60, lv: 1, w: 46, h: 16, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
       [[-15, -12], [-15, -3], [15, -12], [15, -3]].forEach(function (c) { g.beginPath(); g.arc(c[0], c[1], 4.5, 0, Math.PI * 2); g.fillStyle = '#fff6e0'; g.fill(); outline(g, lw); });
       g.fillStyle = '#fff6e0'; g.fillRect(-15, -12, 30, 9);
       g.beginPath(); g.moveTo(-12, -11.5); g.lineTo(12, -11.5); g.moveTo(-12, -3.5); g.lineTo(12, -3.5); outline(g, lw);
+    } },
+    // more toys: pets pick them up and play with them (TOY_K), so they end up all over the house
+    { k: 'klebek', n: 'kłębek włóczki', cat: 'zabawki', p: 50, lv: 1, w: 36, h: 28, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
+      g.beginPath(); g.moveTo(10, -4); g.quadraticCurveTo(18, 0, 17, -6); g.lineWidth = lw * 0.8; g.strokeStyle = '#e8559a'; g.stroke();
+      g.beginPath(); g.arc(0, -13, 13, 0, Math.PI * 2); g.fillStyle = '#ff9ec7'; g.fill(); outline(g, lw);
+      g.save(); g.beginPath(); g.arc(0, -13, 12, 0, Math.PI * 2); g.clip(); g.beginPath();
+      for (var i = -2; i <= 2; i++) { g.moveTo(-14, -13 + i * 5 - 6); g.quadraticCurveTo(0, -13 + i * 5 + 4, 14, -13 + i * 5 - 6); }
+      g.moveTo(-6, -27); g.quadraticCurveTo(4, -13, -4, 1);
+      g.lineWidth = lw * 0.6; g.strokeStyle = '#e8559a'; g.stroke(); g.restore();
+    } },
+    { k: 'dzwonek', n: 'piłeczka z dzwoneczkiem', cat: 'zabawki', p: 50, lv: 1, w: 28, h: 26, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
+      g.beginPath(); g.arc(0, -12, 12, 0, Math.PI * 2); g.fillStyle = '#8fd06b'; g.fill(); outline(g, lw);
+      g.beginPath(); g.arc(0, -11, 4.2, 0, Math.PI * 2); g.fillStyle = '#f5c330'; g.fill(); outline(g, lw * 0.6);
+      g.beginPath(); for (var a = 0; a < 6; a++) { var x = Math.cos(a * 1.05) * 8, y = -12 + Math.sin(a * 1.05) * 8; g.moveTo(x + 2.2, y); g.arc(x, y, 2.2, 0, Math.PI * 2); }
+      g.fillStyle = '#3f8a3a'; g.fill();
+      g.beginPath(); g.ellipse(-5, -18, 3.5, 1.6, -0.5, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.7)'; g.fill();
+    } },
+    { k: 'kaczuszka', n: 'piszcząca kaczuszka', cat: 'zabawki', p: 60, lv: 1, w: 40, h: 32, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
+      g.beginPath(); g.moveTo(-17, -12); g.quadraticCurveTo(-21, -1, -6, 0); g.lineTo(11, 0); g.quadraticCurveTo(19, -2, 16, -12); g.quadraticCurveTo(0, -6, -17, -12); g.closePath();
+      g.fillStyle = '#f5c330'; g.fill(); outline(g, lw);
+      g.beginPath(); g.arc(6, -20, 8, 0, Math.PI * 2); g.fillStyle = '#f5c330'; g.fill(); outline(g, lw);
+      g.beginPath(); g.moveTo(13, -21); g.quadraticCurveTo(21, -21, 20, -17); g.quadraticCurveTo(16, -15, 12.5, -17); g.closePath(); g.fillStyle = '#f08a24'; g.fill(); outline(g, lw * 0.8);
+      g.beginPath(); g.arc(7, -22, 1.6, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
+      g.beginPath(); g.moveTo(-9, -9); g.quadraticCurveTo(-3, -4, 3, -9); g.lineWidth = lw * 0.6; g.strokeStyle = '#c98a10'; g.stroke();
+    } },
+    { k: 'sznurek', n: 'sznurek do szarpania', cat: 'zabawki', p: 70, lv: 2, w: 52, h: 16, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
+      rr(g, -18, -11, 36, 8, 4); g.fillStyle = '#fff'; g.fill(); outline(g, lw);
+      g.save(); rr(g, -18, -11, 36, 8, 4); g.clip(); g.beginPath();
+      for (var x = -22; x < 22; x += 6) { g.moveTo(x, -2); g.lineTo(x + 6, -12); }
+      g.lineWidth = 2.6; g.strokeStyle = '#3f86d8'; g.stroke(); g.restore();
+      [-21, 21].forEach(function (x) { g.beginPath(); g.arc(x, -7, 6, 0, Math.PI * 2); g.fillStyle = '#e2533f'; g.fill(); outline(g, lw); });
+    } },
+    { k: 'marchewka', n: 'pluszowa marchewka', cat: 'zabawki', p: 80, lv: 2, w: 50, h: 22, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
+      [[-0.5, '#3fae5f'], [0, '#5cbc4b'], [0.5, '#3fae5f']].forEach(function (l) { g.save(); g.translate(-15, -10); g.rotate(-Math.PI / 2 + l[0]); g.beginPath(); g.ellipse(0, -9, 3.5, 8, 0, 0, Math.PI * 2); g.fillStyle = l[1]; g.fill(); outline(g, lw * 0.7); g.restore(); });
+      g.beginPath(); g.moveTo(-15, -19); g.quadraticCurveTo(10, -16, 23, -9); g.quadraticCurveTo(10, -2, -15, -1); g.quadraticCurveTo(-20, -10, -15, -19); g.closePath();
+      g.fillStyle = '#f08a24'; g.fill(); outline(g, lw);
+      g.beginPath(); [[-4, -16, -2, -12], [5, -14, 7, -10.5], [-6, -6, -4, -3]].forEach(function (s2) { g.moveTo(s2[0], s2[1]); g.lineTo(s2[2], s2[3]); });
+      g.lineWidth = lw * 0.6; g.strokeStyle = '#b8601a'; g.stroke();
+      g.beginPath(); g.arc(-8, -11, 1.4, 0, Math.PI * 2); g.arc(-2, -11, 1.4, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
+      g.beginPath(); g.arc(-5, -8.5, 2.2, 0.2, Math.PI - 0.2); g.lineWidth = lw * 0.5; g.strokeStyle = INK; g.stroke();
+    } },
+    { k: 'frisbee', n: 'latające frisbee', cat: 'zabawki', p: 90, lv: 3, w: 46, h: 14, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
+      g.beginPath(); g.ellipse(0, -6, 22, 6.5, 0, 0, Math.PI * 2); g.fillStyle = '#7a4fc4'; g.fill(); outline(g, lw);
+      g.beginPath(); g.ellipse(0, -7.5, 14, 3.6, 0, 0, Math.PI * 2); g.fillStyle = '#9b74dc'; g.fill(); outline(g, lw * 0.6);
+      star(g, 0, -7.5, 3, '#ffe066');
     } },
     // the built-ins (old fixed decorations): sizes and spots from the layout, drawn in room units
     { k: 'okienko', n: 'okienko', cat: 'ozdoby', p: 200, lv: 1, L: 1, at: 'wall', lay: true, lamp: 'win',
@@ -1689,9 +1736,9 @@
     komoda: [300, 1, 'meble'], stolik: [150, 1, 'meble'], polka: [150, 1, 'meble'], krzeslo: [150, 2, 'meble'], pufa: [200, 2, 'meble'],
     regal: [400, 2, 'meble'], lozko: [500, 3, 'meble'], szafa: [450, 3, 'meble'], skrzynia: [250, 3, 'meble'], fotel: [400, 4, 'meble'],
     biurko: [350, 5, 'meble'], pietrowe: [600, 9, 'meble'],
-    kwiatek: [60, 1, 'ozdoby'], kaktus: [80, 1, 'ozdoby'], pilka: [60, 1, 'ozdoby'], plakat: [80, 1, 'ozdoby'], lampka: [100, 1, 'ozdoby'],
+    kwiatek: [60, 1, 'ozdoby'], kaktus: [80, 1, 'ozdoby'], pilka: [60, 1, 'zabawki'], plakat: [80, 1, 'ozdoby'], lampka: [100, 1, 'ozdoby'],
     zegar: [120, 1, 'ozdoby'], dywan: [150, 1, 'ozdoby'], okno: [200, 2, 'ozdoby'], obrazek: [100, 2, 'ozdoby'], plakatkot: [100, 2, 'ozdoby'],
-    mis: [120, 2, 'ozdoby'], lampki: [180, 2, 'ozdoby'], choragiewki: [120, 3, 'ozdoby'], lustro: [150, 3, 'ozdoby'], lampa: [200, 3, 'ozdoby'],
+    mis: [120, 2, 'zabawki'], lampki: [180, 2, 'ozdoby'], choragiewki: [120, 3, 'ozdoby'], lustro: [150, 3, 'ozdoby'], lampa: [200, 3, 'ozdoby'],
     teczowy: [200, 4, 'ozdoby'], kula: [200, 4, 'ozdoby'], wiszaca: [180, 4, 'ozdoby'], roslina: [200, 5, 'ozdoby'], globus: [140, 6, 'ozdoby'],
     ksiezyc: [160, 7, 'ozdoby'], tecza: [150, 8, 'ozdoby']
   };
@@ -1728,7 +1775,7 @@
       RA.walls.forEach(function (B) { var d = DECO_WALLS[B.k]; if (d) walls.push({ k: B.k, n: B.n, p: d[0], lv: d[1], pk: true }); });
       RA.floors.forEach(function (B) { var d = DECO_FLOORS[B.k]; if (d) floors.push({ k: B.k, n: d[2] || B.n, p: d[0], lv: d[1], pk: true }); });
     }
-    var tabOrder = { meble: 0, ozdoby: 1 };
+    var tabOrder = { meble: 0, ozdoby: 1, zabawki: 2 };
     list.sort(function (a, b) { return (tabOrder[a.cat] - tabOrder[b.cat]) || (a.lv - b.lv) || (a.p - b.p); });
     list.forEach(function (I) { I.small = I.L === 2 && !I.lay && I.at === 'floor' && I.h <= 60; by[I.k] = I; });
     var wb = {}, fb = {};
@@ -2151,13 +2198,14 @@
         if (c.cb) { c.cb(); return; }
         r.hop = 0; r.happy = Math.max(r.happy, 1.2); burst('heart', r.x, r.y - 40 * petScale(p), 2);
       }
-      function stopCalls() { homePets().forEach(function (p) { var r = rt[p.id]; if (r) { r.call = null; r.carry = null; r.trick = null; } }); }
+      function stopCalls() { toyStop(); homePets().forEach(function (p) { var r = rt[p.id]; if (r) { r.call = null; r.carry = null; r.trick = null; } }); }
       // a tap on the floor: with 1 heart the pet runs there, with 2 it follows the finger
       function floorTap(e, q) {
         var p = sel(); if (!p || p.asleep || q.y < FY - 6) return;
         var r = R(p); if (r.carry || r.trick || r.belly > 0 || r.roll > 0 || inPlay(p)) return;
         if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
         var h = hearts(p);
+        if (h >= 1 && toyPlay && toyPlay.id === p.id) toyStop();
         if (h < 1) {
           if (Math.abs(q.x - r.x) > 8) r.face = q.x > r.x ? 1 : -1;
           if (!speech && Math.random() < 0.4) say(p, pick(['Hm?', 'Co tam jest?']), 1.1);
@@ -2183,6 +2231,7 @@
         var p = sel(); if (!p || p.asleep || mode !== 'home' || food || hearts(p) < 3) return;
         var r = R(p); if (r.trick || r.carry || r.belly > 0 || r.roll > 0) return;
         stopPlay(); if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
+        if (toyPlay && toyPlay.id === p.id) toyStop();
         r.call = null; r.visit = null; r.walking = false; r.tx = r.x; r.ty = r.y; r.hop = -1; r.spin = 0; r.ball = 0;
         var t = TRICK_BY[k]; r.trick = { k: k, t: 0, dur: reduce ? Math.min(t.dur, 0.6) : t.dur };
         ctx.sfx(t.sfx); say(p, t.say, 1.2);
@@ -2222,7 +2271,7 @@
       var KISS_DUR = 2.7;
       function startKiss(p) {
         if (!p || !p.home || p.asleep || kiss || mode !== 'home' || overlay || sheet || food) return;
-        stopPlay(); speech = null; kiss = { id: p.id, t: 0 }; kissAt = T;
+        stopPlay(); toyStop(); speech = null; kiss = { id: p.id, t: 0 }; kissAt = T;
         ctx.sfx('whoosh'); later(function () { if (kiss) ctx.sfx('bubble'); }, 750);
         ctx.stat('kisses', 1);
       }
@@ -2656,6 +2705,7 @@
         stopPlay(); r.walking = false; r.tx = r.x; r.ty = r.y; if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
         var fx = r.x + r.face * (G.x1 + 10) * s;
         if (fx > LW - 24 || fx < 24) { r.face = -r.face; fx = r.x + r.face * (G.x1 + 10) * s; }
+        if (toyPlay && toyPlay.id === p.id) toyStop();
         speech = null; r.call = null; r.trick = null;
         food = { f: f, id: p.id, x: fx, y: r.y - 4 * s, drop: 0, bites: 0, bt: 0.55, free: free };
         syncBusy();
@@ -2917,6 +2967,7 @@
         settle(Date.now());
         var friends = homePets().filter(function (q) { return q !== p && !q.asleep && q.needs.sleep < 60 && !(rt[q.id] && rt[q.id].belly > 0); });
         stopPlay();
+        if (toyPlay) toyStop();
         [p].concat(friends).forEach(function (q) { var r = R(q); if (q.needs.sleep < 35) addLove(q, 'need', 2); r.call = null; r.carry = null; r.trick = null; q.asleep = true; r.wakeT = -1; r.walking = false; r.belly = 0; r.roll = 0; grow(q, 'sleep'); });
         duo = null; nestC = null;
         ctx.sfx('close'); ctx.sticker('sleep'); cared(); persist();
@@ -2994,6 +3045,7 @@
         return best;
       }
       function toMeadow(p) {
+        if (toyPlay && toyPlay.id === p.id) toyStop();
         stopPlay(); p.home = false; p.asleep = false;
         delete rt[p.id];
         if (speech && speech.id === p.id) speech = null;
@@ -3424,6 +3476,7 @@
       }
       function startBelly(p) {
         var r = R(p);
+        if (toyPlay && toyPlay.id === p.id) toyStop();
         r.call = null; r.trick = null;
         r.pm = 0; r.belly = 6; r.rollIn = true; r.roll = reduce ? 0 : 0.4; r.rub = 0; r.rubbed = false; r.walking = false; r.hop = -1; r.ball = 0; r.spin = 0;
         if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
@@ -4238,7 +4291,7 @@
       // standing things (L2) with their depth key, without the one being dragged
       function standing() {
         var out = [];
-        decoItems().forEach(function (it) { if (DI(it.k).L === 2 && !isDragged(it)) { var ip = ipos(it); out.push({ k: ikey(it, ip), it: it, ip: ip }); } });
+        decoItems().forEach(function (it) { if (DI(it.k).L === 2 && !isDragged(it) && !toyHeld[it.id]) { var ip = ipos(it); out.push({ k: ikey(it, ip), it: it, ip: ip }); } });
         return out;
       }
       function drawItemAt(it, p, lift, night, noShadow) {
@@ -4274,11 +4327,13 @@
       var VISIT = {
         drapak: ['Drap, drap!', 'Mrrr, drap drap!'], poduszka: ['Mięciutko!', 'Ale wygodnie!'], legowisko: ['Moje łóżeczko!', 'Tu będę spać!'],
         budka: ['Mój domek!', 'Puk, puk!'], miski: ['Mniam!', 'Coś do picia?'], mysz: ['Myszka! Hop!', 'Złapię cię!'], kosc: ['Moja kostka!', 'Gryz, gryz!'],
-        pilka: ['Piłka! Hop!', 'Pobawię się!'], mis: ['Cześć, misiu!', 'Przytulas!']
+        pilka: ['Piłka! Hop!', 'Pobawię się!'], mis: ['Cześć, misiu!', 'Przytulas!'],
+        klebek: ['Kłębuszek!', 'Turlu, turlu!'], dzwonek: ['Dzyń, dzyń!', 'Słyszysz?'], kaczuszka: ['Kwa, kwa!', 'Pi, pi!'],
+        sznurek: ['Szarp, szarp!', 'Mój sznurek!'], marchewka: ['Marchewka!', 'Mięciutka!'], frisbee: ['Łap!', 'Lecimy!']
       };
       function visitSpot(p) {
         if (mode !== 'home') return null;
-        var cat = /^kot/.test(p.sp), list = save.deco.items.filter(function (it) { return VISIT[it.k] && DC.by[it.k] && (it.k !== 'drapak' || cat); });
+        var cat = /^kot/.test(p.sp), list = save.deco.items.filter(function (it) { return VISIT[it.k] && DC.by[it.k] && !toyHeld[it.id] && (it.k !== 'drapak' || cat); });
         if (!list.length) return null;
         var it = pick(list), ip = ipos(it), mg = edge(p), x, beside = it.k === 'drapak' || it.k === 'budka' || it.k === 'miski';
         if (beside) {
@@ -4300,6 +4355,117 @@
         else r.hop = 0;
         if (!speech && Math.random() < 0.7) popText(pick(VISIT[v.k]), r.x, r.y - 44 * petScale(p), PURPLE, 1.6);
         r.wanderT = rnd(2, 4);
+      }
+
+      // ---------- toys: a pet picks one up, tosses it and chases it, shakes it or trots around with it, then leaves it
+      // somewhere new (the toy's spot in save.deco moves). A tap on a toy sends the chosen pet running for it.
+      // toyPlay = { id: pet, it: item id, ph: go|hold|fly|chase, n: rounds left, fly: { x0, y0, x1, y1, t, dur, h, k } }
+      var TOY_K = { mysz: 1, kosc: 1, pilka: 1, mis: 1, klebek: 1, dzwonek: 1, kaczuszka: 1, sznurek: 1, marchewka: 1, frisbee: 1 };
+      var toyPlay = null, toyT = rnd(8, 16), toyHeld = {};
+      function itemById(id) { var f = null; save.deco.items.forEach(function (o) { if (o.id === id) f = o; }); return f; }
+      function toyItems() { return decoItems().filter(function (it) { return TOY_K[it.k] && !toyHeld[it.id]; }); }
+      function toyK(p, it) { var I = DI(it.k), m = mouthAt(p); return clamp(m.r * 4.4 / ((I.w || 40) * IS), 0.3, 1); }
+      function toyAt(px, py) {
+        var best = null;
+        toyItems().forEach(function (it) { var ip = ipos(it), b = ibox(it, ip); if (px > b.l && px < b.r && py > b.t && py < b.b && (!best || ip.y > best.y)) best = { it: it, y: ip.y }; });
+        return best && best.it;
+      }
+      function startToy(p, it, kid) {
+        if (!p || !it || toyPlay || p.asleep || !p.home || mode !== 'home' || toyHeld[it.id]) return false;
+        var r = R(p); if (r.belly > 0 || r.roll > 0 || r.trick || r.carry || inPlay(p) || (food && food.id === p.id)) return false;
+        if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
+        var ip = ipos(it), side = r.x < ip.x ? -1 : 1;
+        toyPlay = { id: p.id, it: it.id, ph: 'go', n: kid ? 3 : 2 + (Math.random() < 0.5 ? 1 : 0), fly: null };
+        callTo(p, ip.x + side * 18 * petScale(p), ip.y - 2, function () { toyPick(p); }, kid ? 2.4 : 1.6);
+        return true;
+      }
+      function toyPick(p) {
+        var P = toyPlay, it = P && itemById(P.it);
+        if (!P || P.id !== p.id || !it || !p.home || p.asleep || mode !== 'home') { toyStop(); return; }
+        var r = R(p), ip = ipos(it); if (Math.abs(ip.x - r.x) > 2) r.face = ip.x > r.x ? 1 : -1;
+        toyHeld[it.id] = 1; r.toy = it; P.ph = 'hold'; ctx.sfx('pop'); r.wig = 0.5;
+        if (!speech && VISIT[it.k] && Math.random() < 0.6) popText(pick(VISIT[it.k]), r.x, r.y - 50 * petScale(p), PURPLE, 1.4);
+        later(function () { toyNext(p); }, 650);
+      }
+      function toyNext(p) {
+        var P = toyPlay; if (!P || P.id !== p.id || P.ph !== 'hold' || mode !== 'home' || !p.home || p.asleep) return;
+        var r = R(p), it = itemById(P.it); if (!it || !r.toy) { toyStop(); return; }
+        if (P.n-- <= 0) { toyDrop(p); return; }
+        var x = Math.random();
+        if (x < 0.5) {             // toss it ahead and run after it
+          var m = mouthAt(p), dir = r.x < LW * 0.3 ? 1 : r.x > LW * 0.7 ? -1 : r.face, mg = 30;
+          var tx = clamp(r.x + dir * rnd(90, 170), mg, LW - mg), ty = clamp(r.y + rnd(-40, 40), floorY(0.05), floorY(1));
+          P.ph = 'fly'; P.fly = { x0: m.x, y0: m.y, x1: tx, y1: ty, g0: r.y, t: 0, dur: 0.8, h: rnd(50, 90), k: toyK(p, it) };
+          r.toy = null; r.face = dir; r.hop = 0; ctx.sfx('whoosh');
+        } else if (x < 0.75) {     // shake it
+          r.wig = 1.2; r.happy = 1.2; ctx.sfx(it.k === 'kaczuszka' ? 'bubble' : 'tap');
+          later(function () { toyNext(p); }, 1200);
+        } else {                   // trot around with it
+          var mg2 = edge(p);
+          callTo(p, rnd(mg2, LW - mg2), floorY(rnd(0.1, 0.95)), function () { R(p).happy = 1; toyNext(p); }, 1.7);
+        }
+      }
+      function toyDrop(p) {
+        var P = toyPlay, r = R(p), it = itemById(P.it);
+        if (it) { var m = mouthAt(p); setIPos(it, clamp(m.x + r.face * 8, 20, LW - 20), r.y + 3); it.f = r.face < 0; }
+        r.toy = null; delete toyHeld[P.it]; toyPlay = null;
+        r.happy = 1.4; r.wagT = 1.2; r.wanderT = rnd(3, 6); ctx.sfx('land');
+        addNeed(p, 'fun', 3, PET_FUN_CAP); ctx.stat('toys', 1);
+        persist();
+      }
+      // something else happens (a bath, sleep, food, the meadow...): the toy is left where it is now
+      function toyStop() {
+        var P = toyPlay; if (!P) return; toyPlay = null;
+        var p = byId(P.id), it = itemById(P.it), r = p && rt[p.id];
+        if (it && toyHeld[it.id]) {
+          if (P.fly) setIPos(it, P.fly.x1, P.fly.y1);
+          else if (r && p.home) setIPos(it, clamp(r.x + r.face * 20, 20, LW - 20), r.y + 3);
+        }
+        if (it) delete toyHeld[it.id];
+        if (r) { r.toy = null; if (r.call && r.call.cb) r.call = null; }
+        persist();
+      }
+      function toyTick(dt) {
+        var P = toyPlay;
+        if (P) {
+          var p = byId(P.id);
+          if (!p || !p.home || p.asleep) { toyStop(); return; }
+          if (P.ph === 'fly') {
+            var F = P.fly; F.t += dt / F.dur;
+            if (F.t >= 1) {
+              var it = itemById(P.it); if (it) setIPos(it, F.x1, F.y1);
+              delete toyHeld[P.it]; P.fly = null; P.ph = 'chase'; ctx.sfx('land');
+              var r = R(p), side = r.x < F.x1 ? -1 : 1, cat = !!SP[p.sp].cat;
+              callTo(p, F.x1 + side * 18 * petScale(p), F.y1 - 2, function () { if (cat || Math.random() < 0.4) R(p).hop = 0; toyPick(p); }, 2.3);
+            }
+          }
+          return;
+        }
+        toyT -= dt; if (toyT > 0) return;
+        toyT = rnd(12, 24);
+        if (!playQuiet() || trickBar) return;
+        var toys = toyItems(); if (!toys.length) return;
+        var pets = homePets().filter(function (q) { var r = rt[q.id]; return !q.asleep && r && !busy(q, r) && !inPlay(q) && !(duo && (duo.a === q.id || duo.b === q.id)); });
+        if (!pets.length) return;
+        var p2 = pick(pets), cat2 = !!SP[p2.sp].cat;
+        var pref = toys.filter(function (it) { return cat2 ? (it.k === 'mysz' || it.k === 'klebek' || it.k === 'dzwonek' || it.k === 'sznurek') : it.k !== 'mysz'; });
+        startToy(p2, pick(pref.length && Math.random() < 0.75 ? pref : toys), false);
+      }
+      function drawToyAt(it, x, y, k, rot) {
+        var I = DI(it.k); if (!I) return;
+        g.save(); g.translate(x, y); if (rot) g.rotate(rot); g.scale(IS * k, IS * k); if (it.f) g.scale(-1, 1);
+        g.translate(0, (I.h || 20) / 2);   // the toy's middle at (x, y)
+        if (I.own) I.draw(g, DECO_LW / (IS * k), T, it);
+        else NG.roomArt.drawItem(g, it.k, T, { up: y / (IS * k), id: it.id, f: !!it.f }, DECO_LW / (IS * k));
+        g.restore();
+      }
+      function drawToyFly() {
+        var P = toyPlay; if (!P || !P.fly || mode !== 'home') return;
+        var F = P.fly, it = itemById(P.it); if (!it) return;
+        var k = clamp(F.t, 0, 1), x = F.x0 + (F.x1 - F.x0) * k, gy = F.g0 + (F.y1 - F.g0) * k;
+        var y = F.y0 + (F.y1 - F.y0) * k - 4 * F.h * k * (1 - k), I = DI(it.k), ks = F.k + (1 - F.k) * k;
+        g.beginPath(); g.ellipse(x, gy + 1, (I.w || 30) * IS * ks * 0.35, 3, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(60,40,20,.13)'; g.fill();
+        drawToyAt(it, x, y - (I.h || 20) * IS * ks * 0.5 * k, ks, reduce ? 0 : k * Math.PI * 2 * (F.x1 > F.x0 ? 1 : -1));
       }
 
       function placed(k) { var n = 0; save.deco.items.forEach(function (it) { if (it.k === k) n++; }); return n; }
@@ -4456,7 +4622,7 @@
           var t = S2.data.tab || tab || 'meble', lvl = ctx.level(), bal = ctx.balance(), dc = save.deco;
           S2.data.tab = t; body.classList.add('zw-two');
           var seg = document.createElement('div'); seg.className = 'zw-seg zw-tabs';
-          [['meble', 'Meble'], ['ozdoby', 'Ozdoby'], ['w', 'Tapety'], ['f', 'Podłogi']].forEach(function (d) {
+          [['meble', 'Meble'], ['ozdoby', 'Ozdoby'], ['zabawki', 'Zabawki'], ['w', 'Tapety'], ['f', 'Podłogi']].forEach(function (d) {
             var b = document.createElement('button'); b.type = 'button'; b.textContent = d[1]; if (d[0] === t) b.className = 'on';
             b.onclick = function () { if (S2.data.tab === d[0] || sheet !== S2) return; S2.data.tab = d[0]; ctx.sfx('tap'); S2.render(); };
             seg.appendChild(b);
@@ -4475,7 +4641,7 @@
               r.querySelector('img').className = 'wide';
             });
           } else {
-            note(body, t === 'meble' ? 'Kupiona rzecz staje w domku. Przesuń ją palcem.' : 'Ozdoby, lampki i zabawki dla zwierzątek.');
+            note(body, t === 'meble' ? 'Kupiona rzecz staje w domku. Przesuń ją palcem.' : t === 'zabawki' ? 'Zwierzątka same bawią się zabawkami. Dotknij zabawki w domku, a zwierzątko po nią przybiegnie!' : 'Ozdoby i lampki do domku.');
             DC.list.forEach(function (I) {
               if (I.cat !== t) return;
               var have = dc.owned[I.k] || 0, locked = I.lv > lvl;
@@ -4523,6 +4689,11 @@
           stopPlay(); playT = Math.max(playT, 10);
           if (food) return;
           if (gift && Math.hypot(q.x - gift.x, q.y - (gift.y - 12)) < 36) { takeGift(); e.preventDefault(); return; }
+          var tq = !petAt(q.x, q.y) && toyAt(q.x, q.y), ts = sel();
+          if (tq && ts && !ts.asleep) {
+            if (toyPlay && toyPlay.id === ts.id) toyStop();
+            if (startToy(ts, tq, true)) { ctx.sfx('tap'); if (!speech) say(ts, pick(['Już biegnę!', 'Zabawka!', 'Hura!']), 1.2); e.preventDefault(); return; }
+          }
           var p0 = sel();
           if (p0 && q.x > plate.x && q.x < plate.x + plate.w && q.y > plate.y - 14 && q.y < plate.y + plate.h + 6) { ctx.sfx('tap'); openRename(p0); return; }
           var p = petAt(q.x, q.y);
@@ -4640,7 +4811,7 @@
         }
         r.walking = false; return true;
       }
-      function busy(p, r) { return (food && food.id === p.id) || r.belly > 0 || r.roll > 0 || (drag && drag.id === p.id) || r.hop >= 0 || r.ball > 0 || r.spin > 0 || !!r.call || !!r.carry || !!r.trick; }
+      function busy(p, r) { return (food && food.id === p.id) || r.belly > 0 || r.roll > 0 || (drag && drag.id === p.id) || r.hop >= 0 || r.ball > 0 || r.spin > 0 || !!r.call || !!r.carry || !!r.trick || !!r.toy || !!(toyPlay && toyPlay.id === p.id); }
       function updateDuo(dt) {
         if (play) return;
         if (!duo) {
@@ -4681,7 +4852,7 @@
       // ---------- pets playing together on their own (cosmetic: no needs, points or saves) ----------
       // play = { k: ball|chase|hug|calm, a, b, c (a third pet watching), ph (phase), t (in phase), T (total), ... }
       function inPlay(p) { return !!play && (play.a === p.id || play.b === p.id || play.c === p.id); }
-      function playable(p) { var r = p && p.home && !p.asleep && rt[p.id]; return !!r && !(r.belly > 0 || r.roll > 0 || r.ball > 0 || r.spin > 0 || (drag && drag.id === p.id) || r.call || r.carry || r.trick); }
+      function playable(p) { var r = p && p.home && !p.asleep && rt[p.id]; return !!r && !(r.belly > 0 || r.roll > 0 || r.ball > 0 || r.spin > 0 || (drag && drag.id === p.id) || r.call || r.carry || r.trick || r.toy || (toyPlay && toyPlay.id === p.id)); }
       function playQuiet() { return mode === 'home' && running && !overlay && !panel && !sheet && !food && !bath && !drag && !GS && !duo && !growQ.length && !kiss && !gift; }
       function stopPlay() {
         if (!play) return;
@@ -4858,6 +5029,7 @@
         updateDuo(dt);
         updatePlay(dt);
         giftTick(dt);
+        toyTick(dt);
         var cur = sel();
         hintT -= dt;
         if (hintT <= 0 && cur) {
@@ -4962,6 +5134,7 @@
         if (tRot) { var cyR = (G.cy || -20) * s; g.translate(0, cyR); g.rotate(tRot); g.translate(0, -cyR); }
         g.rotate(wg + wob + ra * face); g.scale(s * face * sx, s * br);
         drawCritter(g, p.sp, st); g.restore();
+        if (r.toy && DI(r.toy.k)) { var mt = mouthAt(p); drawToyAt(r.toy, mt.x + face * mt.r * 0.6, mt.y + mt.r * 0.5, toyK(p, r.toy), r.wig > 0 ? Math.sin(T * 30) * 0.3 : 0); }
         if (r.carry && THING[r.carry]) { var m = mouthAt(p); g.save(); g.translate(m.x + face * m.r * 0.4, m.y + m.r * 0.6); THING[r.carry](g, m.r * 1.5); g.restore(); }
         if (mode === 'home' && p.needs.clean < LOW_NEED) drawStink(x, y, s, G, r.seed, (LOW_NEED - p.needs.clean) / LOW_NEED);
         if (mode === 'home' && pose === 'stand' && !p.asleep && canGrow(p)) {
@@ -5210,6 +5383,7 @@
             drawPetHome(p);
           });
           drawPlay(true);
+          drawToyFly();
           drawGift();
           if (drag && drag.kind === 'item' && drag.moving) drawItemAt(drag.it, ipos(drag.it), 8, false);
           if (mode === 'deco' && decoSel) drawSelBox(decoSel);
@@ -5394,7 +5568,7 @@
         play: function (k) { return startPlay(k); }, stop: stopPlay,
         scene: function () { return play ? JSON.parse(JSON.stringify(play)) : null; }, ball: function () { return playBall(); }, state: cv._zw,
         love: function (n, id) { var p = id ? byId(id) : sel(); if (!p) return; p.love = n; renderChips(); persist(); },
-        addLove: function (src, n) { return addLove(sel(), src, n); }, giftNow: function () { giftT = 0; }, kiss: function () { startKiss(sel()); }, trick: function (k) { doTrick(k); }
+        addLove: function (src, n) { return addLove(sel(), src, n); }, giftNow: function () { giftT = 0; }, toyNow: function () { toyT = 0; }, toy: function () { return toyPlay ? { id: toyPlay.id, it: toyPlay.it, ph: toyPlay.ph } : null; }, kiss: function () { startKiss(sel()); }, trick: function (k) { doTrick(k); }
       };
 
       // ---------- boot ----------
