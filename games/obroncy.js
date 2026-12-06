@@ -3,8 +3,13 @@
  * The hero attacks on its own, the child only runs (drag anywhere = floating joystick, or WASD / arrows).
  * Chased-away bugs leave dewdrops (experience); every level stops the game and offers 3 cards:
  * a new weapon, a stronger weapon or a helper (speed, health, magnet...). Weapons and helpers go up to level 5,
- * at most 4 weapons in one run.
- * A run lasts 5 minutes: two big bugs with a crown on the way (they leave a present = a free card),
+ * at most 4 weapons in one run. "Inne karty" (or key R) draws 3 other cards, REROLLS times per run.
+ * Super-weapons (EVO): a weapon at level 5 + its paired helper = a gold "SUPER!" card (always offered while it can be
+ *   taken); it replaces the weapon in its slot (gold ring on the HUD). Weapon cards say which helper they pair with,
+ *   helper cards which of our weapons they help; the pause screen lists the pairs. The boss gets BOSS_EVO more health
+ *   for every super-weapon the hero carries (up to BOSS_EVO_MAX), so a strong build still has a fight
+ *   (about 20-60 s in simulated runs).
+ * A run lasts 5 minutes: three big bugs with a crown on the way (ELITE_AT; they leave a present = a free card),
  * then the boss of the land (mole / boar / toad). Beating the boss wins the land and opens the next one.
  * Heroes (hedgehog, fennec, rabbit, turtle, squirrel) differ in health, speed and the first weapon; the last three
  * open by playing (see `need` in HEROES), not for stars.
@@ -14,7 +19,9 @@
  * 50 ★ per run, nothing is paid back: stars come from learning.
  * Save (naukagry.obroncy): hero, arena (last chosen), won { '<arena id>': true }, best { '<arena id>': seconds }, runs.
  * Stats: bugs (chased away, add), best (longest run in seconds, max), mins (same in minutes, for the quest),
- *   wins (add), arenas (lands won, max), lvl (best level in a run, max).
+ *   wins (add), arenas (lands won, max), lvl (best level in a run, max), evos (super-weapons taken, add).
+ * Test hooks (window.NG_DEBUG = {} before loading): NG_DEBUG.obroncy start, step, move, pick, god, speed,
+ *   give(id, lvl) (set a card's level, a super-weapon id evolves its weapon), reroll().
  * World units: 1 unit = S css px; S is picked so that every screen shows about the same area of the meadow.
  */
 (function () {
@@ -25,6 +32,9 @@
   var FONT = '"Patrick Hand","Comic Sans MS",cursive';
   var PRICE = 50, RUN_T = 300, TAU = Math.PI * 2;
   var MAX_LV = 5, MAX_WEAPONS = 4, MAX_ENEMIES = 110, BORN = 0.45;
+  var REROLLS = 2;                    // "Inne karty" per run
+  var ELITE_AT = [100, 200, 240];     // seconds when a big bug with a crown (and a present) comes
+  var BOSS_EVO = 0.8, BOSS_EVO_MAX = 3;   // the boss has +80% health for every super-weapon the hero carries (at most 3)
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -306,19 +316,20 @@
   }
 
   // ---------- weapons, pickups, icons ----------
-  function drawSpike(g) { g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, -2.6); g.lineTo(-4, 0); g.lineTo(-6, 2.6); g.closePath(); g.fillStyle = '#8a5a33'; g.fill(); outline(g, 1.2); }
+  // col: a golden spike for the super-weapon
+  function drawSpike(g, col) { g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, -2.6); g.lineTo(-4, 0); g.lineTo(-6, 2.6); g.closePath(); g.fillStyle = col || '#8a5a33'; g.fill(); outline(g, 1.2); }
   function drawCarrot(g) {
     line(g, [-8, 0, -13, -4], 2, '#3fae5f'); line(g, [-8, 0, -14, 0], 2, '#3fae5f'); line(g, [-8, 0, -13, 4], 2, '#3fae5f');
     g.beginPath(); g.moveTo(11, 0); g.quadraticCurveTo(-2, -7, -8, -4.5); g.quadraticCurveTo(-10, 0, -8, 4.5); g.quadraticCurveTo(-2, 7, 11, 0); g.closePath();
     g.fillStyle = '#f08a24'; g.fill(); outline(g, 1.5);
   }
-  function drawAcorn(g) {
-    ell(g, 0, 2, 5.5, 6.5, '#c98d4a', 1.5);
-    g.beginPath(); g.arc(0, -1, 6.2, Math.PI, 0); g.closePath(); g.fillStyle = '#7a4a26'; g.fill(); outline(g, 1.5);
+  function drawAcorn(g, gold) {
+    ell(g, 0, 2, 5.5, 6.5, gold ? '#f5c542' : '#c98d4a', 1.5);
+    g.beginPath(); g.arc(0, -1, 6.2, Math.PI, 0); g.closePath(); g.fillStyle = gold ? '#a8742a' : '#7a4a26'; g.fill(); outline(g, 1.5);
     line(g, [0, -7, 1, -10], 1.6);
   }
-  function drawCone(g) {
-    ell(g, 0, 0, 6, 8, '#8a5a33', 1.5);
+  function drawCone(g, col) {
+    ell(g, 0, 0, 6, 8, col || '#8a5a33', 1.5);
     line(g, [-5, -3, 0, 0, 5, -3], 1.2, '#5d3a1e'); line(g, [-5, 1, 0, 4, 5, 1], 1.2, '#5d3a1e'); line(g, [-3, -7, 0, -4.5, 3, -7], 1.2, '#5d3a1e');
   }
   function drawFirefly(g, t) {
@@ -347,17 +358,18 @@
     g.fillStyle = '#ffd23a'; g.fillRect(-2, -5, 4, 14); g.fillRect(-10.5, -8, 21, 4.5); g.strokeRect(-10.5, -8, 21, 4.5);
     ball(g, -4, -11, 3.5, '#ffd23a', 1.4); ball(g, 4, -11, 3.5, '#ffd23a', 1.4);
   }
-  function drawWhirl(g, t, r) {
+  function drawWhirl(g, t, r, fill, edge) {
     for (var i = 0; i < 4; i++) {
       var rx = r * (0.3 + i * 0.23), y = -i * r * 0.42, ox = Math.sin(t * 9 + i * 1.3) * r * 0.14;
-      g.globalAlpha *= 0.75; ell(g, ox, y, rx, rx * 0.36, '#f0dba8', 0); g.globalAlpha /= 0.75;
-      g.beginPath(); g.ellipse(ox, y, rx, rx * 0.36, 0, t * 9 + i, t * 9 + i + 4.2); g.lineWidth = 1.8; g.strokeStyle = '#b8935a'; g.lineCap = 'round'; g.stroke();
+      g.globalAlpha *= 0.75; ell(g, ox, y, rx, rx * 0.36, fill || '#f0dba8', 0); g.globalAlpha /= 0.75;
+      g.beginPath(); g.ellipse(ox, y, rx, rx * 0.36, 0, t * 9 + i, t * 9 + i + 4.2); g.lineWidth = edge ? Math.max(1.8, r * 0.05) : 1.8; g.strokeStyle = edge || '#b8935a'; g.lineCap = 'round'; g.stroke();
     }
   }
-  function drawBush(g) {
+  // berry: the berries' colour (gold on the hedge of the super-weapon)
+  function drawBush(g, berry) {
     line(g, [-9, -2, -14, -6], 1.6); line(g, [9, -2, 14, -6], 1.6); line(g, [-3, -9, -5, -15], 1.6); line(g, [5, -9, 8, -14], 1.6); line(g, [-11, 4, -15, 7], 1.6); line(g, [11, 4, 15, 7], 1.6);
     ball(g, -6, 1, 7, '#3f8f55', 1.6); ball(g, 6, 1, 7, '#3f8f55', 1.6); ball(g, 0, -5, 7.5, '#4fa565', 1.6);
-    ball(g, -5, 2, 2.6, '#4a2c6e', 0); ball(g, 4, -1, 2.6, '#4a2c6e', 0); ball(g, 0, -7, 2.4, '#6b3f96', 0);
+    ball(g, -5, 2, 2.6, berry || '#4a2c6e', berry ? 1 : 0); ball(g, 4, -1, 2.6, berry || '#4a2c6e', berry ? 1 : 0); ball(g, 0, -7, 2.4, berry || '#6b3f96', berry ? 1 : 0);
   }
   function drawTail(g) {
     g.beginPath(); g.moveTo(-11, 7); g.bezierCurveTo(-6, -4, 2, -12, 11, -9); g.bezierCurveTo(13, -2, 6, 6, -11, 7); g.closePath(); g.fillStyle = '#f0d5a0'; g.fill(); outline(g, 1.6);
@@ -390,7 +402,52 @@
       g.fillStyle = '#3f86d8'; g.fill(); outline(g, 1.8); line(g, [0, -7, 0, 7], 1.4, '#cfe3fb');
     },
     jagodki: function (g) { ball(g, -4, 3, 6, '#4a63c8', 1.6); ball(g, 5, 1, 5.5, '#5a76dd', 1.6); line(g, [-3, -3, 2, -10, 5, -4], 1.5, '#2a8a56'); },
-    jagoda: function (g) { g.scale(1.2, 1.2); drawBerry(g); }
+    jagoda: function (g) { g.scale(1.2, 1.2); drawBerry(g); },
+    // super-weapons: the same cartoon things with gold
+    deszcz: function (g) {
+      for (var i = 0; i < 6; i++) { g.save(); g.rotate(-Math.PI / 2 + i * TAU / 6); g.translate(6.5, 0); g.scale(0.85, 0.85); drawSpike(g, '#f5c542'); g.restore(); }
+      ball(g, 0, 0, 3.6, GOLD, 1.3);
+    },
+    huragan: function (g) {
+      g.beginPath(); for (var k = 0; k <= 34; k++) { var a = k * 0.32, r = 1 + k * 0.3; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      g.lineWidth = 2.2; g.strokeStyle = GOLD; g.lineCap = 'round'; g.stroke();
+      for (var i = 0; i < 3; i++) { g.save(); g.rotate(i * TAU / 3 + 0.4); g.translate(9.5, 0); g.rotate(Math.PI / 2); g.scale(0.6, 0.6); drawCarrot(g); g.restore(); }
+    },
+    karuzela: function (g) {
+      g.beginPath(); g.arc(0, 0, 9.5, 0, TAU); g.lineWidth = 2; g.strokeStyle = GOLD; g.stroke();
+      for (var i = 0; i < 4; i++) { g.save(); g.translate(Math.cos(i * TAU / 4 + 0.6) * 9.5, Math.sin(i * TAU / 4 + 0.6) * 9.5); g.scale(0.72, 0.72); drawAcorn(g, true); g.restore(); }
+      ball(g, 0, 0, 3, GOLD, 1.2);
+    },
+    trzesienie: function (g) {
+      g.lineCap = 'round'; g.lineWidth = 2.2; g.strokeStyle = GOLD;
+      g.beginPath(); g.arc(0, 4, 9, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); g.beginPath(); g.arc(0, 4, 14, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+      ell(g, 0, 6, 13, 6, '#b07f52', 1.6);
+      line(g, [-9, 6, -5, 3.5, -1, 8, 3, 4, 8, 7], 1.6);
+    },
+    burza: function (g, t) {
+      line(g, [-1, -13, 4, -3, -1, -1, 4, 11], 4.5, '#fff7a8'); line(g, [-1, -13, 4, -3, -1, -1, 4, 11], 2, GOLD);
+      g.save(); g.translate(-7, -5); drawFirefly(g, t || 0); g.restore();
+      g.save(); g.translate(8, 6); drawFirefly(g, (t || 0) + 1); g.restore();
+    },
+    grad: function (g) {
+      [[-7, -1], [7, -3], [0, 8]].forEach(function (p) {
+        line(g, [p[0] - 1.5, p[1] - 12, p[0] - 1.5, p[1] - 8], 1.4, GOLD); line(g, [p[0] + 2, p[1] - 11, p[0] + 2, p[1] - 8.5], 1.4, GOLD);
+        g.save(); g.translate(p[0], p[1]); g.scale(0.72, 0.72); drawCone(g, '#b47838'); g.restore();
+      });
+    },
+    traba: function (g, t) { g.translate(0, 12); drawWhirl(g, t || 0, 14, '#f6d77a', GOLD); },
+    wiatrak: function (g) {
+      for (var i = 0; i < 3; i++) { g.save(); g.rotate(i * TAU / 3 - 0.3); ell(g, 7.5, 0, 7, 3.8, '#f0d5a0', 1.4); ell(g, 13, 0, 2.6, 3, '#6b4a2e', 1.2); g.restore(); }
+      ball(g, 0, 0, 3.6, GOLD, 1.4);
+    },
+    staw: function (g) {
+      ell(g, 0, 5, 14, 8, '#8fcdf0', 1.6); ell(g, -5, 6, 5, 2.8, '#5fae55', 1.2);
+      heart(g, 5, -6, 5.5, '#e2533f'); star(g, -8, -6, 3.4, GOLD, 1);
+    },
+    zywoplot: function (g) {
+      g.beginPath(); g.arc(0, 1, 9, 0, TAU); g.lineWidth = 2; g.strokeStyle = GOLD; g.stroke();
+      [[0, -8], [9, 1], [0, 10], [-9, 1]].forEach(function (p) { g.save(); g.translate(p[0], p[1] + 2); g.scale(0.45, 0.45); drawBush(g, '#f5c542'); g.restore(); });
+    }
   };
 
   // ---------- the cards: weapons (w: true) and helpers ----------
@@ -413,6 +470,33 @@
     skorka: { n: 'Gruba skórka', say: 'Robaczki mniej bolą' },
     jagodki: { n: 'Jagódki', say: 'Zdrowie powoli samo wraca' }
   };
+  // super-weapons (ewolucje): a weapon at level 5 + its helper (need) = a gold "SUPER!" card. It is always among the
+  // options while it can be taken, and it takes the weapon's place (no new weapon slot).
+  // id: the new card (and its ICON); n, say: name and card text; the rest are its numbers (see supers())
+  var EVO = {
+    kolce: { id: 'deszcz', need: 'budzik', n: 'Deszcz kolców', say: 'Złote kolce tryskają na wszystkie strony',
+      aim: 3, cd: 0.42, dmg: 15, pierce: 2, spray: 0.11, turn: 0.32 },
+    marchew: { id: 'huragan', need: 'lapki', n: 'Marchewkowy huragan', say: 'Osiem wielkich marchewek kręci się wirem',
+      count: 8, dmg: 24, sc: 1.8, curl: 2.4, cd: 1.15 },
+    zoledzie: { id: 'karuzela', need: 'magnes', n: 'Żołędziowa karuzela', say: 'Dwa kręgi złotych żołędzi, rosa leci z daleka',
+      inner: 5, outer: 8, r1: 50, r2: 100, breath: 18, spd: 4, dmg: 15, pick: 60 },
+    tup: { id: 'trzesienie', need: 'skorka', n: 'Trzęsienie ziemi', say: 'Trzy wielkie fale, robaczki stają oszołomione',
+      rad: 175, dmg: 24, cd: 1.7, daze: 0.9 },
+    swietlik: { id: 'burza', need: 'sila', n: 'Burza świetlików', say: 'Trzy świetliki, iskra skacze z robaczka na robaczka',
+      flies: 3, chain: 5, jump: 120, dmg: 28, cd: 0.85 },
+    szyszka: { id: 'grad', need: 'serce', n: 'Szyszkowy grad', say: 'Z nieba sypie się grad szyszek',
+      count: 7, rad: 62, dmg: 26, cd: 1.3 },
+    wir: { id: 'traba', need: 'budzik', n: 'Trąba piaskowa', say: 'Wielka trąba wciąga robaczki',
+      rad: 56, pull: 150, suck: 110, dmg: 12, tick: 0.25, spd: 150, leash: 190 },
+    ogon: { id: 'wiatrak', need: 'sila', n: 'Ogonowy wiatrak', say: 'Ogon kręci się dookoła jak wiatrak',
+      blades: 3, rad: 108, spin: 4.2, dmg: 22, hit: 0.45 },
+    kaluza: { id: 'staw', need: 'jagodki', n: 'Leczniczy staw', say: 'Duży staw moczy robaczki, a ciebie leczy',
+      rad: 92, dmg: 9, dur: 6, cd: 4.5, heal: 4, extra: 2 },
+    jezyny: { id: 'zywoplot', need: 'skorka', n: 'Żywopłot', say: 'Krąg kolczastych krzaków wokół ciebie',
+      count: 10, ring: 84, dmg: 30, hits: 8, dur: 6, cd: 3.2 }
+  };
+  // the super-weapons are cards too (w: weapon, evo: the weapon they grow from); options() never draws them at random
+  Object.keys(EVO).forEach(function (w) { var E = EVO[w]; UPS[E.id] = { n: E.n, w: true, evo: w, say: [E.say] }; });
   // weapon numbers per level (index = level - 1)
   var W = {
     kolce: { n: [1, 2, 2, 3, 3], dmg: [7, 7, 11, 11, 14], pierce: [0, 0, 1, 1, 2], cd: [0.6, 0.6, 0.6, 0.6, 0.42] },
@@ -512,6 +596,7 @@
     medals: [
       { id: 'b300', stat: 'bugs', at: 300, tier: 1, text: '300 robaczków' },
       { id: 'b2500', stat: 'bugs', at: 2500, tier: 2, text: '2500 robaczków' },
+      { id: 'e10', stat: 'evos', at: 10, tier: 2, text: '10 super-broni' },
       { id: 'all', stat: 'arenas', at: 3, tier: 3, text: 'Wszystkie trzy krainy' }
     ],
     quests: [
@@ -525,7 +610,8 @@
       { id: 'krolik', emoji: '🐰', name: 'Królik w drużynie' },
       { id: 'zolw', emoji: '🐢', name: 'Żółw w drużynie' },
       { id: 'wiewiorka', emoji: '🐿️', name: 'Wiewiórka w drużynie' },
-      { id: 'lvl15', emoji: '💧', name: 'Poziom 15 w jednej wyprawie' }
+      { id: 'lvl15', emoji: '💧', name: 'Poziom 15 w jednej wyprawie' },
+      { id: 'super', emoji: '✨', name: 'Pierwsza super-broń' }
     ],
 
     mount: function (el, ctx) {
@@ -562,11 +648,20 @@
         '.ob-opt b{font-weight:400;font-size:1.35rem}',
         '.ob-opt i{font-style:normal;font-size:.85rem;border-radius:8px;padding:0 6px;margin-left:6px;background:' + PURPLE + ';color:#fff;vertical-align:middle}',
         '.ob-opt i.new{background:' + RED + '}',
+        '.ob-opt i.gold{background:' + GOLD + ';color:' + INK + ';margin:0 6px 0 0}',
+        '.ob-opt.evo{background:#fff1b8;border-color:#9a6a00;box-shadow:0 3px 0 #9a6a00,0 0 0 3px #ffd23a}',
+        '.ob-opt small{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-top:2px;font-size:.9rem;color:#8a6a10}',
+        '.ob-opt small canvas{width:20px;height:20px}',
         '.ob-opt span{display:block;font-size:1.02rem;color:#5a6690}',
         '.ob-have{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}',
         '.ob-have span{display:flex;align-items:center;gap:2px;border:2px solid #c9d3e3;border-radius:10px;padding:0 6px 0 2px;font-size:.95rem}',
         '.ob-have canvas{width:28px;height:28px}',
-        '.ob-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}'
+        '.ob-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}',
+        '.ob-pairs{display:flex;flex-direction:column;align-items:center;gap:4px}',
+        '.ob-pairs span{display:flex;align-items:center;gap:3px;font-size:1rem;border:2px solid #c9d3e3;border-radius:10px;padding:1px 8px 1px 3px}',
+        '.ob-pairs span.ready{border-color:' + GOLD + ';background:#fff1b8}',
+        '.ob-pairs b{font-weight:400;margin-left:2px}',
+        '.ob-pairs canvas{width:26px;height:26px}.ob-pairs canvas.dim{filter:grayscale(1);opacity:.4}'
       ].join('\n');
       el.appendChild(css);
 
@@ -618,7 +713,8 @@
           lvl: 1, xp: 0, need: needFor(1), kills: 0, ups: {}, order: [], cd: {}, orbA: 0,
           en: [], shots: [], eshots: [], gems: [], drops: [], fx: [], lobs: [], zones: [], seen: {},
           spawnAcc: 0, swarmT: 40, eliteIdx: 0, boss: null, bossCame: false, pending: [], shake: 0, nextId: 1,
-          banner: null, endT: 0, won: false, ended: false,
+          banner: null, endT: 0, won: false, ended: false, rerolls: REROLLS, evos: 0,
+          spray: 0, sprayA: 0, millA: 0, traba: null, inPond: false,
           dmgMul: 1, cdMul: 1, spd: hero.spd, pick: 50, armor: 0, regen: 0
         };
         addUp(hero.w);
@@ -626,6 +722,7 @@
       function upLv(id) { return R.ups[id] || 0; }
       function addUp(id) {
         if (id === 'jagoda') { R.hp = Math.min(R.maxHp, R.hp + 30); return; }
+        if (UPS[id].evo) { evolve(id); return; }
         if (!R.ups[id]) { R.ups[id] = 0; R.order.push(id); R.cd[id] = 0.3; }
         R.ups[id]++;
         if (id === 'serce') R.hp += 20;
@@ -640,6 +737,21 @@
         R.pick = (50 + 26 * upLv('magnes')) * (R.hero.mag || 1);
         R.armor = 1.5 * upLv('skorka');
         R.regen = 0.5 * upLv('jagodki');
+        if (upLv('karuzela')) R.pick += EVO.zoledzie.pick;
+      }
+      // the super-weapon takes the weapon's place in R.order (and on the HUD)
+      function evolve(id) {
+        var from = UPS[id].evo, k = R.order.indexOf(from);
+        if (k < 0) R.order.push(id); else R.order[k] = id;
+        delete R.ups[from]; delete R.cd[from];
+        R.ups[id] = 1; R.cd[id] = 0.3; R.evos++;
+        recalc();
+        banner(UPS[id].n + '!', 2.4, GOLD);
+        fx({ k: 'ring', x: R.x, y: R.y, d: 0.7, r: 130, col: GOLD });
+      }
+      // super-weapons that can be taken now: the weapon at level 5 and its helper
+      function evoReady() {
+        return Object.keys(EVO).filter(function (w) { return upLv(w) >= MAX_LV && upLv(EVO[w].need) >= 1 && !upLv(EVO[w].id); }).map(function (w) { return EVO[w].id; });
       }
       function weaponCount() { return R.order.filter(function (id) { return UPS[id].w; }).length; }
       function wv(id, key) { return W[id][key][upLv(id) - 1]; }
@@ -691,7 +803,7 @@
           banner('Uwaga, chmara!', 1.6);
         }
         // big bugs with a crown
-        if (R.eliteIdx < 2 && R.t >= (R.eliteIdx + 1) * 100) {
+        if (R.eliteIdx < ELITE_AT.length && R.t >= ELITE_AT[R.eliteIdx]) {
           var p2 = spawnPos(), e = makeEnemy(R.arena.elite, p2[0], p2[1]);
           e.elite = true; e.sc = 1.9; e.r *= 1.9; e.hp = e.maxHp = 170 * R.arena.mul * (1 + R.eliteIdx * 0.8); e.dmg *= 1.4; e.spd *= 1.15; e.xp = 25; e.kb = 0.15;
           R.eliteIdx++;
@@ -701,7 +813,8 @@
         if (!R.bossCame && R.t >= RUN_T) {
           R.bossCame = true;
           var b = BOSS[R.arena.boss], p3 = spawnPos();
-          var be = { id: R.nextId++, kind: R.arena.boss, d: b, boss: true, x: p3[0], y: p3[1], r: b.r, hp: b.hp * R.arena.mul, spd: b.spd, dmg: b.dmg, xp: 0, kb: 0,
+          var supersHeld = R.order.filter(function (id) { return UPS[id].evo; }).length;
+          var be = { id: R.nextId++, kind: R.arena.boss, d: b, boss: true, x: p3[0], y: p3[1], r: b.r, hp: b.hp * R.arena.mul * (1 + BOSS_EVO * Math.min(BOSS_EVO_MAX, supersHeld)), spd: b.spd, dmg: b.dmg, xp: 0, kb: 0,
             kx: 0, ky: 0, flash: 0, born: 0, face: 1, t: 0, st: 'walk', stT: 4, cd: 0, orb: 0, sc: 1, dx: 1, dy: 0, h: 0 };
           be.maxHp = be.hp;
           R.en.push(be); R.boss = be;
@@ -709,7 +822,7 @@
           sfx('lose');
         }
       }
-      function banner(text, dur) { R.banner = { text: text, t: 0, d: dur }; }
+      function banner(text, dur, col) { R.banner = { text: text, t: 0, d: dur, col: col || RED }; }
 
       // ---------- fighting ----------
       function fx(o) { o.t = 0; R.fx.push(o); if (R.fx.length > 160) R.fx.shift(); }
@@ -877,12 +990,168 @@
           R.cd.jezyny = wv('jezyny', 'cd') * R.cdMul;
         }
       }
+      // ---------- super-weapons (EVO) ----------
+      function goldSpike(a, life, E) {
+        R.shots.push({ k: 'spike', gold: true, x: R.x, y: R.y - 12, vx: Math.cos(a) * 330, vy: Math.sin(a) * 330, r: 5.5, dmg: E.dmg, pierce: E.pierce, life: life, hit: {} });
+      }
+      // the acorns of the carousel: an inner ring one way, an outer (breathing) ring the other way
+      function carouselPos() {
+        var E = EVO.zoledzie, out = [], i, r2 = E.r2 + Math.sin(R.t * 1.6) * E.breath;
+        for (i = 0; i < E.inner; i++) out.push([R.x + Math.cos(R.orbA + i * TAU / E.inner) * E.r1, R.y - 10 + Math.sin(R.orbA + i * TAU / E.inner) * E.r1]);
+        for (i = 0; i < E.outer; i++) out.push([R.x + Math.cos(-R.orbA * 0.7 + i * TAU / E.outer) * r2, R.y - 10 + Math.sin(-R.orbA * 0.7 + i * TAU / E.outer) * r2]);
+        return out;
+      }
+      function stormPos(i) { var E = EVO.swietlik, a = R.t * 2 + i * TAU / E.flies; return [R.x + Math.cos(a) * 40, R.y - 22 + Math.sin(a) * 22]; }
+      function nearestTo(x, y, maxD, skip) {
+        var best = null, bd = maxD * maxD;
+        for (var i = 0; i < R.en.length; i++) {
+          var e = R.en[i]; if (e.born < BORN || e.invuln || e.dead || (skip && skip[e.id])) continue;
+          var dx = e.x - x, dy = e.y - y, d2 = dx * dx + dy * dy;
+          if (d2 < bd) { bd = d2; best = e; }
+        }
+        return best;
+      }
+      function supers(dt) {
+        var E, i, j, e, t, a, dx, dy, d, list;
+        if (upLv('deszcz')) {   // aimed volley + a sprinkler of golden spikes
+          E = EVO.kolce;
+          if (R.cd.deszcz <= 0) {
+            t = nearest(330);
+            if (t) {
+              a = Math.atan2(t.y - R.y, t.x - R.x);
+              for (i = 0; i < E.aim; i++) goldSpike(a + (i - (E.aim - 1) / 2) * 0.2, 1.1, E);
+              R.cd.deszcz = E.cd * R.cdMul; sfx('tick', 90);
+            } else R.cd.deszcz = 0.15;
+          }
+          R.spray += dt;
+          while (R.spray >= E.spray * R.cdMul) { R.spray -= E.spray * R.cdMul; R.sprayA += E.turn; goldSpike(R.sprayA, 0.85, E); goldSpike(R.sprayA + Math.PI, 0.85, E); }
+        }
+        if (upLv('huragan') && R.cd.huragan <= 0) {   // big boomerang carrots that curl like a whirlwind
+          E = EVO.marchew; t = nearest(280); a = t ? Math.atan2(t.y - R.y, t.x - R.x) - 0.5 : Math.atan2(R.ay, R.ax);
+          for (i = 0; i < E.count; i++) {
+            var ca = a + i * TAU / E.count;
+            R.shots.push({ k: 'carrot', gold: true, x: R.x, y: R.y - 12, vx: Math.cos(ca) * 470, vy: Math.sin(ca) * 470, r: 10 * E.sc, sc: E.sc, dmg: E.dmg, pierce: 999, life: 3, age: 0, hit: {}, rot: 0, curl: E.curl });
+          }
+          R.cd.huragan = E.cd * R.cdMul;
+          sfx('whoosh', 200);
+        }
+        if (upLv('karuzela')) {   // two rings of golden acorns
+          E = EVO.zoledzie; R.orbA += E.spd * dt;
+          var ps = carouselPos();
+          for (i = 0; i < ps.length; i++) {
+            for (j = R.en.length - 1; j >= 0; j--) {
+              e = R.en[j]; if (e.orb > 0) continue;
+              dx = e.x - ps[i][0]; dy = e.y - ps[i][1];
+              if (dx * dx + dy * dy < (e.r + 9) * (e.r + 9)) { d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.35; hurt(e, E.dmg, (e.x - R.x) / d, (e.y - R.y) / d, 140); }
+            }
+          }
+        }
+        if (upLv('trzesienie') && R.cd.trzesienie <= 0) {   // three waves (see zones)
+          E = EVO.tup;
+          R.zones.push({ k: 'quake', x: R.x, y: R.y, rad: E.rad, dmg: E.dmg, t: 0, d: 1, tick: 0, wave: 0, a0: Math.random() * TAU });
+          R.cd.trzesienie = E.cd * R.cdMul;
+        }
+        if (upLv('burza') && R.cd.burza <= 0) {   // chain sparks: each firefly hits one bug, the spark jumps on to the next ones
+          E = EVO.swietlik; list = inRange(250);
+          if (list.length) {
+            var seen = {};   // every bug is hit once per storm
+            for (i = 0; i < E.flies && list.length; i++) {
+              var p = stormPos(i), cur = list.splice((Math.random() * list.length) | 0, 1)[0];
+              if (seen[cur.id]) continue;
+              for (j = 0; j < E.chain && cur; j++) {
+                fx({ k: 'bolt', x: p[0], y: p[1], x2: cur.x, y2: cur.y, d: 0.22, gold: true });
+                hurt(cur, E.dmg, 0, 0, 0); seen[cur.id] = 1; p = [cur.x, cur.y];
+                cur = nearestTo(cur.x, cur.y, E.jump, seen);
+              }
+            }
+            R.cd.burza = E.cd * R.cdMul;
+            sfx('click', 80);
+          } else R.cd.burza = 0.2;
+        }
+        if (upLv('grad') && R.cd.grad <= 0) {   // cones fall straight from the sky
+          E = EVO.szyszka; list = inRange(280);
+          if (list.length) {
+            for (i = 0; i < E.count; i++) {   // one cone per bug, the rest fall around the hero
+              t = list.length ? list.splice((Math.random() * list.length) | 0, 1)[0] : null;
+              a = Math.random() * TAU; d = rnd(50, 220);
+              var gx = t ? t.x + rnd(-12, 12) : R.x + Math.cos(a) * d, gy = t ? t.y + rnd(-12, 12) : R.y + Math.sin(a) * d * 0.8;
+              R.lobs.push({ fall: true, sx: gx, sy: gy - 260, tx: gx, ty: gy, t: -i * 0.09, d: 0.5, rad: E.rad, dmg: E.dmg });
+            }
+            R.cd.grad = E.cd * R.cdMul;
+          } else R.cd.grad = 0.25;
+        }
+        if (upLv('traba')) {   // one big tornado: chases bugs near the hero and pulls them in
+          E = EVO.wir;
+          var T = R.traba || (R.traba = { x: R.x + 60, y: R.y, tick: 0 });
+          t = null; var bd = 1e12;
+          for (j = 0; j < R.en.length; j++) {
+            e = R.en[j]; if (e.born < BORN || e.invuln) continue;
+            dx = e.x - R.x; dy = e.y - R.y; if (dx * dx + dy * dy > 260 * 260) continue;
+            dx = e.x - T.x; dy = e.y - T.y; if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; t = e; }
+          }
+          var tx = t ? t.x : R.x + Math.cos(R.t * 1.3) * 90, ty = t ? t.y : R.y + Math.sin(R.t * 1.3) * 90;
+          dx = tx - T.x; dy = ty - T.y; d = Math.hypot(dx, dy) || 1;
+          var mv = Math.min(d, E.spd * dt); T.x += dx / d * mv; T.y += dy / d * mv;
+          dx = T.x - R.x; dy = T.y - R.y; d = Math.hypot(dx, dy) || 1;
+          if (d > E.leash) { T.x = R.x + dx / d * E.leash; T.y = R.y + dy / d * E.leash; }
+          T.tick -= dt;
+          var tick = T.tick <= 0; if (tick) T.tick = E.tick;
+          for (j = 0; j < R.en.length; j++) {
+            e = R.en[j]; if (e.born < BORN || e.dead) continue;
+            dx = T.x - e.x; dy = T.y - e.y; d = Math.hypot(dx, dy) || 1;
+            if (d < E.pull && !e.boss && d > 8) { e.x += dx / d * E.suck * dt; e.y += dy / d * E.suck * dt; }
+            if (tick && d < E.rad + e.r) hurt(e, E.dmg, 0, 0, 0);
+          }
+        }
+        if (upLv('wiatrak')) {   // three tail blades spin around the hero
+          E = EVO.ogon; R.millA += E.spin / R.cdMul * dt;
+          var sec = TAU / E.blades;
+          for (j = 0; j < R.en.length; j++) {
+            e = R.en[j]; if (e.mill > 0 || e.born < BORN) continue;
+            dx = e.x - R.x; dy = e.y - (R.y - 8); d = Math.hypot(dx, dy) || 1;
+            if (d > E.rad + e.r) continue;
+            var da = ((Math.atan2(dy, dx) - R.millA) % sec + sec) % sec;
+            if (Math.min(da, sec - da) < 0.28 + e.r / d) { e.mill = E.hit; hurt(e, E.dmg, dx / d, dy / d, 190); }
+          }
+        }
+        if (upLv('staw') && R.cd.staw <= 0) {   // a big healing pond where you stand + puddles under bugs
+          E = EVO.kaluza;
+          R.zones.push({ k: 'staw', x: R.x, y: R.y, rad: E.rad, dmg: E.dmg, t: 0, d: E.dur, tick: 0 });
+          list = inRange(230);
+          for (i = 0; i < E.extra && list.length; i++) { t = list[(Math.random() * list.length) | 0]; R.zones.push({ k: 'kal', x: t.x, y: t.y, rad: 56, dmg: E.dmg, t: 0, d: 3.6, tick: 0 }); }
+          R.cd.staw = E.cd * R.cdMul;
+          sfx('splash', 300);
+        }
+        if (upLv('zywoplot') && R.cd.zywoplot <= 0) {   // a ring of bramble bushes around the hero
+          E = EVO.jezyny; a = Math.random() * TAU;
+          for (i = 0; i < E.count; i++) R.zones.push({ k: 'jez', gold: true, x: R.x + Math.cos(a + i * TAU / E.count) * E.ring, y: R.y + Math.sin(a + i * TAU / E.count) * E.ring * 0.85, rad: 15, dmg: E.dmg, hits: E.hits, t: 0, d: E.dur, tick: 0 });
+          R.cd.zywoplot = E.cd * R.cdMul;
+          sfx('land', 200);
+        }
+      }
+
       // things lying or spinning on the meadow: whirls, puddles, bramble bushes
       function zones(dt) {
         var i, j, z, e, dx, dy;
+        R.inPond = false;
         for (i = R.zones.length - 1; i >= 0; i--) {
           z = R.zones[i]; z.t += dt; z.tick -= dt;
           if (z.t >= z.d) { R.zones.splice(i, 1); continue; }
+          if (z.k === 'quake') {   // three waves, each wider; bugs stand dazed
+            while (z.wave < 3 && z.t >= z.wave * 0.22) {
+              var wr = z.rad * (0.5 + 0.25 * z.wave);
+              blast(z.x, z.y, wr, z.dmg, 260);
+              for (j = 0; j < R.en.length; j++) { e = R.en[j]; if (!e.boss && Math.hypot(e.x - z.x, e.y - z.y) < wr + e.r) e.daze = EVO.tup.daze; }
+              fx({ k: 'ring', x: z.x, y: z.y, d: 0.45, r: wr, col: z.wave === 1 ? GOLD : '#b07f52' });
+              R.shake = Math.max(R.shake, 0.12); sfx('land', 80);
+              z.wave++;
+            }
+            continue;
+          }
+          if (z.k === 'staw') {
+            dx = R.x - z.x; dy = (R.y - z.y) / 0.7;
+            if (dx * dx + dy * dy < z.rad * z.rad && !R.inPond) { R.inPond = true; R.hp = Math.min(R.maxHp, R.hp + EVO.kaluza.heal * dt); }
+          }
           if (z.k === 'wir') {
             var best = null, bd = 240 * 240;
             for (j = 0; j < R.en.length; j++) { e = R.en[j]; if (e.born < BORN || e.invuln) continue; dx = e.x - z.x; dy = e.y - z.y; var q = dx * dx + dy * dy; if (q < bd) { bd = q; best = e; } }
@@ -900,7 +1169,7 @@
             z.tick = z.k === 'wir' ? 0.3 : 0.5;
             for (j = 0; j < R.en.length; j++) {
               e = R.en[j]; dx = e.x - z.x; dy = e.y - z.y;
-              if (dx * dx + dy * dy < (e.r + z.rad) * (e.r + z.rad)) { if (z.k === 'kal' && !e.boss) e.slow = 0.6; hurt(e, z.dmg, 0, 0, 0); }
+              if (dx * dx + dy * dy < (e.r + z.rad) * (e.r + z.rad)) { if ((z.k === 'kal' || z.k === 'staw') && !e.boss) e.slow = 0.6; hurt(e, z.dmg, 0, 0, 0); }
             }
           }
         }
@@ -953,6 +1222,7 @@
           if (e.flash > 0) e.flash -= dt;
           if (e.orb > 0) e.orb -= dt;
           if (e.th > 0) e.th -= dt;
+          if (e.mill > 0) e.mill -= dt;
           if (e.born < BORN) { e.born += dt; continue; }
           var dx = R.x - e.x, dy = R.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, vx = 0, vy = 0;
           if (e.boss) { var bv = bossAI(e, dt, ux, uy, d); vx = bv[0]; vy = bv[1]; }
@@ -971,6 +1241,7 @@
             if (e.d.wob) { var wb = Math.sin(e.t * 5) * 0.7 * e.d.wob; vx += -uy * e.spd * wb; vy += ux * e.spd * wb; }
           }
           if (e.slow > 0) { e.slow -= dt; vx *= 0.45; vy *= 0.45; }
+          if (e.daze > 0) { e.daze -= dt; vx = 0; vy = 0; }
           e.x += (vx + e.kx) * dt; e.y += (vy + e.ky) * dt;
           var dec = Math.exp(-7 * dt); e.kx *= dec; e.ky *= dec;
           if (Math.abs(dx) > 3) e.face = (e.st === 'charge' || e.st === 'dash' ? e.dx : dx) >= 0 ? 1 : -1;
@@ -998,7 +1269,10 @@
           s = R.shots[i]; s.life -= dt;
           if (s.k === 'carrot') {
             s.age += dt; s.rot += dt * 14;
-            if (s.age < 0.65) { var slow = Math.exp(-2 * dt); s.vx *= slow; s.vy *= slow; }
+            if (s.age < 0.65) {
+              var slow = Math.exp(-2 * dt); s.vx *= slow; s.vy *= slow;
+              if (s.curl) { var cc = Math.cos(s.curl * dt), cs = Math.sin(s.curl * dt), ovx = s.vx; s.vx = ovx * cc - s.vy * cs; s.vy = ovx * cs + s.vy * cc; }
+            }
             else {
               if (!s.back) { s.back = true; s.hit = {}; }
               var bx = R.x - s.x, by = R.y - 12 - s.y, bd = Math.hypot(bx, by) || 1, sp = Math.min(460, 140 + (s.age - 0.65) * 620);
@@ -1098,6 +1372,7 @@
         spawnStep(dt);
         weapons(dt);
         weapons2();
+        supers(dt);
         zones(dt);
         enemies(dt);
         shots(dt);
@@ -1163,6 +1438,7 @@
         if (e.elite) crown(g, -e.d.r - 4);
         if (e.flash > 0) { g.globalAlpha = 0.5; ball(g, 0, 0, e.d.r * 1.15, '#fff', 0); g.globalAlpha = 1; }
         g.restore();
+        if (e.daze > 0 && !reduced) for (var di = 0; di < 3; di++) { var da = e.t * 6 + di * TAU / 3; star(g, e.x + Math.cos(da) * e.r * 0.8, e.y - e.r - 6 + Math.sin(da) * 3, 3.2, '#ffd23a', 1); }
         if (e.elite && e.hp < e.maxHp) { g.fillStyle = '#fff'; g.fillRect(e.x - 18, e.y + e.r + 6, 36, 5); g.fillStyle = RED; g.fillRect(e.x - 18, e.y + e.r + 6, 36 * clamp(e.hp / e.maxHp, 0, 1), 5); g.lineWidth = 1.2; g.strokeStyle = INK; g.strokeRect(e.x - 18, e.y + e.r + 6, 36, 5); }
       }
       function drawHero() {
@@ -1185,6 +1461,31 @@
           g.fillStyle = '#fff'; g.fillRect(R.x - 16, R.y + 8, 32, 5); g.fillStyle = '#3fae5f'; g.fillRect(R.x - 16, R.y + 8, 32 * R.hp / R.maxHp, 5);
           g.lineWidth = 1.2; g.strokeStyle = INK; g.strokeRect(R.x - 16, R.y + 8, 32, 5);
         }
+      }
+      // the healing pond: water, a gold rim, a lily pad; little green crosses rise while the hero stands in it
+      function drawPond(s, za) {
+        var ry = s.rad * 0.7;
+        g.globalAlpha = 0.8 * za; ell(g, s.x, s.y, s.rad, ry, '#8fcdf0', 0);
+        g.globalAlpha = za; g.lineWidth = 3; g.strokeStyle = GOLD; g.beginPath(); g.ellipse(s.x, s.y, s.rad, ry, 0, 0, TAU); g.stroke();
+        g.lineWidth = 2; g.strokeStyle = '#58b6ee'; g.beginPath(); g.ellipse(s.x, s.y, s.rad * (0.4 + 0.25 * Math.sin(clock * 2.5 + s.x) ** 2), ry * 0.4, 0, 0, TAU); g.stroke();
+        ell(g, s.x - s.rad * 0.55, s.y + ry * 0.3, 11, 6, '#5fae55', 1.4); ball(g, s.x - s.rad * 0.5, s.y + ry * 0.2, 2.4, '#f7b6cf', 0);
+        if (R.inPond) {
+          for (var i = 0; i < 3; i++) {
+            var k = (clock * 0.8 + i / 3) % 1, px = R.x + Math.sin(i * 2.1 + s.x) * 16, py = R.y - 10 - k * 34;
+            g.globalAlpha = za * (1 - k); line(g, [px - 3.5, py, px + 3.5, py], 2.6, '#3fae5f'); line(g, [px, py - 3.5, px, py + 3.5], 2.6, '#3fae5f');
+          }
+        }
+        g.globalAlpha = 1;
+      }
+      // cracks in the ground after an earthquake
+      function drawCracks(s) {
+        var k = s.t / s.d;
+        g.globalAlpha = 1 - k;
+        for (var i = 0; i < 7; i++) {
+          var a = s.a0 + i * TAU / 7, c = Math.cos(a), sn = Math.sin(a), r1 = 18, r2 = s.rad * 0.35 * Math.min(1, k * 4), r3 = s.rad * 0.6 * Math.min(1, k * 3);
+          line(g, [s.x + c * r1, s.y + sn * r1 * 0.7, s.x + c * r2 - sn * 7, s.y + (sn * r2 + c * 7) * 0.7, s.x + c * r3 + sn * 5, s.y + (sn * r3 - c * 5) * 0.7], 2.5, '#6f4526');
+        }
+        g.globalAlpha = 1;
       }
       function drawWorld() {
         var i, s, vx = LW / 2 + 60, vy = LH / 2 + 80;
@@ -1212,7 +1513,9 @@
           s = R.zones[i]; if (s.k === 'wir' || !seen(s)) continue;
           var za = clamp(Math.min(s.t * 5, (s.d - s.t) * 2), 0, 1);
           if (s.k === 'kal') { g.globalAlpha = 0.75 * za; ell(g, s.x, s.y, s.rad, s.rad * 0.62, '#8fcdf0', 0); g.globalAlpha = za; g.lineWidth = 2; g.strokeStyle = '#58b6ee'; g.beginPath(); g.ellipse(s.x, s.y, s.rad * (0.45 + 0.3 * Math.sin(clock * 3 + s.x) ** 2), s.rad * 0.3, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; }
-          else { g.save(); g.translate(s.x, s.y); g.globalAlpha = za; g.scale(za, za); drawBush(g); g.restore(); }
+          else if (s.k === 'staw') drawPond(s, za);
+          else if (s.k === 'quake') drawCracks(s);
+          else { g.save(); g.translate(s.x, s.y); g.globalAlpha = za; g.scale(za * (s.gold ? 1.15 : 1), za * (s.gold ? 1.15 : 1)); drawBush(g, s.gold ? '#f5c542' : null); g.restore(); }
         }
         // szyszki: where they will land
         for (i = 0; i < R.lobs.length; i++) { s = R.lobs[i]; if (s.t > 0) { g.globalAlpha = 0.25; ball(g, s.tx, s.ty, 8 + s.rad * 0.25 * s.t / s.d, '#8a5a33', 0); g.globalAlpha = 1; } }
@@ -1235,15 +1538,21 @@
           g.save(); g.translate(s.x, s.y + 4); g.globalAlpha = clamp(Math.min(s.t * 5, (s.d - s.t) * 3), 0, 1); drawWhirl(g, clock, s.rad); g.restore();
         }
         if (upLv('swietlik')) { var fp = fireflyPos(); g.save(); g.translate(fp[0], fp[1]); drawFirefly(g, clock); g.restore(); }
+        drawSupers();
         for (i = 0; i < R.shots.length; i++) {
           s = R.shots[i]; g.save(); g.translate(s.x, s.y);
-          if (s.k === 'spike') { g.rotate(Math.atan2(s.vy, s.vx)); drawSpike(g); }
-          else { g.rotate(s.rot); g.scale(s.sc, s.sc); drawCarrot(g); }
+          if (s.k === 'spike') { g.rotate(Math.atan2(s.vy, s.vx)); if (s.gold) g.scale(1.2, 1.2); drawSpike(g, s.gold ? '#f5c542' : null); }
+          else {
+            if (s.gold) { g.globalAlpha = 0.45; ball(g, 0, 0, s.r * 1.1, '#fff6c8', 0); g.globalAlpha = 1; }
+            g.rotate(s.rot); g.scale(s.sc, s.sc); drawCarrot(g);
+          }
           g.restore();
         }
         for (i = 0; i < R.lobs.length; i++) {
           s = R.lobs[i]; if (s.t <= 0) continue;
-          var q = s.t / s.d; g.save(); g.translate(s.sx + (s.tx - s.sx) * q, s.sy + (s.ty - s.sy) * q - Math.sin(q * Math.PI) * 70); g.rotate(q * 9); drawCone(g); g.restore();
+          var q = s.t / s.d; g.save(); g.translate(s.sx + (s.tx - s.sx) * q, s.sy + (s.ty - s.sy) * q - (s.fall ? 0 : Math.sin(q * Math.PI) * 70));
+          if (s.fall) { g.scale(1.35, 1.35); drawCone(g, '#b47838'); } else { g.rotate(q * 9); drawCone(g); }
+          g.restore();
         }
         for (i = 0; i < R.eshots.length; i++) {
           s = R.eshots[i];
@@ -1259,12 +1568,45 @@
             g.globalAlpha = 1;
           } else if (s.k === 'bolt') {
             g.globalAlpha = 1 - kk; var mxx = (s.x + s.x2) / 2 + (s.y2 - s.y) * 0.15, myy = (s.y + s.y2) / 2 - (s.x2 - s.x) * 0.15;
-            line(g, [s.x, s.y, mxx, myy, s.x2, s.y2], 5, '#fff7a8'); line(g, [s.x, s.y, mxx, myy, s.x2, s.y2], 2, '#f2b51d'); star(g, s.x2, s.y2, 7, '#fff27a', 0); g.globalAlpha = 1;
+            line(g, [s.x, s.y, mxx, myy, s.x2, s.y2], s.gold ? 7 : 5, '#fff7a8'); line(g, [s.x, s.y, mxx, myy, s.x2, s.y2], s.gold ? 3 : 2, s.gold ? GOLD : '#f2b51d'); star(g, s.x2, s.y2, s.gold ? 9 : 7, '#fff27a', 0); g.globalAlpha = 1;
           } else if (s.k === 'arc') {
             g.globalAlpha = 1 - kk; g.lineCap = 'round';
             g.beginPath(); g.arc(s.x, s.y, s.r * (0.55 + 0.45 * kk), s.a - 1.25 + kk * 0.5, s.a + 1.25); g.lineWidth = 12 * (1 - kk * 0.5); g.strokeStyle = '#fff6e2'; g.stroke();
             g.lineWidth = 3; g.strokeStyle = '#e3c58a'; g.stroke(); g.globalAlpha = 1;
           } else if (s.k === 'text') { g.globalAlpha = 1 - kk * kk; text(s.s, s.x, s.y - kk * 22, 18, s.col, 'center', 4); g.globalAlpha = 1; }
+        }
+      }
+      // the super-weapons that are drawn around the hero
+      function drawSupers() {
+        var i, E;
+        if (upLv('karuzela') && state !== 'down') {
+          var ps = carouselPos();
+          for (i = 0; i < ps.length; i++) { g.save(); g.translate(ps[i][0], ps[i][1]); g.rotate(R.orbA * 2); g.scale(1.2, 1.2); drawAcorn(g, true); g.restore(); }
+        }
+        if (upLv('traba') && R.traba) {
+          E = EVO.wir;
+          g.globalAlpha = 0.18; ell(g, R.traba.x, R.traba.y, E.pull * 0.75, E.pull * 0.3, '#b8935a', 0); g.globalAlpha = 1;
+          g.save(); g.translate(R.traba.x, R.traba.y + 8); drawWhirl(g, clock, E.rad * 1.15, '#f6d77a', '#b8860b'); g.restore();
+        }
+        if (upLv('wiatrak') && state !== 'down') {
+          E = EVO.ogon;
+          g.save(); g.translate(R.x, R.y - 8);
+          g.globalAlpha = 0.25; g.lineWidth = 2; g.strokeStyle = '#fff'; g.beginPath(); g.arc(0, 0, E.rad, 0, TAU); g.stroke(); g.globalAlpha = 1;
+          for (i = 0; i < E.blades; i++) {
+            g.save(); g.rotate(R.millA + i * TAU / E.blades);
+            g.globalAlpha = 0.35; g.beginPath(); g.arc(0, 0, E.rad * 0.8, -0.7, 0); g.lineWidth = 12; g.strokeStyle = '#fff6e2'; g.lineCap = 'round'; g.stroke(); g.globalAlpha = 1;
+            ell(g, E.rad * 0.9, 0, 12, 10, '#6b4a2e', 1.8);
+            ell(g, E.rad * 0.5, 0, E.rad * 0.4, 11, '#f0d5a0', 1.8);
+            g.restore();
+          }
+          ball(g, 0, 0, 5, GOLD, 1.6);
+          g.restore();
+        }
+        if (upLv('burza') && state !== 'down') {
+          for (i = 0; i < EVO.swietlik.flies; i++) {
+            var p = stormPos(i); g.save(); g.translate(p[0], p[1]); g.scale(1.25, 1.25);
+            g.globalAlpha = 0.4; ball(g, -3, 1, 11, GOLD, 0); g.globalAlpha = 1; drawFirefly(g, clock + i); g.restore();
+          }
         }
       }
       function drawIcon(c, id, size, t) {
@@ -1283,10 +1625,12 @@
         text('Poziom ' + R.lvl, 12, 56, 19, PURPLE, 'left', 4);
         // what we carry
         for (i = 0; i < R.order.length; i++) {
-          var x = 14 + (i % 8) * 25, y = 78 + Math.floor(i / 8) * 26;
-          ball(g, x + 10, y + 10, 11.5, 'rgba(255,255,255,.85)', 1.2);
+          var x = 14 + (i % 8) * 25, y = 78 + Math.floor(i / 8) * 26, evo = UPS[R.order[i]].evo;
+          if (evo) { ball(g, x + 10, y + 10, 12.5, GOLD, 1.2); ball(g, x + 10, y + 10, 9.8, '#fff3c4', 0); }   // a gold ring
+          else ball(g, x + 10, y + 10, 11.5, 'rgba(255,255,255,.85)', 1.2);
           g.save(); g.translate(x, y); drawIcon(g, R.order[i], 20, clock); g.restore();
-          text(String(R.ups[R.order[i]]), x + 19, y + 19, 12, INK, 'center', 3);
+          if (evo) star(g, x + 19, y + 18, 5, '#ffd23a', 1.2);
+          else text(String(R.ups[R.order[i]]), x + 19, y + 19, 12, INK, 'center', 3);
         }
         // time, bugs, pause
         var left = RUN_T - R.t;
@@ -1313,7 +1657,9 @@
         if (R.banner) {
           var bk = R.banner.t / R.banner.d;
           g.globalAlpha = clamp(Math.min(bk * 8, (1 - bk) * 4), 0, 1);
-          text(R.banner.text, LW / 2, LH * 0.24, Math.min(40, LW / 9), RED, 'center', 8);
+          var bs = Math.min(40, LW / 9); g.font = bs + 'px ' + FONT;
+          var bw2 = g.measureText(R.banner.text).width; if (bw2 > LW - 24) bs *= (LW - 24) / bw2;   // long names fit on a phone
+          text(R.banner.text, LW / 2, LH * 0.24, bs, R.banner.col, 'center', 8);
           g.globalAlpha = 1;
         }
         if (R.t < 6 && state === 'run') {
@@ -1422,23 +1768,54 @@
         state = 'run';
       }
 
-      function options() {
+      // the cards that can be drawn at random (not the super-weapons); w: a weapon or helper we have comes more often
+      function drawPool() {
         var pool = [];
         Object.keys(UPS).forEach(function (id) {
           var L = upLv(id);
-          if (L >= MAX_LV || (UPS[id].w && !L && weaponCount() >= MAX_WEAPONS)) return;
+          if (UPS[id].evo || L >= MAX_LV || (UPS[id].w && !L && weaponCount() >= MAX_WEAPONS)) return;
+          if (EVO[id] && upLv(EVO[id].id)) return;   // it has grown into its super-weapon already
           pool.push({ id: id, w: L ? 1.7 : 1 });
         });
-        var out = [];
-        while (out.length < 3 && pool.length) {
-          var sum = 0, i; pool.forEach(function (p) { sum += p.w; });
+        return pool;
+      }
+      // 3 cards: every super-weapon that can be taken comes first; avoid: the cards shown before "Inne karty"
+      function options(avoid) {
+        var out = evoReady().slice(0, 3), pool = drawPool(), first = pool;
+        if (avoid) { first = pool.filter(function (p) { return avoid.indexOf(p.id) < 0; }); pool = pool.filter(function (p) { return avoid.indexOf(p.id) >= 0; }); }
+        else pool = [];
+        while (out.length < 3 && (first.length || pool.length)) {
+          var from = first.length ? first : pool, sum = 0, i;
+          from.forEach(function (p) { sum += p.w; });
           var x = Math.random() * sum;
-          for (i = 0; i < pool.length - 1; i++) { x -= pool[i].w; if (x <= 0) break; }
-          out.push(pool.splice(i, 1)[0].id);
+          for (i = 0; i < from.length - 1; i++) { x -= from[i].w; if (x <= 0) break; }
+          out.push(from.splice(i, 1)[0].id);
         }
         if (!out.length) out.push('jagoda');
         return out;
       }
+      function canReroll() {
+        if (state !== 'choose' || !opts || opts[0] === 'jagoda' || R.rerolls <= 0) return false;
+        var free = opts.filter(function (id) { return !UPS[id].evo; }).length;   // the super-weapons stay
+        return free > 0 && drawPool().length > free;   // something else to draw
+      }
+      function reroll() {
+        if (!canReroll()) return false;
+        R.rerolls--; opts = options(opts); ctx.sfx('swap');
+        fillChoice();
+        return true;
+      }
+      // a small line on a card: "łączy się z: <icon> Budzik"
+      function hint(label, ids, sep) {
+        var h = mk('small', 'ob-hint', label);
+        ids.forEach(function (id, i) {
+          if (i) h.appendChild(document.createTextNode(sep || ','));
+          h.appendChild(iconCanvas([20, 20], function (c) { drawIcon(c, id, 20, 0); }));
+          h.appendChild(document.createTextNode(UPS[id].n));
+        });
+        return h;
+      }
+      var choiceBox = null, rerollBtn = null;
       function openChoice() {
         var why = R.pending.shift();
         state = 'choose'; joy.on = false; keys = {};
@@ -1447,20 +1824,37 @@
         opts = options();
         card.appendChild(mk('h2', '', why === 'gift' ? 'Prezent!' : 'Poziom ' + (R.lvl - R.pending.filter(function (p) { return p === 'lvl'; }).length) + '!'));
         card.appendChild(mk('p', 'mut', 'Wybierz jedno:'));
-        var box = mk('div', 'ob-opts');
+        choiceBox = mk('div', 'ob-opts');
+        card.appendChild(choiceBox);
+        rerollBtn = mk('button', 'ng-btn sec'); rerollBtn.type = 'button';
+        rerollBtn.onclick = reroll;
+        var row = mk('div', 'ob-row'); row.appendChild(rerollBtn); card.appendChild(row);
+        fillChoice();
+      }
+      function fillChoice() {
+        choiceBox.innerHTML = '';
         opts.forEach(function (id, i) {
-          var L = id === 'jagoda' ? 0 : upLv(id), U = UPS[id], b = mk('button', 'ob-opt');
+          var L = id === 'jagoda' ? 0 : upLv(id), U = UPS[id], E = U && U.evo ? EVO[U.evo] : null, b = mk('button', 'ob-opt' + (E ? ' evo' : ''));
           b.type = 'button';
           b.appendChild(iconCanvas([56, 56], function (c) { drawIcon(c, id, 56, 0); }));
           var tx = mk('div'), nm = mk('b', '', id === 'jagoda' ? 'Jagoda' : U.n);
-          if (id !== 'jagoda') { var tag = mk('i', L ? '' : 'new', L ? 'poziom ' + (L + 1) : 'nowe'); nm.appendChild(tag); }
+          if (E) nm.insertBefore(mk('i', 'gold', 'SUPER!'), nm.firstChild);
+          else if (id !== 'jagoda') nm.appendChild(mk('i', L ? '' : 'new', L ? 'poziom ' + (L + 1) : 'nowe'));
           tx.appendChild(nm);
-          tx.appendChild(mk('span', '', id === 'jagoda' ? 'Przywraca trochę zdrowia' : U.w ? U.say[L] : U.say));
+          tx.appendChild(mk('span', '', id === 'jagoda' ? 'Przywraca trochę zdrowia' : U.w ? U.say[E ? 0 : L] : U.say));
+          // hints, so the pairs can be found: weapon -> its helper, helper -> the weapons we have that it grows
+          if (E) tx.appendChild(hint('', [U.evo, E.need], ' +'));
+          else if (U && U.w && EVO[id]) tx.appendChild(hint('łączy się z:', [EVO[id].need]));
+          else if (U && !U.w) {
+            var mine = R.order.filter(function (w) { return EVO[w] && EVO[w].need === id; });
+            if (mine.length) tx.appendChild(hint('pomaga:', mine));
+          }
           b.appendChild(tx);
           b.onclick = function () { choose(i); };
-          box.appendChild(b);
+          choiceBox.appendChild(b);
         });
-        card.appendChild(box);
+        rerollBtn.textContent = '🔄 Inne karty (' + R.rerolls + ')';
+        rerollBtn.style.display = canReroll() ? '' : 'none';
       }
       function choose(i) {
         if (state !== 'choose' || !opts || !opts[i]) return;
@@ -1478,10 +1872,25 @@
         R.order.forEach(function (id) {
           var sp = mk('span');
           sp.appendChild(iconCanvas([28, 28], function (c) { drawIcon(c, id, 28, 0); }));
-          sp.appendChild(document.createTextNode(UPS[id].n + ' ' + R.ups[id]));
+          sp.appendChild(document.createTextNode(UPS[id].n + (UPS[id].evo ? ' ✨' : ' ' + R.ups[id])));
           have.appendChild(sp);
         });
         card.appendChild(have);
+        // the super-weapon pairs of the weapons we have: weapon (level/5) + helper = super-weapon
+        var pairs = R.order.filter(function (id) { return EVO[id]; });
+        if (pairs.length) {
+          card.appendChild(mk('p', 'mut', 'Super-bronie: broń na poziomie 5 + pomocnik'));
+          var pb = mk('div', 'ob-pairs');
+          pairs.forEach(function (w) {
+            var E = EVO[w], row = mk('span', upLv(w) >= MAX_LV && upLv(E.need) ? 'ready' : '');
+            function ic(id, dim) { var c = iconCanvas([26, 26], function (c2) { drawIcon(c2, id, 26, 0); }); if (dim) c.className = 'dim'; row.appendChild(c); }
+            ic(w); row.appendChild(document.createTextNode(upLv(w) + '/' + MAX_LV + ' +'));
+            ic(E.need, !upLv(E.need)); row.appendChild(document.createTextNode('='));
+            ic(E.id, !(upLv(w) >= MAX_LV && upLv(E.need))); row.appendChild(mk('b', '', E.n));
+            pb.appendChild(row);
+          });
+          card.appendChild(pb);
+        }
         var go = mk('button', 'ng-btn', 'Graj dalej'); go.type = 'button';
         go.onclick = function () { closeOverlay(); state = 'run'; };
         card.appendChild(go);
@@ -1502,6 +1911,7 @@
         ctx.stat('mins', Math.floor(sec / 60), 'max');
         ctx.stat('lvl', R.lvl, 'max');
         if (R.lvl >= 15) ctx.sticker('lvl15');
+        if (R.evos) { ctx.stat('evos', R.evos); ctx.sticker('super'); }
         if (R.won) { ctx.stat('wins', 1); ctx.stat('arenas', wonCount(), 'max'); ctx.sticker(a.boss); }
         var fresh = HEROES.filter(function (h) { return heroOpen(h) && before.indexOf(h.id) < 0; });
         fresh.forEach(function (h) { ctx.sticker(h.id); });
@@ -1538,6 +1948,7 @@
       function onUp(e) { if (e.pointerId === joy.id) joy.on = false; }
       function onKey(e) {
         if (state === 'choose' && /^(Digit|Numpad)[1-3]$/.test(e.code)) { choose(+e.code.slice(-1) - 1); return; }
+        if (state === 'choose' && e.code === 'KeyR') { reroll(); return; }
         if (state !== 'run') return;
         if (e.code === 'Escape' || e.code === 'KeyP') { openPause(); return; }
         if (/^(Arrow|Key[WASD]$)/.test(e.code)) { keys[e.code] = true; e.preventDefault(); }
@@ -1575,7 +1986,18 @@
         start: function (hero, arena) { if (hero) save.hero = hero; if (arena != null) save.arena = arena; start(); },
         speed: function (k) { timeScale = k == null ? 1 : k; }, god: function (on) { god = on !== false; },
         move: function (x, y) { dbgMove = x == null ? null : [x, y]; }, opts: function () { return opts; }, pick: choose,
-        step: function (sec) { for (var t = 0; t < sec; t += 0.025) update(0.025); draw(); }
+        step: function (sec) { for (var t = 0; t < sec; t += 0.025) update(0.025); draw(); },
+        // set a card's level directly (a super-weapon takes its weapon's place); lvl 0 takes it away
+        give: function (id, lvl) {
+          if (!R || !UPS[id]) return false;
+          lvl = lvl == null ? 1 : lvl | 0;
+          if (lvl <= 0) { delete R.ups[id]; R.order = R.order.filter(function (x) { return x !== id; }); }
+          else if (UPS[id].evo) { if (!R.ups[id]) evolve(id); }
+          else { if (!R.ups[id]) { R.order.push(id); R.cd[id] = 0.3; } R.ups[id] = Math.min(MAX_LV, lvl); }
+          recalc(); R.hp = Math.min(R.hp, R.maxHp);
+          return true;
+        },
+        reroll: reroll, evo: function () { return EVO; }
       };
 
       return {
