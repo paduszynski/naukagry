@@ -73,20 +73,29 @@
     '<path d="M98 26 L104 42 L110 26 Z" fill="#e0a55a"' + D + '/><path d="M100 30 l8 0 M101.5 34 l5 0" stroke="#b07a35" stroke-width="1"/>' +
     '<circle cx="104" cy="20" r="7" fill="' + PK + '"' + D + '/><circle cx="104" cy="12" r="2.2" fill="' + R + '"' + D + '/>';
 
-  var ogrodek = sh(58, 28) + sh(101, 8) +
-    // Farma: a russet hen (side view facing right), a fresh egg on the ground as the prop
-    '<path d="M50 54 v6 M62 54 v6 M46 60 h8 M58 60 h8" fill="none" stroke="' + INK + '" stroke-width="4.5" stroke-linecap="round"/>' +
-    '<path d="M50 54 v6 M62 54 v6 M46 60 h8 M58 60 h8" fill="none" stroke="#f2a01d" stroke-width="2" stroke-linecap="round"/>' +
-    '<path d="M36 36 L22 14 Q30 14 34 20 L33 10 Q41 14 42 24 L46 16 Q50 22 48 32 Z" fill="#c06a2c"' + O + '/>' +
-    '<path d="M30 38 Q32 28 46 28 L68 30 Q74 22 72 16 L86 22 Q88 34 82 44 Q74 56 56 56 Q34 56 30 38 Z" fill="#e08a45"' + O + '/>' +
-    '<path d="M40 38 Q50 32 64 38 Q60 48 48 48 Q41 46 40 38 Z" fill="#c06a2c"' + D + '/>' +
-    '<path d="M46 40 q6 3 12 0 M47 44 q5 2 9 0" fill="none"' + D + '/>' +
-    '<path d="M71 12 Q71 6 75 7 Q77 2 81 5 Q85 3 85 9 Q88 10 86 14 Z" fill="' + R + '"' + O + '/>' +
-    '<circle cx="79" cy="19" r="9" fill="#e08a45"' + O + '/>' +
-    '<path d="M87 16 L95 19.5 L87 23 Z" fill="' + Y + '"' + D + '/>' +
-    '<path d="M86 23 Q90 24 89 29 Q85 30 84 25 Z" fill="' + R + '"' + D + '/>' +
-    eye(81, 17) +
-    '<path d="M70 32 Q76 34 80 30" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".55"/>' +
+  // Farma: a russet hen like the game's (NG.farma.kury.drawHen: one thick ink silhouette, tail fan, comb, wattle,
+  // the pets' eye and blush), side view facing right, in the hen's own units (feet at 0,0); a fresh egg as the prop
+  var HEN_BODY = 'M6 -41 C16 -41 23 -35 22 -26 C21 -14 11 -9 0 -9 C-13 -9 -22 -14 -24 -23 C-26 -32 -24 -39 -18 -41 C-10 -43.5 -2 -41.5 6 -41 Z';
+  var HEN_NECK = 'M-4 -41.6 C2 -42 4.4 -45.8 7.4 -49.8 L20.6 -40.2 Q15.7 -35.4 20 -29 L4 -30 Z';
+  var HEN_LEGS = 'M-8 -13 Q-8.8 -6 -8 -1 M-8 -1 l4.6 -2 M-8 -1 l6 .1 M-8 -1 l4.5 2.2 M1 -13 Q.2 -6 1 -1 M1 -1 l4.6 -2 M1 -1 l6 .1 M1 -1 l4.5 2.2';
+  function henFeather(a, l, c) {
+    return '<path transform="translate(-18 -34) rotate(' + a + ')" d="M-5 3 C-9.5 ' + (-l * 0.45) + ' -5.5 ' + (-l) + ' 0 ' + (-l) + ' C5.5 ' + (-l) + ' 9.5 ' + (-l * 0.45) + ' 5 3 Z" fill="' + c + '" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/>';
+  }
+  var ogrodek = sh(56, 26) + sh(101, 8) +
+    '<g transform="translate(56 60) scale(.86)" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="' + HEN_LEGS + '" fill="none" stroke="' + INK + '" stroke-width="5.6"/><path d="' + HEN_LEGS + '" fill="none" stroke="#f2a01d" stroke-width="2.6"/>' +
+    henFeather(-7, 21, '#a8572a') + henFeather(-35.5, 21, '#c06a2c') + henFeather(-64, 18, '#e08a45') +
+    '<g transform="translate(14 -45)" fill="' + R + '" stroke="' + INK + '" stroke-width="2"><circle cx="-5.5" cy="-8.5" r="4"/><circle cx="0" cy="-12" r="4.8"/><circle cx="5.6" cy="-9.5" r="4"/></g>' +
+    '<g fill="none" stroke="' + INK + '" stroke-width="4.2"><path d="' + HEN_BODY + '"/><path d="' + HEN_NECK + '"/><circle cx="14" cy="-45" r="10.5"/></g>' +
+    '<g fill="#e08a45"><path d="' + HEN_BODY + '"/><path d="' + HEN_NECK + '"/><circle cx="14" cy="-45" r="10.5"/></g>' +
+    '<path d="M9 -31 C3 -36.5 -12 -35.5 -18 -28 Q-20 -21.5 -15 -21 Q-12.5 -17 -8 -18 Q-4.5 -15 -.5 -17 Q5 -17.5 8.5 -21.5 C12 -25 12 -29 9 -31 Z" fill="#c06a2c" stroke="' + INK + '" stroke-width="2.2"/>' +
+    '<path d="M-12 -24.5 Q-4 -23 4 -25 M-7 -30 Q0 -29.5 6 -29" fill="none" stroke="' + INK + '" stroke-width="1.4" opacity=".4"/>' +
+    '<g transform="translate(14 -45)">' +
+    '<path d="M7.6 3.2 C6.2 8 8 11 10 10.6 C12 10.2 12 6.2 11 3.2 Z" fill="' + R + '" stroke="' + INK + '" stroke-width="1.8"/>' +
+    '<path d="M9 -3.6 Q13.5 -3.6 17 .4 Q13.5 3.4 9.3 3.4 Q10.6 0 9 -3.6 Z" fill="#f5b335" stroke="' + INK + '" stroke-width="1.8"/>' +
+    '<circle cx="1.5" cy="4" r="2.6" fill="#ff788c" opacity=".45"/>' +
+    '<circle cx="3.4" cy="-2.4" r="3" fill="' + INK + '"/><circle cx="4.3" cy="-3.45" r="1.1" fill="#fff"/><circle cx="2.4" cy="-1.35" r=".45" fill="#fff"/>' +
+    '</g></g>' +
     '<ellipse cx="101" cy="52" rx="6" ry="8" fill="#fff8ea"' + O + '/>' +
     '<path d="M98 48 Q99 45.5 101 45" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>';
 
@@ -318,6 +327,19 @@
       var p = petImg('jez', 14, 6, 80, 54, { eye: 'open', mouth: 'smile', t: 0.5, legs: 1.2 });
       return p && sh(54, 30) + '<path d="M6 34 h10 M3 42 h12 M7 50 h8" stroke="' + INK + '" stroke-width="2.5" stroke-linecap="round" opacity=".35"/>' + p +
         '<circle cx="106" cy="22" r="7" fill="' + R + '"' + O + '/><path d="M106 15 q1 -4 4 -5" fill="none"' + D + '/><path d="M107 13 q5 -3 7 1 q-5 2 -7 -1 z" fill="' + G + '"' + D + '/>';
+    },
+    ogrodek: function () {
+      // the Farma hen drawn by the game itself (a russet one), with the egg of the hand-drawn picture
+      var K = window.NG && NG.farma && NG.farma.kury;
+      if (!K || !K.drawHen) return '';
+      // the hen is about 68 wide (tail -35 .. beak 32) and 64 tall (comb -62 .. toes 2) in its own units, plus the ink
+      var p = canvasImg('hen', 20, 2, 74, 60, function (g, w, h) {
+        var s = Math.min(w / 70, h / 68);
+        g.translate(w / 2 + 1.5 * s, h - 2 * s); g.scale(s, s); K.drawHen(g, { c: 1 });
+      });
+      return p && sh(56, 26) + sh(101, 8) + p +
+        '<ellipse cx="101" cy="52" rx="6" ry="8" fill="#fff8ea"' + O + '/>' +
+        '<path d="M98 48 Q99 45.5 101 45" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>';
     },
     sciezki: function () {
       var p = runnerImg('fenek', 34, 6, 52, 58);

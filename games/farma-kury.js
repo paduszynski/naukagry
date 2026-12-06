@@ -20,10 +20,10 @@
   var COOP_CAP = [2, 4, 6], COOP_PRICE = [300, 700], COOP_LV = [1, 4];
   var EGG_EVERY = 4 * HOUR, EGG_SOON = 0.5 * HOUR, NEST_CAP = 2, TROUGH_CAP = 6;
   var HEN_COLS = [
-    { n: 'biała', b: '#fff8ea', w: '#eadcc2' },
-    { n: 'ruda', b: '#e08a45', w: '#c06a2c' },
-    { n: 'nakrapiana', b: '#8b93a7', w: '#6b7389', dots: 1 },
-    { n: 'złocista', b: '#f4c64a', w: '#d9a21f' }
+    { n: 'biała', b: '#fffaf0', w: '#ece1cb', t: '#ddd0b6', sh: '#f1e8d6' },
+    { n: 'ruda', b: '#e08a45', w: '#c06a2c', t: '#a8572a', sh: '#d17a39' },
+    { n: 'nakrapiana', b: '#8b93a7', w: '#6b7389', t: '#5b6278', sh: '#7d859b', dots: 1 },
+    { n: 'złocista', b: '#f4c64a', w: '#dba629', t: '#c98f1c', sh: '#e8b83d' }
   ];
   var HEN_NAMES = ['Kokoszka', 'Czubatka', 'Pestka', 'Ziutka', 'Perełka', 'Gdaczka', 'Puszka', 'Klusia', 'Nutka', 'Kropka', 'Iskierka', 'Zuzia'];
 
@@ -98,44 +98,114 @@
   }
   function eggsWaiting(st) { var n = 0; st.farm.hens.forEach(function (h) { n += h.nb + h.nf; }); return n; }
 
-  // ---------- drawings (units: a hen is ~56 tall and ~64 long, feet at 0,0, facing right) ----------
+  // ---------- drawings (units: a hen is ~62 tall and ~66 long, feet at 0,0, facing right) ----------
   function ink(g, w) { g.lineWidth = w || 2.5; g.strokeStyle = INK; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
   function ell(g, x, y, rx, ry, rot, fill, w) { g.beginPath(); g.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); if (fill) { g.fillStyle = fill; g.fill(); } if (w !== 0) ink(g, w); }
   function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  // The hen is drawn like the Zwierzątko pets and the cow (farma-krowa.js): one thick ink silhouette (body + neck +
+  // head) under the fills, legs = an ink stroke under a colour stroke with the far leg darker, the pets' eye with a
+  // highlight and a blush. When she pecks, the body tips forward and the head swings down along an arc.
+  var HEN_LEG = '#f2a01d', HEN_LEG_FAR = '#d3831a', HEN_COMB = '#e2533f', HEN_BEAK = '#f5b335', HEN_HR = 10.5;
+  // the body: a plump drop, round breast in front, the back rising a little towards the tail
+  function henBody(g) {
+    g.moveTo(6, -41); g.bezierCurveTo(16, -41, 23, -35, 22, -26); g.bezierCurveTo(21, -14, 11, -9, 0, -9);
+    g.bezierCurveTo(-13, -9, -22, -14, -24, -23); g.bezierCurveTo(-26, -32, -24, -39, -18, -41); g.bezierCurveTo(-10, -43.5, -2, -41.5, 6, -41); g.closePath();
+  }
+  function henHead(g) { g.moveTo(HEN_HR, 0); g.arc(0, 0, HEN_HR, 0, Math.PI * 2); }
+  // where the head is (in the body's frame): pk 0 = up, 1 = beak at the ground
+  function henPose(pk) {
+    var e = pk * pk * (3 - 2 * pk);
+    return { tilt: 0.22 * e, hx: 13 + 12 * e + Math.sin(Math.PI * e) * 3, hy: -45 + 23.5 * e, rot: 1.0 * e };
+  }
+  // the neck from the shoulders to the head: the back line leaves the back smoothly, the throat runs into the breast
+  function henNeck(g, P, hx) {
+    var nx = 6, ny = -34, dx = hx - nx, dy = P.hy - ny, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, px = -uy, py = ux, r = HEN_HR * 0.78;
+    var bx = hx - px * r, by = P.hy - py * r;
+    g.moveTo(-4, -41.6); g.bezierCurveTo(2, -42, bx - ux * 5, by - uy * 5, bx, by);
+    g.lineTo(hx + px * r, P.hy + py * r);
+    g.quadraticCurveTo((nx + hx) / 2 + px * 7, (ny + P.hy) / 2 + py * 7, 20, -29);
+    g.lineTo(4, -30); g.closePath();
+  }
+  // a pet-style leg from the body down to the foot (fx, 0), with three toes fanned forward
+  function henLeg(g, x0, fx, col) {
+    var TOES = [[-0.42, 5], [0.02, 6], [0.46, 5]];
+    function leg() { g.beginPath(); g.moveTo(x0, -13); g.quadraticCurveTo((x0 + fx) / 2 - 0.8, -6, fx, -1); }
+    function toes() { g.beginPath(); TOES.forEach(function (T) { g.moveTo(fx, -1); g.lineTo(fx + Math.cos(T[0]) * T[1], -1 + Math.sin(T[0]) * T[1]); }); }
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    leg(); g.lineWidth = 6.2; g.strokeStyle = INK; g.stroke();
+    toes(); g.lineWidth = 5.2; g.stroke();
+    leg(); g.lineWidth = 3.2; g.strokeStyle = col; g.stroke();
+    toes(); g.lineWidth = 2.2; g.stroke();
+  }
   // o: { c: colour index, peck 0..1, step (leg phase), blink, sit, happy }
   function drawHen(g, o) {
-    var C = HEN_COLS[o.c | 0] || HEN_COLS[0], peck = o.peck || 0, st = o.step || 0;
-    if (!o.sit) {
-      var a = Math.sin(st) * 4;
-      [[-5, a], [5, -a]].forEach(function (L, i) {
-        g.beginPath(); g.moveTo(L[0], -13); g.lineTo(L[0] + L[1] * 0.6, -6); g.lineTo(L[0] + L[1], 0);
-        g.lineWidth = 5.5; g.strokeStyle = INK; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
-        g.lineWidth = 2.8; g.strokeStyle = i ? '#f2a01d' : '#e08a14'; g.stroke();
-        g.beginPath(); g.moveTo(L[0] + L[1] - 3, 0); g.lineTo(L[0] + L[1] + 5, 0); g.lineWidth = 2.2; g.strokeStyle = INK; g.stroke();
-      });
+    o = o || {};
+    var C = HEN_COLS[o.c | 0] || HEN_COLS[0], st = o.step || 0, P = henPose(clamp(o.peck || 0, 0, 1)), sit = !!o.sit;
+    var sw = Math.sin(st) * 3.5, bob = sit ? 0 : -Math.abs(Math.cos(st)) * 1.2, hx = P.hx + (sit ? 0 : Math.cos(st) * 1.2);
+    function HT() { g.translate(hx, P.hy); g.rotate(P.rot); }
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    // legs: the far one darker, both under the body
+    if (!sit) { henLeg(g, -8, -8 - sw, HEN_LEG_FAR); henLeg(g, 1, 1 + sw, HEN_LEG); }
+    g.save();
+    // sitting (on the nest): the body sinks down to the ground; pecking: it tips forward around the hips
+    g.translate(0, (sit ? 9 : 0) + bob);
+    g.translate(0, -12); g.rotate(P.tilt); g.translate(0, 12);
+    // a soft tail fan rising behind the rump: three round feathers, the front one in the body colour
+    [[-0.12, 21, C.t], [-0.62, 21, C.w], [-1.12, 18, C.b]].forEach(function (f) {
+      var L = f[1];
+      g.save(); g.translate(-18, -34); g.rotate(f[0]);
+      g.beginPath(); g.moveTo(-5, 3); g.bezierCurveTo(-9.5, -L * 0.45, -5.5, -L, 0, -L); g.bezierCurveTo(5.5, -L, 9.5, -L * 0.45, 5, 3); g.closePath();
+      g.fillStyle = f[2]; g.fill(); ink(g, 2.2);
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(0.8, -L * 0.5, 0, -L * 0.75); g.lineWidth = 1.3; g.strokeStyle = 'rgba(29,47,111,.3)'; g.stroke();
+      g.restore();
+    });
+    // the comb behind the head (the head covers its base)
+    g.save(); HT();
+    g.beginPath(); g.arc(-5.5, -8.5, 4, 0, Math.PI * 2); g.moveTo(4.8, -12); g.arc(0, -12, 4.8, 0, Math.PI * 2); g.moveTo(9.6, -9.5); g.arc(5.6, -9.5, 4, 0, Math.PI * 2);
+    g.fillStyle = HEN_COMB; g.fill(); ink(g, 2);
+    g.restore();
+    // one silhouette: stroke the union of body + neck + head thick, then fill the parts
+    g.beginPath(); henBody(g); henNeck(g, P, hx); g.save(); HT(); henHead(g); g.restore();
+    g.lineWidth = 4.2; g.strokeStyle = INK; g.stroke();
+    g.beginPath(); henBody(g); g.fillStyle = C.b; g.fill();
+    g.beginPath(); henNeck(g, P, hx); g.fill();
+    // a soft shade under the belly and the speckles, clipped to the body
+    g.save(); g.beginPath(); henBody(g); g.clip();
+    g.beginPath(); g.ellipse(-1, -9, 26, 7.5, -0.08, 0, Math.PI * 2); g.fillStyle = C.sh; g.fill();
+    if (C.dots) {
+      g.fillStyle = 'rgba(255,255,255,.8)';
+      [[-17, -34], [-9, -38], [-21, -25], [-12, -14], [3, -13], [13, -18], [16, -27], [8, -36], [-4, -33]].forEach(function (d) { g.beginPath(); g.ellipse(d[0], d[1], 1.7, 1.3, 0.4, 0, Math.PI * 2); g.fill(); });
     }
-    var by = o.sit ? 8 : 0;
-    g.save(); g.translate(0, by);
-    // tail feathers
-    [[-26, -40, -0.7], [-29, -33, -0.25], [-27, -27, 0.2]].forEach(function (f) { ell(g, f[0], f[1], 6, 13, f[2], C.w, 2.2); });
-    // body
-    g.beginPath(); g.moveTo(-24, -30); g.quadraticCurveTo(-26, -8, -4, -9); g.quadraticCurveTo(16, -9, 20, -24); g.quadraticCurveTo(22, -36, 10, -38); g.quadraticCurveTo(-10, -40, -24, -30); g.closePath();
-    g.fillStyle = C.b; g.fill(); ink(g);
-    if (C.dots) { g.fillStyle = '#fff'; [[-14, -26], [-6, -18], [2, -28], [8, -16], [-16, -16], [12, -26]].forEach(function (d) { g.beginPath(); g.arc(d[0], d[1], 1.6, 0, 7); g.fill(); }); }
-    // wing
-    g.beginPath(); g.moveTo(-14, -26); g.quadraticCurveTo(-2, -32, 8, -24); g.quadraticCurveTo(2, -14, -12, -16); g.quadraticCurveTo(-18, -20, -14, -26); g.closePath();
-    g.fillStyle = C.w; g.fill(); ink(g, 2);
-    g.beginPath(); g.moveTo(-10, -21); g.quadraticCurveTo(-2, -24, 4, -21); g.lineWidth = 1.4; g.strokeStyle = 'rgba(29,47,111,.45)'; g.stroke();
-    // head (pecks down and forward around the neck)
-    g.save(); g.translate(10, -30); g.rotate(peck * 1.05); g.translate(-10, 30);
-    g.beginPath(); g.moveTo(4, -32); g.quadraticCurveTo(8, -44, 16, -46); g.lineTo(22, -38); g.quadraticCurveTo(18, -30, 16, -24); g.closePath(); g.fillStyle = C.b; g.fill();
-    [[11, -53, 3.8], [15.5, -55.5, 4.2], [20, -53, 3.6]].forEach(function (c) { ell(g, c[0], c[1], c[2], c[2], 0, '#e2533f', 2); });
-    ell(g, 16, -44, 9.5, 9, 0, C.b, 2.5);
-    g.beginPath(); g.moveTo(24, -47); g.lineTo(32, -43.5); g.lineTo(24, -40); g.closePath(); g.fillStyle = '#f2b51d'; g.fill(); ink(g, 2);
-    ell(g, 23.5, -36.5, 2.6, 4, 0, '#e2533f', 1.8);
-    if (o.blink) { g.beginPath(); g.moveTo(17, -46); g.quadraticCurveTo(19, -44.5, 21, -46); ink(g, 1.6); }
-    else { g.beginPath(); g.arc(19, -46, 1.9, 0, 7); g.fillStyle = INK; g.fill(); g.beginPath(); g.arc(19.6, -46.7, 0.6, 0, 7); g.fillStyle = '#fff'; g.fill(); }
-    if (o.happy) { g.fillStyle = 'rgba(240,110,130,.5)'; g.beginPath(); g.arc(15, -41, 2, 0, 7); g.fill(); }
+    g.restore();
+    // the wing: a rounded leaf with a scalloped edge and a few feather lines; it lifts when she is happy
+    g.save(); g.translate(8, -30); g.rotate(o.happy ? 0.38 : 0); g.translate(-8, 30);
+    g.beginPath(); g.moveTo(9, -31); g.bezierCurveTo(3, -36.5, -12, -35.5, -18, -28);
+    g.quadraticCurveTo(-20, -21.5, -15, -21); g.quadraticCurveTo(-12.5, -17, -8, -18); g.quadraticCurveTo(-4.5, -15, -0.5, -17); g.quadraticCurveTo(5, -17.5, 8.5, -21.5);
+    g.bezierCurveTo(12, -25, 12, -29, 9, -31); g.closePath();
+    g.fillStyle = C.w; g.fill(); ink(g, 2.2);
+    g.beginPath(); g.moveTo(-12, -24.5); g.quadraticCurveTo(-4, -23, 4, -25); g.moveTo(-7, -30); g.quadraticCurveTo(0, -29.5, 6, -29);
+    g.lineWidth = 1.4; g.strokeStyle = 'rgba(29,47,111,.4)'; g.stroke();
+    g.restore();
+    // the head
+    g.save(); HT();
+    g.beginPath(); henHead(g); g.fillStyle = C.b; g.fill();
+    if (C.dots) { g.fillStyle = 'rgba(255,255,255,.8)'; [[-6, -2], [-3.5, 5.5]].forEach(function (d) { g.beginPath(); g.ellipse(d[0], d[1], 1.5, 1.1, 0.4, 0, Math.PI * 2); g.fill(); }); }
+    // the wattle under the beak, then the beak
+    g.beginPath(); g.moveTo(7.6, 3.2); g.bezierCurveTo(6.2, 8, 8, 11, 10, 10.6); g.bezierCurveTo(12, 10.2, 12, 6.2, 11, 3.2); g.closePath();
+    g.fillStyle = HEN_COMB; g.fill(); ink(g, 1.8);
+    g.beginPath(); g.moveTo(9, -3.6); g.quadraticCurveTo(13.5, -3.6, 17, 0.4); g.quadraticCurveTo(13.5, 3.4, 9.3, 3.4); g.quadraticCurveTo(10.6, 0, 9, -3.6); g.closePath();
+    g.fillStyle = HEN_BEAK; g.fill(); ink(g, 1.8);
+    g.beginPath(); g.moveTo(10.8, 0.6); g.lineTo(14.4, 0.8); g.lineWidth = 1.1; g.strokeStyle = 'rgba(29,47,111,.55)'; g.stroke();
+    // blush, the pets' eye with a highlight (happy: smiling closed eyes)
+    g.beginPath(); g.arc(1.5, 4, 2.6, 0, Math.PI * 2); g.fillStyle = 'rgba(255,120,140,' + (o.happy ? 0.6 : 0.38) + ')'; g.fill();
+    var ex = 3.4, ey = -2.4, er = 3;
+    if (o.happy && !o.blink) { g.beginPath(); g.moveTo(ex - er * 0.95, ey + er * 0.35); g.quadraticCurveTo(ex, ey - er * 1.25, ex + er * 0.95, ey + er * 0.35); ink(g, 2); }
+    else if (o.blink) { g.beginPath(); g.moveTo(ex - er * 0.95, ey); g.quadraticCurveTo(ex, ey + er * 0.6, ex + er * 0.95, ey); ink(g, 2); }
+    else {
+      g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
+      g.beginPath(); g.arc(ex + er * 0.3, ey - er * 0.35, er * 0.36, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+      g.beginPath(); g.arc(ex - er * 0.32, ey + er * 0.35, er * 0.15, 0, Math.PI * 2); g.fill();
+    }
     g.restore();
     g.restore();
   }
@@ -469,7 +539,7 @@
           g.restore();
           // hungry: a little cloud with grain
           if (!n2(F.trough) && h.nb + h.nf < NEST_CAP) {
-            var bx = p.x + 18 * kk * p.face, by = p.y - 74 * kk + Math.sin(t * 2 + h.id) * 2;
+            var bx = p.x + 18 * kk * p.face, by = p.y - 84 * kk + Math.sin(t * 2 + h.id) * 2;
             g.beginPath(); g.arc(bx, by, 13 * kk, 0, 7); g.fillStyle = '#fff'; g.fill(); ink(g, 2);
             wheatEar(g, bx, by + 6 * kk, 0.55 * kk);
           }
