@@ -23,9 +23,13 @@
  * touchable in the decorating mode. Pets use things a little: they sleep in a pet bed, cats scratch the post, others
  * visit toys, the tent, the rocking horse... Toys (TOY_K) are picked up, tossed, chased and left somewhere new.
  * The house (WORLD = 4): Salon | the pets' room | Łazienka | Sypialnia. The Sypialnia is the old Pokoik game: its save
- * (naukagry.pokoik) is imported once into save.deco (importPokoik, save.deco.pk). Only the salon has fixed things;
- * the bathroom's tub, sink, mat, mirror, towel and shower are movable things (DECO_BATH, save.deco.bath), and the
- * bath follows the tub wherever it stands.
+ * (naukagry.pokoik) is imported once into save.deco (importPokoik, save.deco.pk). Nothing in the house is fixed:
+ * the bathroom's tub, sink, mat, mirror, towel and shower (DECO_BATH, save.deco.bath, 2.40) and the salon's sofa,
+ * floor lamp, picture, shelf and rug (DECO_SALON, save.deco.salon, 2.44) are movable things; the bath follows the
+ * tub and a tap on a sofa sends the pet onto it, wherever they stand.
+ * All together (2.44): a group dinner (the Jedzenie sheet's "Wszyscy" switch), a group bath (the Kąpiel button asks
+ * when two or more pets need one) and a group game (Pociąg zwierzaków); every pet gets the same care as alone (the
+ * same love and growth caps), food costs the same per pet, only the shared steps are done once.
  * Love (serduszka, 0-5 per pet, LOVE_*): from attentive daily care and learning; each heart unlocks something new.
  * Logical coordinates: 1 unit = S css px, a portrait phone is ~400 units wide.
  */
@@ -37,6 +41,15 @@
   var FONT = '"Patrick Hand", "Comic Sans MS", cursive';
   var GAME_PRICE = 30, BASKET = 3, MIN_NEED = 5, ROUNDS = 5;
   var ADOPT_PRICE = 50, SLOT_PRICE = [0, 100, 150, 200], MAX_PETS = 30;
+  // all together (the awake pets at home, at most GRP_MAX): a group dinner, a group bath and a group game.
+  // FULL: a need this high is full (that pet is left out). Dinner: the pets walk to their bowls (at most MEAL_GATHER s),
+  // the food lands MEAL_STAGGER s apart, then they say thanks one after another (MEAL_THANKS s each).
+  // Group bath: less mud, foam and drops per pet than alone (GRP_MUD = base + dirt * k), one shower and one towel for
+  // everyone, then they shake one after another. A group game costs GROUP_PRICE + GROUP_PRICE_ADD for each further pet
+  // and gives every pet GRP_FUN[0] + GRP_FUN[1] * result of "humor" (a single game: 25 + 45 * result).
+  var FULL = 95, GRP_MAX = 4, MEAL_GATHER = 3.5, MEAL_STAGGER = 0.25, MEAL_THANKS = 1.1;
+  var GRP_MUD = [2, 3], GRP_FOAM = 4, GRP_WET = 3, GRP_SHAKE_GAP = 0.25;
+  var GROUP_PRICE = 30, GROUP_PRICE_ADD = 10, GRP_FUN = [20, 40], POCIAG_TIME = 40, POCIAG_LEAD = 10;
   var NEEDS = ['food', 'fun', 'clean', 'sleep'];
   var RATES = { food: 2, fun: 2.5, clean: 1.5, sleep: 2 };   // points lost per hour (100 = full)
   var SLEEP_GAIN_H = 60, SLEEP_GAIN_S = 4;                  // asleep: per hour while away, per second on screen
@@ -1342,6 +1355,8 @@
     { k: 'wheel',   n: 'Kołowrotek',          sub: 'Stukaj w rytm, żeby biec szybko!' }
   ];
   var MINI_BY = {}; MINI.forEach(function (m) { MINI_BY[m.k] = m; });
+  var GROUP_MINI = [{ k: 'pociag', n: 'Pociąg zwierzaków', sub: 'Prowadź pociąg palcem i zbieraj nutki!' }];
+  function groupPrice(n) { return GROUP_PRICE + GROUP_PRICE_ADD * Math.max(0, n - 1); }
   var SURPRISES = [
     { k: 'biedronka', n: 'biedronka' }, { k: 'zoladz', n: 'żołądź' }, { k: 'slimak', n: 'ślimak' },
     { k: 'szyszka', n: 'szyszka' }, { k: 'grzybek', n: 'grzybek' }, { k: 'jablko', n: 'jabłko' }
@@ -1822,6 +1837,68 @@
         g.beginPath(); g.moveTo(0, 0); g.lineTo(0, t + 24); g.quadraticCurveTo(0, t + 6, -18, t + 6); g.lineWidth = 5; g.strokeStyle = '#9aa6c4'; g.stroke();
         g.beginPath(); g.moveTo(-14, t); g.lineTo(-30, t + 14); g.lineTo(-20, t + 22); g.closePath(); g.fillStyle = '#c3cce0'; g.fill(); outline(g, 2);
         g.restore();
+      } },
+    // the salon's things (fixed scenery before 2.44): room 0, on their old spots until the child moves them.
+    // A tap on a sofa at home sends the chosen pet onto it.
+    { k: 'kanapa', n: 'niebieska kanapa', cat: 'meble', p: 500, lv: 1, L: 2, at: 'floor', lay: true, room: 0,
+      size: function (L) { var k = L.IS || 1; return { w: Math.min(L.LW * 0.8, 220 * k), h: 74 * k, k: k }; },
+      auto: function (L) { return { x: L.LW * 0.55, y: decoBathBase(L) }; },
+      draw: function (g, d) {
+        var k = d.k, w = d.w, h = d.h, x = -w / 2, y = 0;
+        [x + w * 0.12, x + w * 0.88].forEach(function (lx) { rr(g, lx - 4, y - 8, 8, 9, 2); g.fillStyle = '#6b4b3a'; g.fill(); outline(g, 1.6); });
+        rr(g, x + w * 0.08, y - h, w * 0.84, h * 0.6, 12 * k); g.fillStyle = '#5a9be0'; g.fill(); outline(g, 2.5);
+        rr(g, x + w * 0.06, y - h * 0.5, w * 0.88, h * 0.42, 9 * k); g.fillStyle = '#7fb6ea'; g.fill(); outline(g, 2.5);
+        g.beginPath(); g.moveTo(0, y - h * 0.48); g.lineTo(0, y - h * 0.1); g.lineWidth = 2; g.strokeStyle = 'rgba(29,47,111,.35)'; g.stroke();
+        [x, x + w * 0.86].forEach(function (ax) { rr(g, ax, y - h * 0.72, w * 0.14, h * 0.66, 10 * k); g.fillStyle = '#4a86cc'; g.fill(); outline(g, 2.5); });
+        rr(g, x + w * 0.18, y - h * 0.8, w * 0.17, h * 0.32, 8 * k); g.fillStyle = '#ff9ec7'; g.fill(); outline(g, 2);
+        rr(g, x + w * 0.64, y - h * 0.78, w * 0.16, h * 0.3, 8 * k); g.fillStyle = '#ffd36e'; g.fill(); outline(g, 2);
+        heart(g, x + w * 0.265, y - h * 0.64, 4 * k, '#fff');
+      } },
+    { k: 'lampastojaca', n: 'lampa stojąca', cat: 'ozdoby', p: 200, lv: 1, L: 2, at: 'floor', lay: true, room: 0,
+      size: function (L) { var k = L.IS || 1; return { w: 46 * k, h: 140 * k, k: k }; },
+      auto: function (L) { return { x: Math.max(L.LW * 0.11, 24 * (L.IS || 1)), y: decoBathBase(L) }; },
+      draw: function (g, d) {
+        var k = d.k;
+        g.beginPath(); g.ellipse(0, -3, 14 * k, 4 * k, 0, 0, Math.PI * 2); g.fillStyle = '#6b4b3a'; g.fill(); outline(g, 2);
+        g.beginPath(); g.moveTo(0, -4); g.lineTo(0, -120 * k); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+        g.beginPath(); g.moveTo(-22 * k, -112 * k); g.lineTo(22 * k, -112 * k); g.lineTo(13 * k, -140 * k); g.lineTo(-13 * k, -140 * k); g.closePath();
+        g.fillStyle = '#ffe27a'; g.fill(); outline(g, 2.2);
+      } },
+    { k: 'obrazgory', n: 'obrazek z górami', cat: 'ozdoby', p: 100, lv: 1, L: 1, at: 'wall', lay: true, room: 0,
+      size: function (L) { var fw = Math.min(L.LW * 0.26, 96); return { w: fw, h: fw * 0.7 }; },
+      auto: function (L, d) {
+        var k = L.IS || 1, fy = Math.max(30, L.FY - 74 * k - d.h - 26);
+        return { x: L.LW * 0.55, y: Math.min(fy, L.FY - d.h - 40) + d.h };
+      },
+      draw: function (g, d) {
+        var fw = d.w, fh = d.h, fx = -fw / 2, fy = -fh;
+        rr(g, fx, fy, fw, fh, 5); g.fillStyle = '#9fd4f5'; g.fill(); outline(g, 3);
+        g.save(); rr(g, fx + 5, fy + 5, fw - 10, fh - 10, 3); g.clip();
+        g.fillStyle = '#7fcf5a'; g.beginPath(); g.moveTo(fx, fy + fh); g.lineTo(fx + fw * 0.35, fy + fh * 0.4); g.lineTo(fx + fw * 0.6, fy + fh * 0.75); g.lineTo(fx + fw * 0.8, fy + fh * 0.5); g.lineTo(fx + fw, fy + fh); g.closePath(); g.fill();
+        g.beginPath(); g.arc(fx + fw * 0.75, fy + fh * 0.3, fw * 0.09, 0, Math.PI * 2); g.fillStyle = '#ffd84a'; g.fill();
+        g.restore();
+        rr(g, fx + 5, fy + 5, fw - 10, fh - 10, 3); g.strokeStyle = '#e3a008'; g.lineWidth = 2; g.stroke();
+      } },
+    { k: 'polkaksiazki', n: 'półka z książkami', cat: 'ozdoby', p: 150, lv: 1, L: 1, at: 'wall', lay: true, room: 0,
+      size: function (L) { return { w: Math.min(L.LW * 0.22, 90), h: 44 }; },
+      auto: function (L) { return { x: L.LW * 0.74, y: L.FY * 0.6 + 8 }; },
+      draw: function (g, d) {
+        var sw = d.w, y = -8;
+        rr(g, -sw / 2, y, sw, 8, 3); g.fillStyle = '#b07f52'; g.fill(); outline(g, 2);
+        ['#e2533f', '#3f86d8', '#f5c330', '#5cbc4b', '#9b74dc'].forEach(function (c, i) {
+          var bw = sw * 0.11, bh = 26 + (i % 3) * 5, bx = -sw / 2 + 6 + i * (bw + 3);
+          rr(g, bx, y - bh, bw, bh, 2); g.fillStyle = c; g.fill(); outline(g, 1.6);
+        });
+        g.beginPath(); g.moveTo(sw * 0.28, y); g.lineTo(sw * 0.24, y - 14); g.lineTo(sw * 0.44, y - 14); g.lineTo(sw * 0.4, y); g.closePath(); g.fillStyle = '#e2714f'; g.fill(); outline(g, 1.6);
+        [[-0.5, 0], [0, -4], [0.5, 0]].forEach(function (l) { g.save(); g.translate(sw * 0.34, y - 14); g.rotate(l[0]); g.beginPath(); g.ellipse(0, -10 + l[1], 4, 10, 0, 0, Math.PI * 2); g.fillStyle = '#58b25c'; g.fill(); outline(g, 1.4); g.restore(); });
+      } },
+    { k: 'dywansalon', n: 'okrągły żółty dywan', cat: 'ozdoby', p: 150, lv: 1, L: 0, at: 'rug', lay: true, room: 0,
+      size: function (L) { var rx = Math.min(L.LW * 0.42, 170), ry = Math.min((L.LH - L.FY) * 0.17, 50); return { w: rx * 2, h: ry * 2 }; },
+      auto: function (L, d) { return { x: L.LW * 0.5, y: decoFloorY(L, 0.5) + d.h / 2 }; },
+      draw: function (g, d) {
+        var rx = d.w / 2, ry = d.h / 2;
+        g.beginPath(); g.ellipse(0, -ry, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = '#f5c330'; g.fill(); outline(g, 2.5);
+        g.beginPath(); g.ellipse(0, -ry, rx * 0.72, ry * 0.62, 0, 0, Math.PI * 2); g.strokeStyle = '#e2533f'; g.lineWidth = 3; g.setLineDash([9, 7]); g.stroke(); g.setLineDash([]);
       } }
   ];
   // the back of the bathroom floor (where the tub and the sink stood) and a spot on the house floor (0 back .. 1 front)
@@ -1829,6 +1906,7 @@
   function decoFloorY(L, k) { var band = L.LH - L.FY, t = Math.min(band * 0.3, 70), b = Math.min(band * 0.22, 80); return L.FY + t + (band - t - b) * k; }
   var DECO_BUILTIN = ['okienko', 'serce', 'roslinka', 'dywanik'];
   var DECO_BATH = ['umywalka', 'lusterko', 'reczniki', 'prysznic', 'wanna', 'mata'];   // given once (save.deco.bath)
+  var DECO_SALON = ['dywansalon', 'obrazgory', 'polkaksiazki', 'lampastojaca', 'kanapa'];   // given once (save.deco.salon)
   // Pokoik items sold here: [price, level, tab] (Zwierzątko's own economy)
   var DECO_PK = {
     komoda: [300, 1, 'meble'], stolik: [150, 1, 'meble'], polka: [150, 1, 'meble'], krzeslo: [150, 2, 'meble'], pufa: [200, 2, 'meble'],
@@ -1844,7 +1922,7 @@
     domek: [450, 6, 'zabawki'], pianinko: [300, 7, 'zabawki'], jednorozec: [250, 8, 'zabawki'], rakieta: [250, 9, 'zabawki'],
     kotek: [500, 10, 'zabawki'], piesek: [500, 12, 'zabawki'], plakatrak: [140, 5, 'ozdoby'], tablica: [220, 6, 'ozdoby']
   };
-  var DECO_LAMPS = { lampka: 1, lampa: 1, wiszaca: 1, ksiezyc: 1, lampki: 1, okno: 'win', okienko: 'win' };
+  var DECO_LAMPS = { lampastojaca: 1, lampka: 1, lampa: 1, wiszaca: 1, ksiezyc: 1, lampki: 1, okno: 'win', okienko: 'win' };
   var DECO_WALLS = { kremowa: [150, 1], paski: [200, 1], kropki: [200, 1], kwiatki: [250, 3], gwiazdki: [250, 4], chmurki: [300, 6], serduszka: [300, 8], kosmos: [400, 10], tecza: [400, 12] };
   var DECO_FLOORS = { deski: [150, 1, 'brązowe deski'], jasne: [200, 1], kafelki: [200, 2], wykladzina: [250, 3], parkiet: [250, 5], trawka: [300, 7], chmurkip: [400, 10] };
   // the house's own wall and floor (the look from before decorating)
@@ -2041,7 +2119,10 @@
       { id: 'heart1', emoji: '💞', name: 'Pierwsze serduszko' },
       { id: 'trick', emoji: '🎪', name: 'Sztuczka' },
       { id: 'gift', emoji: '🎁', name: 'Prezent od zwierzątka' },
-      { id: 'heart5', emoji: '💖', name: 'Pięć serduszek' }
+      { id: 'heart5', emoji: '💖', name: 'Pięć serduszek' },
+      { id: 'gmeal', emoji: '🍽️', name: 'Obiad dla wszystkich' },
+      { id: 'gbath', emoji: '🫧', name: 'Kąpiel dla wszystkich' },
+      { id: 'pociag', emoji: '🚂', name: 'Pociąg zwierzaków' }
     ].concat(SP_ORDER.map(function (k) { return { id: 'sp-' + k, emoji: SP_STICKER[k], name: SP[k].n }; })),
 
     _drawPet: drawCritter, _geo: geo, _species: SP_ORDER,
@@ -2073,6 +2154,7 @@
       if (!save.off || typeof save.off !== 'object' || Array.isArray(save.off)) save.off = {};
       (function () { var gf = {}, o = save.gifts; if (o && typeof o === 'object' && !Array.isArray(o)) for (var k in o) { var n = Math.floor(+o[k]); if (GIFT_BY[k] && n > 0) gf[k] = n; } save.gifts = gf; })();
       if (typeof save.learnDay !== 'string') save.learnDay = '';
+      save.feedAll = !!save.feedAll;   // the Jedzenie sheet: the chosen pet or everyone (2.44)
       save.slots = clamp(Math.round(+save.slots || 1), 1, SLOT_PRICE.length);
       save.diff = save.diff ? 1 : 0;
       save.pets = save.pets.filter(function (p) { return p && typeof p === 'object'; });
@@ -2111,8 +2193,8 @@
         var d = save.deco;
         if (!d || typeof d !== 'object' || Array.isArray(d)) {
           // a house before decorating: the old window, heart picture, plant and rug, all on their old spots
-          d = save.deco = { v: 4, owned: {}, walls: ['dom'], floors: ['dom'], rooms: blankRooms(), items: [], nextId: 1, pk: 0, bath: 1 };
-          DECO_BUILTIN.concat(DECO_BATH).forEach(function (k) { d.owned[k] = 1; d.items.push({ id: d.nextId++, k: k, x: null, y: null, f: false, dz: 0 }); });
+          d = save.deco = { v: 4, owned: {}, walls: ['dom'], floors: ['dom'], rooms: blankRooms(), items: [], nextId: 1, pk: 0, bath: 1, salon: 1 };
+          DECO_BUILTIN.concat(DECO_BATH, DECO_SALON).forEach(function (k) { d.owned[k] = 1; d.items.push({ id: d.nextId++, k: k, x: null, y: null, f: false, dz: 0 }); });
           return;
         }
         function known(k) { return typeof k === 'string' && (!!DC.by[k] || (!DC.ok && /^[a-z]{2,16}$/.test(k))); }   // without Pokoik's art nothing of it is dropped
@@ -2153,7 +2235,9 @@
         // 2.40: the bathroom's tub, sink, mat, mirror, towel and shower became things like the others: every child
         // gets them once, standing on their old spots (auto), and can move them or put them in the box
         if (d.bath !== 1) DECO_BATH.forEach(function (k) { own[k] = Math.min(99, (own[k] || 0) + 1); items.push({ id: next++, k: k, x: null, y: null, f: false, dz: 0 }); });
-        save.deco = { v: 4, owned: own, walls: walls, floors: floors, rooms: rooms, items: items, nextId: next, pk: d.pk === 1 || d.pk === 2 ? d.pk : 0, bath: 1 };
+        // 2.44: the same for the salon's sofa, floor lamp, picture, shelf and rug (over DECO_MAX they wait in the box)
+        if (d.salon !== 1) DECO_SALON.forEach(function (k) { own[k] = Math.min(99, (own[k] || 0) + 1); if (items.length < DECO_MAX) items.push({ id: next++, k: k, x: null, y: null, f: false, dz: 0 }); });
+        save.deco = { v: 4, owned: own, walls: walls, floors: floors, rooms: rooms, items: items, nextId: next, pk: d.pk === 1 || d.pk === 2 ? d.pk : 0, bath: 1, salon: 1 };
       })();
       importPokoik();
 
@@ -2592,7 +2676,7 @@
       function bringPets(from) {
         var x0 = VW * room, n = 0;
         homePets().forEach(function (p) {
-          var r = rt[p.id]; if (!r || p.asleep || roomOf(r.x) === room || (food && food.id === p.id) || r.belly > 0) return;
+          var r = rt[p.id]; if (!r || p.asleep || roomOf(r.x) === room || eatOf(p) || r.belly > 0) return;
           if (toyPlay && toyPlay.id === p.id) toyStop();
           if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
           if (inPlay(p)) stopPlay();
@@ -2607,18 +2691,6 @@
       var ROOM_N = ['Salon', 'Pokój', 'Łazienka', 'Sypialnia'];
       function viewX(a, b) { return camX + VW * rnd(a, b); }   // a spot on the screen (fractions of its width)
       function onScreen(x, m) { return x > camX - (m || 0) && x < camX + VW + (m || 0); }
-      // fixed things in the salon (house units); they stand at the back, behind every pet. The bathroom's things are
-      // movable things in save.deco (DECO_BATH) since 2.40.
-      function scenery() {
-        var band = LH - FY, base = FY + Math.min(band * 0.24, 56);
-        return {
-          base: base,
-          sofa: { x: VW * 0.55, y: base, w: Math.min(VW * 0.8, 220 * IS), h: 74 * IS },
-          lamp: { x: Math.max(VW * 0.11, 24 * IS), y: base }, shelf: { x: VW * 0.74, y: FY * 0.6 },
-          rug: { x: VW * 0.5, y: floorY(0.5), rx: Math.min(VW * 0.42, 170), ry: Math.min(band * 0.17, 50) }
-        };
-      }
-      function hitBox(o, px, py) { return px > o.x - o.w / 2 && px < o.x + o.w / 2 && py > o.y - o.h - 10 && py < o.y + 8; }
       function placePet(p, i, n) {
         var r = R(p);
         r.x = camX + VW * (n <= 1 ? 0.5 : 0.25 + 0.5 * i / (n - 1)); r.y = floorY(n <= 1 ? 0.45 : [0.55, 0.25, 0.8][i % 3]);
@@ -2771,7 +2843,7 @@
           }
           trickBar = false;
           actBtns.push(actBtn('food', 'Jedzenie', openFood, p.needs.food < 35));
-          actBtns.push(actBtn('bath', 'Kąpiel', startBath, p.needs.clean < 35));
+          actBtns.push(actBtn('bath', 'Kąpiel', bathEntry, p.needs.clean < 35));
           actBtns.push(actBtn('sleep', 'Spanie', startSleep, p.needs.sleep < 35));
           actBtns.push(actBtn('fun', 'Zabawa', openPlay, p.needs.fun < 35));
           actBtns.push(actBtn('hat', 'Szafa', openDress));
@@ -2804,6 +2876,10 @@
         if (!barMsg) return;
         var s = '', p = sel();
         if (mode === 'home' && p) s = 'Cii... ' + p.name + ' śpi.';
+        else if (mode === 'bath' && bath && bath.pets.length > 1) {
+          var bn = bath.pets.length, soaped = bath.pets.filter(function (pp) { return pp.mud.every(function (q) { return q.a <= 0; }); }).length;
+          s = bath.step >= 3 ? 'Otrzepują się! Brrr!' : bath.step === 0 ? '1. Namydl gąbką każdego · ' + soaped + ' z ' + bn : ['', '2. Spłucz pianę wszystkim', '3. Wytrzyj wszystkich'][bath.step] + ' · ' + Math.round(stepFrac() * 100) + '%';
+        }
         else if (mode === 'bath' && bath) s = bath.step >= 3 ? 'Otrzepuje się! Brrr!' : ['1. Namydl gąbką i zetrzyj błoto', '2. Spłucz pianę prysznicem', '3. Wytrzyj ręcznikiem'][bath.step] + ' · ' + Math.round(stepFrac() * 100) + '%';
         else if (mode === 'polana') s = meadowPets().length ? 'Leśna Polana. Dotknij zwierzątka.' : 'Leśna Polana';
         else if (GS && MG[mode] && MG[mode].msg) s = MG[mode].msg();
@@ -2815,6 +2891,14 @@
         if (mode === 'home' && !p.asleep && !trickBar) {
           var hints = [p.needs.food < 35, p.needs.clean < 35, p.needs.sleep < 35, p.needs.fun < 35];
           actBtns.forEach(function (b, i) { if (i < 4) b.classList.toggle('zw-hint', hints[i]); });
+          // two or more pets need it: a number on the button (they can be cared for all together)
+          [['food', 0], ['clean', 1], ['fun', 3]].forEach(function (o) {
+            var b = actBtns[o[1]]; if (!b) return;
+            var n = needCount(o[0]), bd = b.querySelector('.zw-badge');
+            if (n < 2) { if (bd) bd.remove(); return; }
+            if (!bd) { bd = document.createElement('span'); bd.className = 'zw-badge'; b.appendChild(bd); }
+            if (bd.textContent !== String(n)) bd.textContent = n;
+          });
         }
         homePets().forEach(fillChip);
         syncGrow();
@@ -2985,19 +3069,45 @@
 
       // ---------- feeding ----------
       function isFav(p, k) { return SP[p.sp].fav.indexOf(k) >= 0; }
+      function awakeHome() { return homePets().filter(function (q) { return !q.asleep; }); }
+      // the pets that can eat now (awake, at home, not full), the hungriest first
+      function mealGroup() { return awakeHome().filter(function (q) { return q.needs.food < FULL; }).sort(function (a, b) { return a.needs.food - b.needs.food; }).slice(0, GRP_MAX); }
+      function needCount(k) { return awakeHome().filter(function (q) { return q.needs[k] < 35; }).length; }
+      // a little picture of up to four pets side by side (the group rows in the sheets)
+      function groupThumb(ps) {
+        var key = 'grp' + ps.map(function (q) { return q.sp + q.stage; }).join('');
+        return thumb(key, 56, 56, function (cg) {
+          var two = ps.length <= 2;
+          ps.forEach(function (q, i) {
+            cg.save(); cg.translate(two ? i * 28 : (i % 2) * 28, two ? 10 : (i >= 2 ? 29 : 2));
+            fitPet(cg, q.sp, q.stage, 28, two ? 38 : 26, { eye: 'happy', mouth: 'smile' }, 1); cg.restore();
+          });
+        });
+      }
       function openFood() {
         var p0 = sel();
         if (mode !== 'home' || food || !p0 || p0.asleep) return;
         openSheet('Jedzenie', function (body, S2) {
           settle(Date.now());
           var p = sel(); if (!p) return;
-          var full = p.needs.food >= 95;
+          // two or more awake pets: feed the chosen one or everyone (the choice is remembered)
+          if (awakeHome().length >= 2) {
+            var seg = document.createElement('div'); seg.className = 'zw-seg';
+            [p.name, 'Wszyscy (' + mealGroup().length + ')'].forEach(function (lab, i) {
+              var b = document.createElement('button'); b.type = 'button'; b.textContent = lab; b.className = !!save.feedAll === (i === 1) ? 'on' : '';
+              b.onclick = function () { if (!live(S2)) return; save.feedAll = i === 1; persist(); ctx.sfx('tap'); S2.render(); };
+              seg.appendChild(b);
+            });
+            body.appendChild(seg);
+            if (save.feedAll) { foodAll(body, S2); return; }
+          }
+          var full = p.needs.food >= FULL;
           note(body, full ? p.name + ' ma pełny brzuszek. Może później!' : p.name + ': brzuszek ' + Math.round(p.needs.food) + ' na 100. Co dasz do jedzenia?', full ? 'ok' : '');
           var left = basket();
           row(body, thingThumb('koszyk'), 'Koszyk jabłek', left ? 'Za darmo · ' + left + ' ' + pl(left, 'jabłko', 'jabłka', 'jabłek') + ' na dziś (dla wszystkich)' : 'Pusty. Jutro znowu pełny!',
             btn(left ? 'Daj' : 'jutro', function () {
               if (!live(S2) || food || mode !== 'home' || basket() <= 0) return;
-              if (p.needs.food >= 95) { S2.msg = { text: 'Brzuszek pełny! Może później.', cls: 'ok' }; S2.render(); return; }
+              if (p.needs.food >= FULL) { S2.msg = { text: 'Brzuszek pełny! Może później.', cls: 'ok' }; S2.render(); return; }
               save.basketLeft = basket() - 1; persist(); closeSheet(); feed(p, FOODS[0], true);
             }, 'pick', !left || full));
           var crops = farmCrops();
@@ -3008,9 +3118,9 @@
               row(body, thingThumb(c.k), (fav ? '♥ ' : '') + c.n, 'Masz ' + n + ' · +' + gardenFood(c) + ' do brzuszka' + (fav ? ' i humor' : c.fun ? ' · + humor' : '') + ' · z farmy +50%',
                 btn('Daj', function () {
                   if (!live(S2) || food || mode !== 'home') return;
-                  if (p.needs.food >= 95) { S2.msg = { text: 'Brzuszek pełny! Może później.', cls: 'ok' }; S2.render(); return; }
+                  if (p.needs.food >= FULL) { S2.msg = { text: 'Brzuszek pełny! Może później.', cls: 'ok' }; S2.render(); return; }
                   if (!farmTake(c.g)) { S2.render(); return; }
-                  closeSheet(); feed(p, { k: c.k, n: c.n, food: gardenFood(c), fun: c.fun, garden: true }, true);
+                  closeSheet(); feed(p, gardenMeal(c), true);
                 }, 'pick', full), fav ? 'cur' : '', fav ? 'fav' : '');
             });
             h4(body, 'Ze sklepiku');
@@ -3022,7 +3132,7 @@
             row(body, thingThumb(f.k), (fav ? '♥ ' : '') + f.n, fav ? 'Ulubione! +' + f.food + ' do brzuszka i humor' : '+' + f.food + ' do brzuszka' + (f.fun ? ' · + humor' : ''),
               btn(f.price + ' ★', function () {
                 if (!live(S2) || food || mode !== 'home') return;
-                if (p.needs.food >= 95) { S2.msg = { text: 'Brzuszek pełny! Może później.', cls: 'ok' }; S2.render(); return; }
+                if (p.needs.food >= FULL) { S2.msg = { text: 'Brzuszek pełny! Może później.', cls: 'ok' }; S2.render(); return; }
                 if (!ctx.spend(f.price, f.n)) { poor(S2); return; }
                 ctx.sfx('coin'); closeSheet(); feed(p, f, false);
               }, '', full || bal < f.price), fav ? 'cur' : '', fav ? 'fav' : '');
@@ -3030,35 +3140,205 @@
           if (bal < 10) note(body, 'Gwiazdki zdobędziesz w Matmie, Angielskim i Polskim.');
         });
       }
-      function feed(p, f, free) {
+      function gardenMeal(c) { return { k: c.k, n: c.n, food: gardenFood(c), fun: c.fun, garden: true }; }
+      // "Każdy swoje ulubione": for every pet its favourite from the farm pantry first (free, while there are pieces
+      // left for it), else the cheapest one from the shop. crops: farmCrops(). [{ p, f, g (pantry key) | price }]
+      function favPlan(ps, crops) {
+        var left = {};
+        return ps.map(function (q) {
+          var gc = null;
+          crops.forEach(function (c) {
+            if (!isFav(q, c.k)) return;
+            if (left[c.g] == null) left[c.g] = c.have;
+            if (left[c.g] > 0 && (!gc || gardenFood(c) > gardenFood(gc))) gc = c;
+          });
+          if (gc) { left[gc.g]--; return { p: q, f: gardenMeal(gc), g: gc.g }; }
+          var sf = null;
+          FOODS.forEach(function (f) { if (isFav(q, f.k) && (!sf || f.price < sf.price)) sf = f; });
+          return { p: q, f: sf || FOODS[0], price: (sf || FOODS[0]).price };
+        });
+      }
+      function names(ps) { return ps.map(function (q) { return q.name; }).join(', '); }
+      // the "Wszyscy" side of the Jedzenie sheet: one meal for every hungry pet, the price is per pet
+      function foodAll(body, S2) {
+        var ps = mealGroup(), n = ps.length, skip = homePets().filter(function (q) { return ps.indexOf(q) < 0; });
+        note(body, n ? 'Głodni: ' + ps.map(function (q) { return q.name + ' ' + Math.round(q.needs.food); }).join(', ') + '.' : 'Wszyscy mają pełne brzuszki. Może później!', n ? '' : 'ok');
+        if (n && skip.length) note(body, skip.map(function (q) { return q.name + (q.asleep ? ' śpi' : ' ma pełny brzuszek'); }).join('. ') + '.');
+        if (!n) return;
+        function go(list, price, note2) {
+          if (!live(S2) || food || mode !== 'home') return false;
+          if (price && !ctx.spend(price, note2)) { poor(S2); return false; }
+          if (price) ctx.sfx('coin');
+          closeSheet(); startMeal(list);
+          return true;
+        }
+        // 1. everyone gets its own favourite
+        var crops = farmCrops(), plan = favPlan(ps, crops), cost = 0;
+        plan.forEach(function (o) { cost += o.price || 0; });
+        row(body, thingThumb(plan[0].f.k), '♥ Każdy swoje ulubione', plan.map(function (o) { return o.p.name + ': ' + o.f.n.toLowerCase() + (o.g ? ' z farmy' : ''); }).join(' · '),
+          btn(cost ? cost + ' ★' : 'Daj', function () {
+            if (!live(S2) || food || mode !== 'home') return;
+            var ps2 = mealGroup(), plan2 = favPlan(ps2, farmCrops()), c2 = 0;
+            plan2.forEach(function (o) { c2 += o.price || 0; });
+            if (c2 !== cost || ps2.length !== n) { S2.render(); return; }   // something changed meanwhile: show the new price
+            if (cost && !ctx.spend(cost, 'Obiad dla wszystkich')) { poor(S2); return; }
+            if (cost) ctx.sfx('coin');
+            // a pantry piece gone meanwhile (Farma in another tab): that pet gets its shop favourite without paying
+            var list2 = plan2.map(function (o) {
+              if (o.g && !farmTake(o.g)) { var sf = FOODS.filter(function (f) { return isFav(o.p, f.k); })[0] || FOODS[0]; return { p: o.p, f: sf, free: true }; }
+              return { p: o.p, f: o.f, free: !o.price };
+            });
+            closeSheet(); startMeal(list2);
+          }, cost ? '' : 'pick', cost > ctx.balance()), 'cur', 'fav');
+        // 2. the apple basket: one apple each while they last (the hungriest first)
+        var left = basket(), k = Math.min(left, n);
+        row(body, thingThumb('koszyk'), 'Koszyk jabłek', !left ? 'Pusty. Jutro znowu pełny!' : 'Za darmo · ' + (k >= n ? 'po jabłku dla każdego' : 'starczy dla ' + k + ': ' + names(ps.slice(0, k))),
+          btn(left ? 'Daj' : 'jutro', function () {
+            var k2 = Math.min(basket(), mealGroup().length); if (k2 <= 0) return;
+            if (!live(S2) || food || mode !== 'home') return;
+            save.basketLeft = basket() - k2; persist();
+            go(mealGroup().slice(0, k2).map(function (q) { return { p: q, f: FOODS[0], free: true }; }), 0);
+          }, 'pick', !left));
+        // 3. the farm pantry (crops, eggs, later milk and honey): one piece each while they last, free
+        if (crops.length) {
+          h4(body, 'Z Twojej farmy (za darmo)');
+          crops.forEach(function (c) {
+            var have = c.have, m = Math.min(have, n), fans = ps.filter(function (q) { return isFav(q, c.k); });
+            row(body, thingThumb(c.k), (fans.length ? '♥ ' : '') + c.n, 'Masz ' + have + ' · ' + (m >= n ? 'dla każdego' : 'starczy dla ' + m) + ' · +' + gardenFood(c) + ' do brzuszka' + (fans.length ? ' · ♥ ' + names(fans) : ''),
+              btn('Daj', function () {
+                if (!live(S2) || food || mode !== 'home') return;
+                var list = [];
+                mealGroup().forEach(function (q) { if (farmTake(c.g)) list.push({ p: q, f: gardenMeal(c), free: true }); });
+                if (!list.length) { S2.render(); return; }
+                closeSheet(); startMeal(list);
+              }, 'pick'), fans.length ? 'cur' : '', fans.length ? 'fav' : '');
+          });
+        }
+        // 4. the shop: the same food for everyone, the price times the pets
+        h4(body, 'Ze sklepiku · dla ' + n);
+        var bal = ctx.balance();
+        FOODS.map(function (f) { return { f: f, fans: ps.filter(function (q) { return isFav(q, f.k); }) }; })
+          .sort(function (a, b) { return b.fans.length - a.fans.length; }).forEach(function (o) {
+            var f = o.f, price = f.price * n;
+            row(body, thingThumb(f.k), (o.fans.length ? '♥ ' : '') + f.n, 'Po ' + f.price + ' ★ · +' + f.food + ' do brzuszka' + (o.fans.length ? ' · ♥ ' + names(o.fans) : ''),
+              btn(price + ' ★', function () {
+                var ps2 = mealGroup(); if (ps2.length !== n) { S2.render(); return; }
+                go(ps2.map(function (q) { return { p: q, f: f, free: false }; }), f.price * ps2.length, f.n + ' dla wszystkich');
+              }, '', bal < price), o.fans.length ? 'cur' : '', o.fans.length ? 'fav' : '');
+          });
+        if (bal < 10 * n) note(body, 'Gwiazdki zdobędziesz w Matmie, Angielskim i Polskim.');
+      }
+      // ---------- meals: food = { group, t, list: [{ id, f, free, x, y, drop, bites, bt, wait, delay, gx, gy, face, done }] }
+      // One pet eats where it stands (as always); a group first walks to a row of bowls in the room on the screen.
+      function eatOf(p) {
+        if (!food || !p) return null;
+        for (var i = 0; i < food.list.length; i++) { var F = food.list[i]; if (F.id === p.id && !F.done) return F; }
+        return null;
+      }
+      function feed(p, f, free) { startMeal([{ p: p, f: f, free: free }]); }
+      // the food in front of the pet's mouth (turned round when that is off the screen)
+      function placeFood(p, F, keep) {
         var r = R(p), s = petScale(p), G = geo(p.sp, p.stage);
-        stopPlay(); r.walking = false; r.tx = r.x; r.ty = r.y; if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
         var fx = r.x + r.face * (G.x1 + 10) * s;
-        if (fx > Math.min(LW, camX + VW) - 24 || fx < Math.max(0, camX) + 24) { r.face = -r.face; fx = r.x + r.face * (G.x1 + 10) * s; }
-        if (toyPlay && toyPlay.id === p.id) toyStop();
-        speech = null; r.call = null; r.trick = null;
-        food = { f: f, id: p.id, x: fx, y: r.y - 4 * s, drop: 0, bites: 0, bt: 0.55, free: free };
-        camFocus(r.x);
+        if (!keep && (fx > Math.min(LW, camX + VW) - 24 || fx < Math.max(0, camX) + 24)) { r.face = -r.face; fx = r.x + r.face * (G.x1 + 10) * s; }
+        F.x = fx; F.y = r.y - 4 * s;
+      }
+      // the bowls for a group in the room on the screen: one row, or two when they don't fit; everyone faces its bowl
+      function mealSpots(ps) {
+        var a = VW * room, n = ps.length, wsum = 0;
+        ps.forEach(function (q) { var G = geo(q.sp, q.stage); wsum += (G.x1 - G.x0 + 34) * petScale0(q, floorY(0.55)); });
+        var rows = wsum > VW * 0.9 && n > 2 ? [[], []] : [[]];
+        ps.forEach(function (q, i) { rows[rows.length > 1 ? i % 2 : 0].push(q); });
+        var out = {};
+        rows.forEach(function (rw, ri) {
+          var y = rows.length > 1 ? floorY(ri ? 0.78 : 0.22) : floorY(0.55), face = rows.length > 1 && ri ? -1 : 1, m = rw.length;
+          rw.forEach(function (q, j) {
+            var G = geo(q.sp, q.stage), s = petScale0(q, y), off = (G.x1 + 10) * s / 2, mg = edge(q);
+            var x = a + VW * (j + 0.5) / m - face * off;
+            out[q.id] = { x: clamp(x, a + mg, a + VW - mg), y: y, face: face };
+          });
+        });
+        return out;
+      }
+      function startMeal(list) {
+        list = list.filter(function (o) { return o.p && o.p.home && !o.p.asleep; });
+        if (!list.length) return;
+        stopPlay();
+        var group = list.length > 1, spots = group ? mealSpots(list.map(function (o) { return o.p; })) : null, a = VW * room;
+        speech = null;
+        food = { group: group, t: 0, list: [] };
+        list.forEach(function (o, i) {
+          var p = o.p, r = R(p);
+          r.walking = false; r.tx = r.x; r.ty = r.y; r.call = null; r.trick = null; r.visit = null; r.belly = 0;
+          if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
+          if (toyPlay && toyPlay.id === p.id) toyStop();
+          var F = { id: p.id, f: o.f, free: o.free, drop: 0, bites: 0, bt: 0.55, wait: group, delay: group ? i * MEAL_STAGGER : 0 };
+          if (group) {
+            var sp = spots[p.id]; F.gx = sp.x; F.gy = sp.y; F.face = sp.face;
+            // a pet in another room comes in through the doorway
+            if (roomOf(r.x) !== room) { var left = r.x < a, mg = edge(p); r.x = left ? a - mg * 0.5 : a + VW + mg * 0.5; r.y = clamp(r.y, floorY(0), floorY(1)); }
+          } else placeFood(p, F);
+          food.list.push(F);
+        });
+        if (!group) camFocus(R(list[0].p).x);
         syncBusy();
       }
+      // a meal eaten: the same care as always (needs, growth, hearts within their daily caps); returns its thanks
+      function mealDone(p, F) {
+        var fav = isFav(p, F.f.k), r = R(p), s = petScale(p), hungry = p.needs.food < 35;
+        addNeed(p, 'food', F.f.food); if (F.f.fun) addNeed(p, 'fun', F.f.fun); if (fav) addNeed(p, 'fun', FAV_FUN);
+        ctx.stat('feeds', 1); cared(); ctx.sticker('feed'); grow(p, 'feed');
+        if (hungry) addLove(p, 'need', 2); if (fav) addLove(p, 'fav', 1);
+        r.happy = fav ? 2.2 : 1.6; r.hop = 0; if (fav) r.wagT = 2;
+        burst('heart', r.x + r.face * 10 * s, r.y - 40 * s, fav ? 9 : 4);
+        return { fav: fav, line: fav ? pick(['Moje ulubione!', 'Mniam! Uwielbiam to!']) : F.f.garden ? pick(['Prosto z farmy! Mniam!', 'Ale świeże!', 'Pyszne z farmy!']) : pick(['Mniam!', 'Pyszne!', 'Dziękuję!', 'Mniam, mniam!']) };
+      }
+      // leaving in the middle of a meal: whatever was given is eaten at once (nothing paid is lost)
+      function flushMeal() {
+        if (!food) return;
+        var F0 = food; food = null;
+        F0.list.forEach(function (F) { var p = byId(F.id); if (!F.done && p && p.home) { F.done = true; mealDone(p, F); } });
+        persist();
+      }
       function updateFood(dt) {
-        var F = food, p = byId(F.id);
-        if (!p || !p.home) { food = null; syncBusy(); return; }
-        if (F.drop < 1) { F.drop = Math.min(1, F.drop + dt / 0.35); if (F.drop >= 1) ctx.sfx('land'); return; }
-        F.bt -= dt;
-        if (F.bt <= 0 && F.bites < 3) {
-          F.bites++; F.bt = 0.5; ctx.sfx('pop');
-          burst('crumb', F.x, F.y - 6 * HS, 5, { vy: function () { return rnd(-80, -30); }, col: '#d99a52', life: 0.6, r: 2.5 });
-          if (F.bites === 3) F.bt = 0.35;
-        } else if (F.bt <= 0 && F.bites >= 3) {
+        var M = food, thanks = [];
+        M.t += dt;
+        M.list.forEach(function (F) {
+          if (F.done) return;
+          var p = byId(F.id);
+          if (!p || !p.home) { F.done = true; return; }
+          var r = R(p);
+          if (F.wait) {
+            // walking to its bowl (too slow: it is simply there)
+            var ok = moveTo(p, r, F.gx, F.gy, dt, 2.4);
+            if (!ok && M.t > MEAL_GATHER) { r.x = F.gx; r.y = F.gy; ok = true; }
+            if (ok) { r.walking = false; r.tx = r.x; r.ty = r.y; r.face = F.face; F.wait = false; placeFood(p, F, true); }
+            return;
+          }
+          if (F.delay > 0) { F.delay -= dt; return; }
+          if (F.drop < 1) { F.drop = Math.min(1, F.drop + dt / 0.35); if (F.drop >= 1) ctx.sfx('land'); return; }
+          F.bt -= dt;
+          if (F.bt <= 0 && F.bites < 3) {
+            F.bites++; F.bt = 0.5; ctx.sfx('pop');
+            burst('crumb', F.x, F.y - 6 * HS, 5, { vy: function () { return rnd(-80, -30); }, col: '#d99a52', life: 0.6, r: 2.5 });
+            if (F.bites === 3) F.bt = 0.35;
+          } else if (F.bt <= 0 && F.bites >= 3) {
+            F.done = true;
+            var res = mealDone(p, F);
+            if (M.group) thanks.push({ p: p, fav: res.fav, line: res.line });
+            else say(p, res.line, 1.9);
+          }
+        });
+        if (thanks.length) M.thanks = (M.thanks || []).concat(thanks);
+        if (M.list.every(function (F) { return F.done; })) {
           food = null;
-          var fav = isFav(p, F.f.k), r = R(p), s = petScale(p), hungry = p.needs.food < 35;
-          addNeed(p, 'food', F.f.food); if (F.f.fun) addNeed(p, 'fun', F.f.fun); if (fav) addNeed(p, 'fun', FAV_FUN);
-          ctx.stat('feeds', 1); cared(); ctx.sticker('feed'); grow(p, 'feed');
-          if (hungry) addLove(p, 'need', 2); if (fav) addLove(p, 'fav', 1);
-          r.happy = fav ? 2.2 : 1.6; r.hop = 0; if (fav) r.wagT = 2;
-          burst('heart', r.x + r.face * 10 * s, r.y - 40 * s, fav ? 9 : 4);
-          say(p, fav ? pick(['Moje ulubione!', 'Mniam! Uwielbiam to!']) : F.f.garden ? pick(['Prosto z ogródka! Mniam!', 'Ale świeże!', 'Pyszne z ogródka!']) : pick(['Mniam!', 'Pyszne!', 'Dziękuję!', 'Mniam, mniam!']), 1.9);
+          if (M.group) {
+            // thank-yous one after another, the favourites first
+            var q = (M.thanks || []).sort(function (a, b) { return (b.fav ? 1 : 0) - (a.fav ? 1 : 0); });
+            hintT = Math.max(hintT, q.length * MEAL_THANKS + 3);
+            q.forEach(function (o, i) { later(function () { if (mode === 'home' && o.p.home && !o.p.asleep) say(o.p, o.line, MEAL_THANKS); }, i * MEAL_THANKS * 1000); });
+            ctx.sticker('gmeal');
+          }
           persist(); updateHud(); syncBusy();
         }
       }
@@ -3068,15 +3348,34 @@
       // the foam), 2 dry (rub the drops off with the towel); then 3: the pet shakes itself and the bath ends.
       // Mud, foam and drops live in pet units (feet at 0,0, facing right) so they stick to the pet.
       var BATH_STEPS = ['sponge', 'shower', 'towel'];
-      // where everything in the bathroom is (screen units)
+      // where everything in the bathroom is (screen units): the tub and every pet in it, { list: [{ pp, p, G, s, x, feet,
+      // wl }] }, plus the first pet's p, G, s, x, feet, wl. One pet sits in the middle (as always); a group sits in a row
+      // in a wider tub, all a bit smaller (the same factor for everyone, so a hamster stays smaller than a fox).
       function bathGeo() {
-        var p = byId(bath.id), G = geo(p.sp, p.stage), pw = G.x1 - G.x0;
-        var s = Math.min(petScale(p) * 1.55, LW * 0.66 / pw);
-        var w = Math.min(LW * 0.96, Math.max(pw * s * 1.45, Math.min(LW * 0.66, 110 * HS))), bot = floorY(0.6) + 14 * HS;
-        // the water reaches the tummy but never the face
-        var sink = Math.max(4, Math.min(-G.cy * 0.7, -(G.hy + G.hr * 0.75))) * s, h = Math.max(w * 0.34, sink + 22), top = bot - h, ry = w * 0.085;
-        var cx = LW / 2, x = cx - (G.x0 + G.x1) / 2 * s;
-        return { p: p, G: G, s: s, x: x, feet: top + sink, cx: cx, top: top, bot: bot, w: w, ry: ry, wl: -sink / s };
+        var n = bath.pets.length, bot = floorY(0.6) + 14 * HS, cx = LW / 2, w, k = 1, slot = 0;
+        var list = bath.pets.map(function (pp) {
+          var p = byId(pp.id), G = geo(p.sp, p.stage), pw = G.x1 - G.x0;
+          return { pp: pp, p: p, G: G, pw: pw, s: Math.min(petScale(p) * 1.55, LW * 0.66 / pw) };
+        });
+        var sum = 0, big = 0;
+        list.forEach(function (o) { sum += o.pw * o.s; big = Math.max(big, o.pw * o.s); });
+        if (n === 1) w = Math.min(LW * 0.96, Math.max(list[0].pw * list[0].s * 1.45, Math.min(LW * 0.66, 110 * HS)));
+        else {
+          // as wide as the pets need (a little overlap), at most the screen
+          w = Math.min(LW * (n >= 3 ? 0.98 : 0.92), sum * 0.92 + 40); slot = (w - 16) / n;
+          list.forEach(function (o) { k = Math.min(k, slot * 1.25 / (o.pw * o.s)); });
+        }
+        var sinkMax = 0;
+        list.forEach(function (o, i) {
+          o.s *= k;
+          // the water reaches the tummy but never the face
+          o.sink = Math.max(4, Math.min(-o.G.cy * 0.7, -(o.G.hy + o.G.hr * 0.75))) * o.s; sinkMax = Math.max(sinkMax, o.sink);
+          o.mx = n === 1 ? cx : cx - w / 2 + 8 + slot * (i + 0.5);
+        });
+        var h = Math.max(n === 1 ? w * 0.34 : Math.min(w * 0.26, big * k * 0.5), sinkMax + 22), top = bot - h, ry = n === 1 ? w * 0.085 : Math.min(w * 0.085, big * k * 0.13);
+        list.forEach(function (o) { o.feet = top + o.sink; o.wl = -o.sink / o.s; o.x = o.mx - (o.G.x0 + o.G.x1) / 2 * o.s; });
+        var f = list[0];
+        return { list: list, p: f.p, G: f.G, s: f.s, x: f.x, feet: f.feet, wl: f.wl, cx: cx, top: top, bot: bot, w: w, ry: ry };
       }
       function bathSpots(G, wl, n, r0, r1) {
         var out = [], tries = 0;
@@ -3092,11 +3391,14 @@
       }
       // the tubs standing in the house (things in save.deco); a tap on one starts the bath there
       function tubs() { return decoItems().filter(function (it) { return it.k === 'wanna'; }); }
-      function tubAt(px, py) {
+      function tubAt(px, py) { return itemAt(px, py, 'wanna'); }
+      // the topmost thing of kind k under a tap at home (in the room on the screen)
+      function itemAt(px, py, k) {
         var best = null;
-        tubs().forEach(function (it) {
-          var ip = ipos(it), b = ibox(it, ip), k = ikey(it, ip);
-          if (px > b.l && px < b.r && py > b.t && py < b.b && (!best || k > best.k)) best = { it: it, k: k };
+        decoItems().forEach(function (it) {
+          if (it.k !== k) return;
+          var ip = ipos(it), b = ibox(it, ip), d = ikey(it, ip);
+          if (px > b.l && px < b.r && py > b.t && py < b.b && (!best || d > best.k)) best = { it: it, k: d };
         });
         return best && best.it;
       }
@@ -3105,22 +3407,43 @@
         var all = tubs(), f = function (rm) { return all.filter(function (it) { return roomOf(ipos(it).x) === rm; })[0]; };
         return f(room) || f(2) || all[0] || null;
       }
-      function startBath(tub) {
+      // the pets that need a bath now (awake, at home, not clean), the dirtiest first
+      function bathGroup() { return awakeHome().filter(function (q) { return q.needs.clean < FULL; }).sort(function (a, b) { return a.needs.clean - b.needs.clean; }).slice(0, GRP_MAX); }
+      // the "Kąpiel" button and a tap on a tub: with two or more pets to wash, ask "only this one or everyone?"
+      function bathEntry(tub) {
+        var p = sel();
+        if (mode !== 'home' || food || !p || p.asleep) return;
+        tub = tub && tub.k === 'wanna' ? tub : null;
+        var grp = bathGroup();
+        if (grp.length < 2) { startBath(tub); return; }
+        openSheet('Kąpiel', function (body, S2) {
+          var q = sel(), ps = bathGroup(); if (!q) return;
+          row(body, petThumb(q.sp, q.stage, 56, 56, wearOf(q)), 'Tylko ' + q.name, 'Szybka kąpiel', btn('Do wanny', function () { if (!live(S2)) return; closeSheet(); startBath(tub); }, 'pick'));
+          if (ps.length >= 2) row(body, groupThumb(ps), 'Wszyscy do wanny! (' + ps.length + ')', names(ps) + ' · dłuższa kąpiel', btn('Do wanny', function () { if (!live(S2) || bathGroup().length < 2) return; closeSheet(); startBath(tub, true); }, 'pick'), 'cur');
+          var skip = homePets().filter(function (o) { return ps.indexOf(o) < 0; });
+          if (skip.length) note(body, skip.map(function (o) { return o.name + (o.asleep ? ' śpi' : ' pachnie ładnie'); }).join('. ') + '.');
+        });
+      }
+      function startBath(tub, all) {
         var p = sel();
         if (mode !== 'home' || food || !p || p.asleep) return;
         tub = tub && tub.k === 'wanna' ? tub : bathTub();   // (a button click passes its event)
-        var r = R(p); r.call = null; r.visit = null; r.tx = r.x; r.ty = r.y; r.face = 1; r.walking = false; r.belly = 0; r.roll = 0;
-        duo = null; if (toyPlay) toyStop();
-        var dirty = clamp((100 - p.needs.clean) / 100, 0, 1);
-        bath = { id: p.id, tub: tub ? tub.id : 0, step: 0, mud: [], foam: [], wet: [], n0: 1, sx: 0, sy: 0, sndT: 0, wT: 0, shakeT: 0, idle: 0, duck: { hop: 0, t: 0 } };
+        var ps = all ? bathGroup() : [p];
+        if (ps.length < 2) ps = [p];
+        stopPlay(); duo = null; if (toyPlay) toyStop();
+        ps.forEach(function (q) { var r = R(q); r.call = null; r.visit = null; r.tx = r.x; r.ty = r.y; r.face = 1; r.walking = false; r.belly = 0; r.roll = 0; });
+        bath = { id: ps[0].id, pets: ps.map(function (q) { return { id: q.id, mud: [], foam: [], wet: [], n0: 1, dirty: clamp((100 - q.needs.clean) / 100, 0, 1) }; }),
+          tub: tub ? tub.id : 0, step: 0, sx: 0, sy: 0, sndT: 0, wT: 0, shakeT: 0, idle: 0, duck: { hop: 0, t: 0 } };
         mode = 'bath'; layout();
-        var b = bathGeo();
-        bath.mud = bathSpots(b.G, b.wl, 3 + Math.round(dirty * 4), 2.6, 3.8);
-        bath.n0 = bath.mud.length;
+        var b = bathGeo(), solo = ps.length === 1;
+        b.list.forEach(function (o) {
+          o.pp.mud = bathSpots(o.G, o.wl, solo ? 3 + Math.round(o.pp.dirty * 4) : GRP_MUD[0] + Math.round(o.pp.dirty * GRP_MUD[1]), 2.6, 3.8);
+          o.pp.n0 = o.pp.mud.length;
+        });
         var rest = bathRest(); bath.sx = rest.x; bath.sy = rest.y;
         setMode('bath');
         ctx.sfx('splash');
-        say(p, 'Namydl mnie gąbką!', 2);
+        say(ps[0], solo ? 'Namydl mnie gąbką!' : 'Namydl nas gąbką! Każdego!', 2);
       }
       // the tool waits on the floor beside the tub (or on the rim when there is no room)
       function bathRest() {
@@ -3129,93 +3452,123 @@
         return { x: Math.min(LW - 13 * HS, b.cx + b.w * 0.42), y: b.top - 10 * HS };
       }
       function bathTool() { return BATH_STEPS[Math.min(bath.step, 2)]; }
-      // how far the bath got, 0..1 (also what an early "Gotowe" pays)
-      function bathProg() {
+      // how far one pet's bath got, 0..1 (also what an early "Gotowe" pays); bathProg: the whole tub
+      function bathProgOf(pp) {
         var st = bath.step;
         if (st >= 3) return 1;
-        var list = st === 0 ? bath.mud : st === 1 ? bath.foam : bath.wet, left = 0;
+        var list = st === 0 ? pp.mud : st === 1 ? pp.foam : pp.wet, left = 0;
         list.forEach(function (q) { left += q.a; });
-        var f = clamp(1 - left / Math.max(1, bath.n0), 0, 1);
+        var f = clamp(1 - left / Math.max(1, pp.n0), 0, 1);
         return [0, 0.4, 0.75][st] + [0.4, 0.35, 0.25][st] * f;
       }
+      function bathProg() { var t = 0; bath.pets.forEach(function (pp) { t += bathProgOf(pp); }); return t / bath.pets.length; }
       function stepFrac() { return clamp((bathProg() - [0, 0.4, 0.75, 1][Math.min(bath.step, 3)]) / [0.4, 0.35, 0.25, 1][Math.min(bath.step, 3)], 0, 1); }
+      function clean(list) { return list.every(function (q) { return q.a <= 0; }); }
+      // one pet shakes the water off (in a group: one after another)
+      function bathShake(o) {
+        R(o.p).wig = 1.1; ctx.sfx('whoosh');
+        var n = bath.pets.length > 1 ? 9 : 16;
+        for (var i = 0; i < (reduce ? 6 : n); i++) parts.push({ kind: 'drop', x: o.x + o.G.cx * o.s, y: o.feet + o.G.cy * o.s, vx: rnd(-260, 260), vy: rnd(-220, 40), t: 0, life: rnd(0.4, 0.7), r: 3 });
+      }
       function nextBathStep() {
-        var b = bathGeo(), p = b.p;
+        var b = bathGeo(), p = b.p, solo = b.list.length === 1;
         bath.step++; bath.idle = 0;
         ctx.sfx('clear');
-        burst('spark', b.x + (b.G.cx) * b.s, b.feet + b.G.top * b.s, 5);
+        b.list.forEach(function (o) { burst('spark', o.x + o.G.cx * o.s, o.feet + o.G.top * o.s, solo ? 5 : 3); });
         if (bath.step === 1) {
           // there is always enough foam to rinse
-          if (bath.foam.length < 6) bathSpots(b.G, b.wl, 6 - bath.foam.length, 3, 5).forEach(function (q) { bath.foam.push(q); });
-          bath.foam.forEach(function (q) { q.a = 1; });
-          bath.n0 = bath.foam.length;
-          say(p, 'Teraz spłucz pianę!', 1.8);
+          b.list.forEach(function (o) {
+            var pp = o.pp, min = solo ? 6 : GRP_FOAM;
+            if (pp.foam.length < min) bathSpots(o.G, o.wl, min - pp.foam.length, 3, 5).forEach(function (q) { pp.foam.push(q); });
+            pp.foam.forEach(function (q) { q.a = 1; });
+            pp.n0 = pp.foam.length;
+          });
+          say(p, solo ? 'Teraz spłucz pianę!' : 'Teraz spłucz pianę! Wszystkim!', 1.8);
         } else if (bath.step === 2) {
-          bath.wet = bathSpots(b.G, b.wl, 7, 2.2, 3);
-          bath.n0 = bath.wet.length;
-          say(p, 'Brr! Wytrzyj mnie!', 1.8);
+          b.list.forEach(function (o) { o.pp.wet = bathSpots(o.G, o.wl, solo ? 7 : GRP_WET, 2.2, 3); o.pp.n0 = o.pp.wet.length; });
+          say(p, solo ? 'Brr! Wytrzyj mnie!' : 'Brr! Wytrzyj nas!', 1.8);
         } else {
-          bath.shakeT = 1.1; R(p).wig = 1.1; ctx.sfx('whoosh');
-          for (var i = 0; i < (reduce ? 6 : 16); i++) parts.push({ kind: 'drop', x: b.x + b.G.cx * b.s, y: b.feet + b.G.cy * b.s, vx: rnd(-260, 260), vy: rnd(-220, 40), t: 0, life: rnd(0.4, 0.7), r: 3 });
+          bath.shakeT = 1.1 + GRP_SHAKE_GAP * (b.list.length - 1);
+          b.list.forEach(function (o, i) { o.pp.shake = i * GRP_SHAKE_GAP; });
+          bathShake(b.list[0]); b.list[0].pp.shake = -1;
           drag = null;
         }
         updateBarMsg();
       }
-      // the tool at (px, py) moved by d: works on whatever the current step needs
+      // a pet in a group with all its mud off: its own little moment
+      function bathSoaped(o, b) {
+        var r = R(o.p);
+        r.wig = Math.max(r.wig, 0.7); ctx.sfx('combo');
+        burst('spark', o.x + o.G.hx * o.s, o.feet + o.G.top * o.s, 4);
+        say(o.p, pick(['Łaskocze! Hi hi!', 'Ale piana!', vb(o.p.name, 'Jestem cały w pianie!', 'Jestem cała w pianie!')]), 1.3);
+        var nx = b.list.filter(function (x) { return !x.pp.soaped; })[0];
+        if (nx) later(function () { if (bath && bath.step === 0 && !nx.pp.soaped && byId(nx.pp.id)) say(nx.p, pick(['Teraz ja!', 'A ja?', 'Mnie też!']), 1.2); }, 1400);
+      }
+      // the tool at (px, py) moved by d: works on whatever the current step needs, on every pet it touches
       function bathRub(px, py, d) {
-        var b = bathGeo(), p = b.p, r = R(p), reach = 9 * HS, tool = bathTool();
-        var lx = (px - b.x) / b.s, ly = (py - b.feet) / b.s;
-        var onPet = lx > b.G.x0 - 4 && lx < b.G.x1 + 4 && ly > b.G.top - 4 && ly < b.wl;
+        var b = bathGeo(), reach = 9 * HS, tool = bathTool(), solo = b.list.length === 1, act = false;
+        b.list.forEach(function (o) {
+          var pp = o.pp, r = R(o.p), lx = (px - o.x) / o.s, ly = (py - o.feet) / o.s;
+          var onPet = lx > o.G.x0 - 4 && lx < o.G.x1 + 4 && ly > o.G.top - 4 && ly < o.wl;
+          if (tool === 'sponge') {
+            var hit = false;
+            pp.mud.forEach(function (q) {
+              if (q.a <= 0 || Math.hypot(o.x + q.x * o.s - px, o.feet + q.y * o.s - py) > reach + q.r * o.s) return;
+              q.a -= d / (36 * HS); hit = true;
+              if (q.a <= 0) { q.a = 0; pp.foam.push({ x: q.x, y: q.y, r: q.r * 1.3, a: 1 }); ctx.sfx('pop'); }
+            });
+            if (onPet && pp.foam.length < 36 && Math.random() < d / 30) pp.foam.push({ x: lx + rnd(-3, 3), y: Math.min(o.wl - 2, ly + rnd(-3, 3)), r: rnd(2.6, 4.6), a: 1 });
+            if (onPet || hit) { r.wig = Math.max(r.wig, 0.25); act = true; }
+            if (!solo && !pp.soaped && clean(pp.mud)) { pp.soaped = true; bathSoaped(o, b); }
+          } else if (tool === 'towel') {
+            var got = false;
+            pp.wet.forEach(function (q) {
+              if (q.a <= 0 || Math.hypot(o.x + q.x * o.s - px, o.feet + q.y * o.s - py) > reach + 4 * o.s) return;
+              q.a -= d / (26 * HS); got = true; if (q.a < 0) q.a = 0;
+            });
+            if (got || onPet) { r.wig = Math.max(r.wig, 0.2); act = true; }
+          }
+        });
         if (tool === 'sponge') {
-          var hit = false;
-          bath.mud.forEach(function (q) {
-            if (q.a <= 0 || Math.hypot(b.x + q.x * b.s - px, b.feet + q.y * b.s - py) > reach + q.r * b.s) return;
-            q.a -= d / (36 * HS); hit = true;
-            if (q.a <= 0) { q.a = 0; bath.foam.push({ x: q.x, y: q.y, r: q.r * 1.3, a: 1 }); ctx.sfx('pop'); }
-          });
-          if (onPet && bath.foam.length < 36 && Math.random() < d / 30) bath.foam.push({ x: lx + rnd(-3, 3), y: Math.min(b.wl - 2, ly + rnd(-3, 3)), r: rnd(2.6, 4.6), a: 1 });
-          if (onPet || hit) {
-            r.wig = Math.max(r.wig, 0.25);
+          if (act) {
             if (Math.random() < 0.3) parts.push({ kind: 'bubble', x: px, y: py, vx: rnd(-20, 20), vy: rnd(-70, -35), t: 0, life: rnd(0.9, 1.6), r: rnd(4, 9) });
             if (T - bath.sndT > 0.14) { bath.sndT = T; ctx.sfx('bubble'); }
           }
-          if (bath.mud.every(function (q) { return q.a <= 0; })) nextBathStep();
+          if (bath.pets.every(function (pp) { return clean(pp.mud); })) nextBathStep();
         } else if (tool === 'towel') {
-          var got = false;
-          bath.wet.forEach(function (q) {
-            if (q.a <= 0 || Math.hypot(b.x + q.x * b.s - px, b.feet + q.y * b.s - py) > reach + 4 * b.s) return;
-            q.a -= d / (26 * HS); got = true; if (q.a < 0) q.a = 0;
-          });
-          if (got || onPet) { r.wig = Math.max(r.wig, 0.2); if (T - bath.sndT > 0.2) { bath.sndT = T; ctx.sfx('paint'); } }
-          if (bath.wet.every(function (q) { return q.a <= 0; })) nextBathStep();
+          if (act && T - bath.sndT > 0.2) { bath.sndT = T; ctx.sfx('paint'); }
+          if (bath.pets.every(function (pp) { return clean(pp.wet); })) nextBathStep();
         }
       }
       function updateBath(dt) {
-        var b = bathGeo(), p = b.p, du = bath.duck;
+        var b = bathGeo(), du = bath.duck;
         du.t += dt; if (du.hop > 0) du.hop = Math.max(0, du.hop - dt);
         if (upV('tub') && Math.random() < dt * 2.5) parts.push({ kind: 'bubble', x: b.cx + rnd(-0.4, 0.4) * b.w, y: b.top, vx: rnd(-8, 8), vy: rnd(-50, -25), t: 0, life: rnd(1, 1.8), r: rnd(3, 7) });
         if (bath.step >= 3) {
+          b.list.forEach(function (o) { if (o.pp.shake > 0) { o.pp.shake -= dt; if (o.pp.shake <= 0) { o.pp.shake = -1; bathShake(o); } } });
           bath.shakeT -= dt;
           if (bath.shakeT <= 0) endBath(true);
           return;
         }
         var held = drag && drag.kind === 'tool';
         if (bathTool() === 'shower' && held) {
-          // spray: drops fall to the water, foam under the stream melts away
+          // spray: drops fall to the water, foam under the stream melts away (on every pet under it)
           var sw = 7 * HS, sy0 = bath.sy + 8 * HS / 2;
           for (var i = 0; i < (reduce ? 1 : 3); i++) { var vy = rnd(320, 420); parts.push({ kind: 'drop', x: bath.sx + rnd(-sw, sw), y: sy0, vx: 0, vy: vy, t: 0, life: Math.max(0.05, (b.top - sy0) / vy), r: 3 }); }
-          var any = false;
-          bath.foam.forEach(function (q) {
-            if (q.a <= 0) return;
-            var fx = b.x + q.x * b.s, fy = b.feet + q.y * b.s;
-            if (Math.abs(fx - bath.sx) < sw + q.r * b.s && fy > sy0 - 6) {
-              q.a -= dt * 1.6; any = true;
-              if (q.a <= 0) { q.a = 0; parts.push({ kind: 'bubble', x: fx, y: fy, vx: 0, vy: -40, t: 0, life: 0.5, r: q.r * b.s * 0.6 }); }
-            }
+          b.list.forEach(function (o) {
+            var any = false;
+            o.pp.foam.forEach(function (q) {
+              if (q.a <= 0) return;
+              var fx = o.x + q.x * o.s, fy = o.feet + q.y * o.s;
+              if (Math.abs(fx - bath.sx) < sw + q.r * o.s && fy > sy0 - 6) {
+                q.a -= dt * 1.6; any = true;
+                if (q.a <= 0) { q.a = 0; parts.push({ kind: 'bubble', x: fx, y: fy, vx: 0, vy: -40, t: 0, life: 0.5, r: q.r * o.s * 0.6 }); }
+              }
+            });
+            if (any) R(o.p).wig = Math.max(R(o.p).wig, 0.15);
           });
-          if (any) R(p).wig = Math.max(R(p).wig, 0.15);
           if (T - bath.wT > 0.55) { bath.wT = T; ctx.sfx('water'); }
-          if (bath.foam.every(function (q) { return q.a <= 0; })) nextBathStep();
+          if (bath.pets.every(function (pp) { return clean(pp.foam); })) nextBathStep();
         }
         if (!held) {
           var rest = bathRest();
@@ -3245,27 +3598,42 @@
       }
       function endBath(full) {
         if (mode !== 'bath' || !bath) return;
-        var p = byId(bath.id), pr = full ? 1 : bathProg(), dirty = p.needs.clean < 35;
-        addNeed(p, 'clean', (100 - p.needs.clean) * pr);
-        if (full) { ctx.stat('baths', 1); ctx.sticker('bath'); ctx.sfx('clear'); grow(p, 'bath'); if (upV('tub')) addNeed(p, 'fun', upV('tub')); if (dirty) addLove(p, 'need', 2); }
-        if (pr >= 0.3) cared();
+        var res = bath.pets.map(function (pp) { return { p: byId(pp.id), pr: full ? 1 : bathProgOf(pp) }; }).filter(function (o) { return o.p; });
+        var n = res.length, best = 0;
+        res.forEach(function (o) { best = Math.max(best, o.pr); });
         var tub = itemById(bath.tub);
         bath = null; parts = parts.filter(function (q) { return q.kind !== 'drop'; });
         setMode('home');
         // the pet comes out next to its tub, wherever it stands (in front of it, or beside it when the tub is at the
-        // front of the floor); with the tub in the box: in the bathroom, where the tub used to be
-        var r = R(p), mg = edge(p), ip = tub && DC.by[tub.k] ? ipos(tub) : null, rm = ip ? roomOf(ip.x) : 2, a = VW * rm;
-        r.face = -1;
-        if (!ip) { r.x = a + VW * 0.64 - Math.min(VW * 0.62, 175 * IS) * 0.15; r.y = floorY(0.55); }
-        else if (ip.y + 36 * HS <= floorY(1)) { r.x = ip.x - ip.d.w * 0.15; r.y = Math.max(floorY(0.55), ip.y + 36 * HS); }
+        // front of the floor); with the tub in the box: in the bathroom, where the tub used to be. A group stands in a
+        // row around that spot.
+        var p = res[0].p, r = R(p), mg = edge(p), ip = tub && DC.by[tub.k] ? ipos(tub) : null, rm = ip ? roomOf(ip.x) : 2, a = VW * rm, face = -1;
+        var x, y;
+        if (!ip) { x = a + VW * 0.64 - Math.min(VW * 0.62, 175 * IS) * 0.15; y = floorY(0.55); }
+        else if (ip.y + 36 * HS <= floorY(1)) { x = ip.x - ip.d.w * 0.15; y = Math.max(floorY(0.55), ip.y + 36 * HS); }
         else {
           var off = ip.d.w / 2 + 26 * HS, sd = ip.x - off >= a + mg ? -1 : 1;
-          r.x = ip.x + sd * off; r.y = clamp(ip.y, floorY(0), floorY(1)); r.face = -sd;
+          x = ip.x + sd * off; y = clamp(ip.y, floorY(0), floorY(1)); face = -sd;
         }
-        r.x = r.tx = clamp(r.x, a + mg, a + VW - mg); r.ty = r.y;
+        if (n > 1) x = clamp(x, a + VW * 0.3, a + VW * 0.7);
+        res.forEach(function (o, i) {
+          var q = o.p, rq = R(q), mq = edge(q), gap = n > 1 ? Math.min(VW * 0.8 / n, 70 * HS * crowd()) : 0;
+          rq.face = face;
+          rq.x = rq.tx = clamp(x + (i - (n - 1) / 2) * gap, a + mq, a + VW - mq);
+          rq.y = rq.ty = clamp(y + (n > 1 && i % 2 ? 10 * HS : 0), floorY(0), floorY(1));
+          if (full) { rq.happy = 1.8; rq.hop = 0; burst('spark', rq.x, rq.y - 40 * HS, n > 1 ? 4 : 6); }
+        });
+        // stats, growth and love only now, so a level-up pops over each pet where it stands
+        res.forEach(function (o) {
+          var q = o.p, dirty = q.needs.clean < 35;
+          addNeed(q, 'clean', (100 - q.needs.clean) * o.pr);
+          if (full) { ctx.stat('baths', 1); grow(q, 'bath'); if (upV('tub')) addNeed(q, 'fun', upV('tub')); if (dirty) addLove(q, 'need', 2); }
+        });
+        if (full) { ctx.sticker('bath'); ctx.sfx('clear'); if (n > 1) ctx.sticker('gbath'); }
+        if (best >= 0.3) cared();
         goRoom(rm, true);
-        if (full) { r.happy = 1.8; r.hop = 0; burst('spark', r.x, r.y - 40 * HS, 6); say(p, 'Pachnę jak kwiatek!', 2.2); }
-        else if (pr > 0.1) say(p, 'Trochę czyściej!', 1.8);
+        if (full) say(p, n > 1 ? 'Pachniemy jak kwiatki!' : 'Pachnę jak kwiatek!', 2.2);
+        else if (best > 0.1) say(p, 'Trochę czyściej!', 1.8);
         persist();
       }
 
@@ -3623,7 +3991,7 @@
       function meadowY(k) { return LH * 0.6 + k * (LH * 0.32); }
       function enterPolana() {
         if (mode !== 'home') return;
-        food = null; duo = null; speech = null;
+        flushMeal(); duo = null; speech = null;
         setMode('polana');
         ctx.sfx('whoosh');
       }
@@ -3684,6 +4052,22 @@
             seg.appendChild(b);
           });
           body.appendChild(seg);
+          // all the awake pets together (two or more): a group game, cheaper per pet than one game each
+          var ps = awakeHome().slice(0, GRP_MAX);
+          if (ps.length >= 2) {
+            h4(body, 'Razem ze wszystkimi');
+            GROUP_MINI.forEach(function (gm) {
+              var price = groupPrice(ps.length), best = save.best[gm.k] || 0;
+              row(body, groupThumb(ps), gm.n, gm.sub + ' ' + names(ps) + '.' + (best ? ' Rekord: ' + best + '.' : ''),
+                btn(price + ' ★', function () {
+                  if (!live(S2) || mode !== 'home') return;
+                  var ps2 = awakeHome().slice(0, GRP_MAX); if (ps2.length < 2 || groupPrice(ps2.length) !== price) { S2.render(); return; }
+                  if (!ctx.spend(price, gm.n)) { poor(S2); return; }
+                  ctx.sfx('coin'); closeSheet(); startGroupMini(gm.k, ps2.map(function (q) { return q.id; }));
+                }, '', ctx.balance() < price), 'cur');
+            });
+            h4(body, 'Tylko ' + p.name);
+          }
           var hh = hearts(p);
           row(body, trickThumb(p), 'Sztuczki', hh >= 3 ? 'Za darmo! Skok, obrót, łapka i turlanie.' : 'Odblokujesz przy 3 ♥ (teraz: ' + hh + ' ♥).',
             btn(hh >= 3 ? 'Pokaż' : '3 ♥', function () {
@@ -3727,7 +4111,7 @@
       }
       function closePanel() { if (panel) { panel.close(); panel = null; } }
       function startMini(k) {
-        closePanel(); closeSheet(); food = null; speech = null; parts = []; GS = null; duo = null;
+        closePanel(); closeSheet(); flushMeal(); speech = null; parts = []; GS = null; duo = null;
         mode = k; layout(); MG[k].start();
         setMode(k);
       }
@@ -3753,12 +4137,41 @@
           secondary: [{ label: 'Do domku', onClick: function () { panel = null; goHome(); } }]
         });
       }
+      // a game for all the awake pets (grpIds, paid already); its "Jeszcze raz" costs the same for the same pets
+      var grpIds = [];
+      function startGroupMini(k, ids) { grpIds = ids.slice(); startMini(k); }
+      function endGroupMini(k, title, lines, frac, score) {
+        var ps = GS.ids.map(byId).filter(function (q) { return q && q.home; });
+        var gain = Math.round(GRP_FUN[0] + GRP_FUN[1] * clamp(frac, 0, 1)), fresh = score > (save.best[k] || 0), liked = [];
+        save.best[k] = Math.max(save.best[k] || 0, score);
+        ps.forEach(function (q) {
+          var bored = q.needs.fun < 35;
+          addNeed(q, 'fun', gain); grow(q, 'game');
+          if (bored && addLove(q, 'need', 2)) liked.push(q.name);
+        });
+        ctx.stat('plays', 1); cared(); ctx.sticker('pociag');
+        persist();
+        ctx.sfx('win');
+        lines.push('Humor: +' + gain + ' dla każdego');
+        if (liked.length) lines.push({ text: liked.join(', ') + ': +♥', muted: true });
+        if (fresh && score > 0) lines.push({ text: 'Nowy rekord!', muted: true });
+        var gm = GROUP_MINI.filter(function (x) { return x.k === k; })[0];
+        panel = ctx.panel({
+          title: title, lines: lines, price: groupPrice(ps.length), note: gm.n, button: 'Jeszcze raz',
+          onPlay: function () { panel = null; ctx.sfx('coin'); startGroupMini(k, ps.map(function (q) { return q.id; })); },
+          secondary: [{ label: 'Do domku', onClick: function () { panel = null; goHome(); } }]
+        });
+      }
       function goHome() {
+        var ids = GS && GS.ids;
         GS = null; parts = [];
         setMode('home');
         var p = sel(); if (!p) return;
-        var r = R(p); r.happy = 1.6; r.hop = 0; camFocus(r.x); burst('heart', r.x, r.y - 40 * petScale(p), 4);
-        say(p, 'Ale było fajnie!', 2);
+        (ids ? ids.map(byId).filter(function (q) { return q && q.home && !q.asleep; }) : [p]).forEach(function (q) {
+          var r = R(q); r.happy = 1.6; r.hop = 0; burst('heart', r.x, r.y - 40 * petScale(q), 4);
+        });
+        camFocus(R(p).x);
+        say(p, ids ? 'Ale było fajnie razem!' : 'Ale było fajnie!', 2);
       }
       // fit a pet to a width (mini-games): the same size for every species and stage
       function fitScale(p, w, h) { var G = geo(p.sp, p.stage); return Math.min(w / (G.x1 - G.x0), h ? h / -G.top : 99); }
@@ -4618,6 +5031,172 @@
         }
       };
 
+      // ----- Pociąg zwierzaków (all the awake pets together): the leader walks to the finger, the others follow its
+      // path in a line; notes and flowers give 1, a pet's favourite treat 3 (and that pet cheers). Every POCIAG_LEAD s
+      // the leader goes to the back, so everyone leads for a while. No losing.
+      MG.pociag = {
+        start: function () {
+          var hard = save.diff === 1, ids = grpIds.filter(function (id) { var q = byId(id); return q && q.home; });
+          GS = { ids: ids, order: ids.slice(), hard: hard, time: POCIAG_TIME, left: POCIAG_TIME, items: [], pts: 0, got: 0, favs: 0, spawnT: 0.5, leadT: POCIAG_LEAD,
+            trail: [], st: {}, bub: null, endT: -1, done: false, goal: hard ? 26 : 18, tx: 0, ty: 0 };
+          this.layout();
+          var c = GS, x0 = LW * 0.62, y0 = (c.y0 + c.y1) / 2, gap = this.gap();
+          for (var d = 0; d <= gap * ids.length + 40; d += 3) c.trail.push({ x: x0 - d, y: y0 });
+          c.tx = x0; c.ty = y0;
+          ids.forEach(function (id, i) { c.st[id] = { x: x0 - i * gap, y: y0, face: 1, legs: 0, hop: 0 }; });
+        },
+        // the pets keep their sizes against each other (as in the house), the biggest at most about a quarter of the screen
+        layout: function () {
+          var c = GS; if (!c) return;
+          c.y0 = Math.max(LH * 0.28, 110); c.y1 = LH - 26;
+          var mw = 1, mh = 1;
+          c.ids.forEach(function (id) { var p = byId(id), G = geo(p.sp, p.stage), k = sizeK(p.sp); mw = Math.max(mw, (G.x1 - G.x0) * k); mh = Math.max(mh, -G.top * k); });
+          var f = Math.min(HS * 0.62, LW * 0.24 / mw, LH * 0.15 / mh);
+          c.sc = {}; c.ids.forEach(function (id) { c.sc[id] = f * sizeK(byId(id).sp); });
+        },
+        ps: function (p) { return GS.sc[p.id]; },
+        gap: function () { var w = 0, c = GS; c.ids.forEach(function (id) { var p = byId(id), G = geo(p.sp, p.stage); w = Math.max(w, (G.x1 - G.x0) * MG.pociag.ps(p)); }); return w * 0.8; },
+        msg: function () { return 'Zebrane: ' + GS.pts + ' · zostało ' + Math.max(0, Math.ceil(GS.left)) + ' s'; },
+        frac: function () { return Math.min(1, GS.pts / GS.goal); },
+        // the spot `dist` units back along the leader's path
+        along: function (dist) {
+          var tr = GS.trail, acc = 0;
+          for (var i = 1; i < tr.length; i++) {
+            var sl = Math.hypot(tr[i].x - tr[i - 1].x, tr[i].y - tr[i - 1].y);
+            if (acc + sl >= dist) { var k = (dist - acc) / Math.max(0.001, sl); return { x: tr[i - 1].x + (tr[i].x - tr[i - 1].x) * k, y: tr[i - 1].y + (tr[i].y - tr[i - 1].y) * k }; }
+            acc += sl;
+          }
+          return tr[tr.length - 1];
+        },
+        update: function (dt) {
+          var c = GS, self = this; if (c.done) return;
+          if (c.endT < 0) { c.left -= dt; if (c.left <= 0) { c.left = 0; c.endT = 1; ctx.sfx('clear'); } }
+          else { c.endT -= dt; if (c.endT <= 0) { this.finish(); return; } }
+          // the leader walks to the finger and leaves its path behind
+          var head = c.trail[0], dx = c.tx - head.x, dy = c.ty - head.y, d = Math.hypot(dx, dy), v = Math.min(260, LW * 0.5) * (c.hard ? 1.1 : 1);
+          if (d > 3 && c.endT < 0) {
+            var st = Math.min(d, v * dt), nx = head.x + dx / d * st, ny = head.y + dy / d * st;
+            if (Math.hypot(nx - c.trail[1].x, ny - c.trail[1].y) >= 3) c.trail.unshift({ x: nx, y: ny }); else { head.x = nx; head.y = ny; }
+            if (c.trail.length > 500) c.trail.length = 500;
+          }
+          // everyone eases to its place in the line
+          var gap = this.gap();
+          c.order.forEach(function (id, i) {
+            var s = c.st[id], to = self.along(i * gap), ox = s.x, oy = s.y, k = Math.min(1, dt * 10);
+            s.x += (to.x - s.x) * k; s.y += (to.y - s.y) * k;
+            var mv = Math.hypot(s.x - ox, s.y - oy);
+            if (mv > 0.2) { s.legs += dt * 12; if (Math.abs(s.x - ox) > 0.15) s.face = s.x > ox ? 1 : -1; }
+            if (s.hop > 0) s.hop = Math.max(0, s.hop - dt);
+          });
+          // a new leader now and then
+          c.leadT -= dt;
+          if (c.leadT <= 0 && c.order.length > 1 && c.endT < 0) {
+            c.leadT = POCIAG_LEAD; c.order.push(c.order.shift());
+            var L = byId(c.order[0]); c.st[L.id].hop = 0.5; c.bub = { id: L.id, text: pick(['Teraz ja prowadzę!', 'Za mną!', 'Ciuch, ciuch!']), t: 1.6 }; ctx.sfx('swap');
+          }
+          if (c.bub) { c.bub.t -= dt; if (c.bub.t <= 0) c.bub = null; }
+          // notes, flowers and treats
+          c.spawnT -= dt;
+          if (c.spawnT <= 0 && c.endT < 0 && c.items.length < 5) {
+            c.spawnT = (c.hard ? 0.9 : 1.2) * rnd(0.8, 1.2);
+            var it = null;
+            for (var tries = 0; tries < 12 && !it; tries++) {
+              var x = rnd(30, LW - 30), y = rnd(c.y0 + 20, c.y1 - 16);
+              if (Math.hypot(x - c.trail[0].x, y - c.trail[0].y) > 90) it = { x: x, y: y };
+            }
+            if (it) {
+              var r = Math.random();
+              it.t = 0; it.life = c.hard ? 4.5 : 7; it.vx = c.hard ? rnd(-18, 18) : 0; it.vy = c.hard ? rnd(-10, 10) : 0;
+              if (r < 0.18) { var o = byId(pick(c.ids)); it.kind = 'fav'; it.id = o.id; it.k = pick(SP[o.sp].fav); }
+              else it.kind = r < 0.6 ? 'note' : 'flower';
+              c.items.push(it);
+            }
+          }
+          for (var i = c.items.length - 1; i >= 0; i--) {
+            var q = c.items[i];
+            q.t += dt; q.x = clamp(q.x + q.vx * dt, 20, LW - 20); q.y = clamp(q.y + q.vy * dt, c.y0 + 10, c.y1 - 10);
+            if (q.t > q.life) { c.items.splice(i, 1); continue; }
+            var hitBy = null;
+            c.order.forEach(function (id) {
+              var p = byId(id), s = c.st[id], G = geo(p.sp, p.stage), sc = self.ps(p);
+              if (!hitBy && Math.hypot(s.x - q.x, s.y + G.top * sc * 0.4 - q.y) < (G.x1 - G.x0) * sc * 0.45 + 12) hitBy = p;
+            });
+            if (!hitBy) continue;
+            c.items.splice(i, 1); c.got++;
+            if (q.kind === 'fav') {
+              var own = byId(q.id); c.pts += 3; c.favs++;
+              ctx.sfx('star'); popText('+3', q.x, q.y - 14, GOLD);
+              if (own && c.st[own.id]) { c.st[own.id].hop = 0.6; c.bub = { id: own.id, text: pick(['Moje ulubione!', 'Mniam! To dla mnie!', 'Hura!']), t: 1.5 }; burst('heart', c.st[own.id].x, c.st[own.id].y - 50, 4); }
+            } else { c.pts += 1; ctx.sfx('pop'); popText('+1', q.x, q.y - 14, q.kind === 'note' ? PURPLE : '#e8559a'); }
+            updateBarMsg();
+          }
+          if (Math.random() < dt) updateBarMsg();
+        },
+        draw: function () {
+          var c = GS, self = this;
+          skyGrad('#a9dcff', '#eef9ff', c.y0 - 30);
+          g.beginPath(); g.arc(LW - 46, 54, 24, 0, Math.PI * 2); g.fillStyle = '#ffd84a'; g.fill();
+          g.fillStyle = 'rgba(255,255,255,.9)';
+          [[0.15, 0.1], [0.55, 0.16]].forEach(function (k) { var x = LW * k[0], y = c.y0 * k[1] + 30; g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.arc(x + 16, y - 6, 18, 0, Math.PI * 2); g.arc(x + 34, y, 13, 0, Math.PI * 2); g.fill(); });
+          g.beginPath(); g.moveTo(0, c.y0 - 30); g.quadraticCurveTo(LW * 0.3, c.y0 - 60, LW * 0.6, c.y0 - 34); g.quadraticCurveTo(LW * 0.85, c.y0 - 14, LW + 2, c.y0 - 40); g.lineTo(LW + 2, LH + 2); g.lineTo(0, LH + 2); g.closePath();
+          g.fillStyle = '#b9e4a3'; g.fill();
+          g.fillStyle = '#8fd16c'; g.fillRect(0, c.y0 - 10, LW + 2, LH - c.y0 + 12);
+          g.beginPath(); g.moveTo(0, c.y0 - 10); g.lineTo(LW + 2, c.y0 - 10); outline(g, 2);
+          for (var f = 0; f < 12; f++) { var fx = (f * 83 + 31) % LW, fy = c.y0 + ((f * 57) % Math.max(1, c.y1 - c.y0)); g.beginPath(); g.arc(fx, fy, 2.5, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill(); }
+          // the path the train walked (dots)
+          g.fillStyle = 'rgba(120,80,40,.18)';
+          for (var t = 0; t < c.trail.length; t += 6) { g.beginPath(); g.arc(c.trail[t].x, c.trail[t].y + 2, 3, 0, Math.PI * 2); g.fill(); }
+          c.items.forEach(function (q) {
+            var a = q.life - q.t < 1 ? Math.max(0, q.life - q.t) : 1, bob = reduce ? 0 : Math.sin(q.t * 4) * 3;
+            g.save(); g.globalAlpha = a; g.translate(q.x, q.y + bob);
+            if (q.kind === 'note') { g.font = '30px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.strokeText('♪', 0, 0); g.fillStyle = PURPLE; g.fillText('♪', 0, 0); }
+            else if (q.kind === 'flower') {
+              for (var k = 0; k < 5; k++) { var an = k / 5 * Math.PI * 2; g.beginPath(); g.arc(Math.cos(an) * 7, Math.sin(an) * 7, 5.5, 0, Math.PI * 2); g.fillStyle = '#ff9ec7'; g.fill(); outline(g, 1.4); }
+              g.beginPath(); g.arc(0, 0, 4.5, 0, Math.PI * 2); g.fillStyle = '#ffd84a'; g.fill(); outline(g, 1.4);
+            } else {
+              g.beginPath(); g.arc(0, 0, 17, 0, Math.PI * 2); g.fillStyle = 'rgba(255,240,200,.85)'; g.fill(); g.lineWidth = 2; g.strokeStyle = GOLD; g.stroke();
+              if (THING[q.k]) THING[q.k](g, 11);
+              heart(g, 13, -13, 5, '#ff7eb6');
+            }
+            g.restore();
+          });
+          // the pets, back to front; a little arrow over the leader
+          c.order.slice().sort(function (a, b) { return c.st[a].y - c.st[b].y; }).forEach(function (id) {
+            var p = byId(id), s = c.st[id], sc = self.ps(p), G = geo(p.sp, p.stage), lift = s.hop > 0 ? Math.sin(s.hop / 0.6 * Math.PI) * 14 : 0;
+            shadow(s.x, s.y, (G.x1 - G.x0) * sc * 0.4);
+            drawPetAt(p, s.x, s.y - lift, sc, s.face, { legs: s.legs, eye: s.hop > 0 ? 'happy' : 'open', mouth: s.hop > 0 ? 'open' : 'smile', wag: 0.6 });
+            if (id === c.order[0] && c.order.length > 1) {
+              var ay = s.y - lift + G.top * sc - 10;
+              g.beginPath(); g.moveTo(s.x - 7, ay - 9); g.lineTo(s.x + 7, ay - 9); g.lineTo(s.x, ay); g.closePath(); g.fillStyle = GOLD; g.fill(); outline(g, 2);
+            }
+          });
+          if (c.bub) {
+            var bp = byId(c.bub.id), bs = c.st[c.bub.id];
+            if (bp && bs) {
+              var bG = geo(bp.sp, bp.stage), bsc = self.ps(bp);
+              g.font = '20px ' + FONT; var bw = g.measureText(c.bub.text).width + 24;
+              pill(clamp(bs.x - bw / 2, 6, LW - bw - 6), Math.max(80, bs.y + bG.top * bsc - 52), bw, 32, c.bub.text, PURPLE);
+            }
+          }
+          // time bar and score
+          rr(g, 12, 12, LW - 24, 18, 9); g.fillStyle = '#fff'; g.fill(); outline(g, 2);
+          var tk = clamp(c.left / c.time, 0, 1); if (tk > 0) { rr(g, 15, 15, (LW - 30) * tk, 12, 6); g.fillStyle = tk > 0.3 ? '#5cbc4b' : '#f2b51d'; g.fill(); }
+          pill(12, 38, 130, 36, '♪ ' + c.pts, PURPLE);
+          if (c.got === 0 && c.left > c.time - 5) text('Prowadź pociąg palcem!', LW / 2, c.y0 - 50, 24, PURPLE);
+        },
+        down: function (q) { var c = GS; c.tx = clamp(q.x, 20, LW - 20); c.ty = clamp(q.y, c.y0 + 6, c.y1); drag = { kind: 'move' }; return true; },
+        move: function (q) { var c = GS; c.tx = clamp(q.x, 20, LW - 20); c.ty = clamp(q.y, c.y0 + 6, c.y1); },
+        key: function (e) {
+          var c = GS, m = { ArrowLeft: [-60, 0], ArrowRight: [60, 0], ArrowUp: [0, -40], ArrowDown: [0, 40] }[e.key];
+          if (!m) return;
+          c.tx = clamp(c.trail[0].x + m[0], 20, LW - 20); c.ty = clamp(c.trail[0].y + m[1], c.y0 + 6, c.y1); e.preventDefault();
+        },
+        finish: function () {
+          var c = GS; if (!c || c.done) return; c.done = true; c.items = [];
+          endGroupMini('pociag', c.pts >= c.goal ? 'Super pociąg!' : 'Koniec zabawy', ['Zebrane: ' + c.got + (c.favs ? ' (ulubione smakołyki: ' + c.favs + ')' : ''), 'Punkty: ' + c.pts], Math.min(1, c.pts / c.goal), c.pts);
+        }
+      };
+
       // ---------- decorating (Urządzanie) ----------
       // Positions are fractions of the room (LW x LH), sizes follow IS, so a room looks the same on a phone and a
       // wide screen. Hit-testing of things happens only in this mode; at home every tap goes to the pets.
@@ -4705,22 +5284,20 @@
         if (mode !== 'home') return null;
         var cat = /^kot/.test(p.sp), rm = roomOf(R(p).x), near = function (x) { return roomOf(x) === rm; };
         var list = save.deco.items.filter(function (it) { return VISIT[it.k] && DC.by[it.k] && !toyHeld[it.id] && (it.k !== 'drapak' || cat) && near(ipos(it).x); });
-        var scn = scenery(), mg0 = edge(p);
-        if (near(scn.sofa.x)) list.push({ id: -1, k: 'kanapa', scn: { x: scn.sofa.x + scn.sofa.w * rnd(-0.3, 0.3), y: floorY(0.04), d: { w: 0, h: 0 } } });
         if (!list.length) return null;
-        var it = pick(list), ip = it.scn || ipos(it), mg = mg0, x, beside = !!VISIT_SIDE[it.k];
+        var it = pick(list), ip = ipos(it), mg = edge(p), x, beside = !!VISIT_SIDE[it.k];
         if (beside) {
           var side = Math.random() < 0.5 ? -1 : 1, off = ip.d.w / 2 + 30 * HS * crowd() * 0.6;
           x = ip.x + side * off;
           if (x < mg || x > LW - mg) x = ip.x - side * off;
-        } else x = ip.x;
+        } else x = it.k === 'kanapa' ? ip.x + ip.d.w * rnd(-0.3, 0.3) : ip.x;
         x = clamp(x, mg, LW - mg);
         if (Math.abs(x - ip.x) > ip.d.w / 2 + 60 * HS) return null;   // squeezed against a wall: not worth the walk
         return { id: it.id, k: it.k, x: x, y: clamp(ip.y + 6, floorY(0), floorY(1)), ix: ip.x };
       }
       function visitReact(p, r, v) {
         if (mode !== 'home' || p.asleep || Math.abs(r.x - v.x) > 8 || Math.abs(r.y - v.y) > 8) return;
-        var it = v.id < 0 ? v : null; save.deco.items.forEach(function (o) { if (o.id === v.id) it = o; });
+        var it = null; save.deco.items.forEach(function (o) { if (o.id === v.id) it = o; });
         if (!it) return;
         if (Math.abs(v.ix - r.x) > 4) r.face = v.ix > r.x ? 1 : -1;
         if (v.k === 'drapak') { r.wig = 0.7; ctx.sfx('tap'); }
@@ -4766,7 +5343,7 @@
       }
       function startToy(p, it, kid) {
         if (!p || !it || toyPlay || p.asleep || !p.home || mode !== 'home' || toyHeld[it.id]) return false;
-        var r = R(p); if (r.belly > 0 || r.roll > 0 || r.trick || r.carry || inPlay(p) || (food && food.id === p.id)) return false;
+        var r = R(p); if (r.belly > 0 || r.roll > 0 || r.trick || r.carry || inPlay(p) || eatOf(p)) return false;
         if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
         var ip = ipos(it), side = r.x < ip.x ? -1 : 1;
         toyPlay = { id: p.id, it: it.id, ph: 'go', n: kid ? 3 : 2 + (Math.random() < 0.5 ? 1 : 0), fly: null };
@@ -5141,11 +5718,14 @@
           if (p0 && q.x > plate.x && q.x < plate.x + plate.w && q.y > plate.y - 14 && q.y < plate.y + plate.h + 6) { ctx.sfx('tap'); openRename(p0); return; }
           var p = petAt(q.x, q.y);
           if (p && R(p).call && !R(p).call.cb) R(p).call = null;
-          var scn = scenery(), sp1 = sel(), tb = !p && sp1 && !sp1.asleep && tubAt(q.x, q.y);
-          if (tb) { ctx.sfx('tap'); startBath(tb); e.preventDefault(); return; }
-          if (!p && sp1 && !sp1.asleep && hitBox(scn.sofa, q.x, q.y) && hearts(sp1) >= 1 && !R(sp1).carry && !R(sp1).trick) {
+          var sp1 = sel(), tb = !p && sp1 && !sp1.asleep && tubAt(q.x, q.y);
+          if (tb) { ctx.sfx('tap'); bathEntry(tb); e.preventDefault(); return; }
+          var sf = !p && sp1 && !sp1.asleep && hearts(sp1) >= 1 && !R(sp1).carry && !R(sp1).trick && itemAt(q.x, q.y, 'kanapa');
+          if (sf) {
+            // a tap on a sofa: the chosen pet climbs onto it (in front of its seat, wherever the sofa stands)
+            var sip = ipos(sf);
             if (toyPlay && toyPlay.id === sp1.id) toyStop();
-            callTo(sp1, scn.sofa.x + rnd(-30, 30), floorY(0.04), function () { var r9 = R(sp1); r9.happy = 1.6; r9.hop = 0; say(sp1, pick(VISIT.kanapa), 1.6); }, 2.2);
+            callTo(sp1, sip.x + rnd(-30, 30), Math.max(floorY(0.04), sip.y + 6), function () { var r9 = R(sp1); r9.happy = 1.6; r9.hop = 0; say(sp1, pick(VISIT.kanapa), 1.6); }, 2.2);
             ctx.sfx('tap'); e.preventDefault(); return;
           }
           if (!p) floorTap(e, q);
@@ -5262,7 +5842,7 @@
         }
         r.walking = false; return true;
       }
-      function busy(p, r) { return (food && food.id === p.id) || r.belly > 0 || r.roll > 0 || (drag && drag.id === p.id) || r.hop >= 0 || r.ball > 0 || r.spin > 0 || !!r.call || !!r.carry || !!r.trick || !!r.toy || !!(toyPlay && toyPlay.id === p.id); }
+      function busy(p, r) { return !!eatOf(p) || r.belly > 0 || r.roll > 0 || (drag && drag.id === p.id) || r.hop >= 0 || r.ball > 0 || r.spin > 0 || !!r.call || !!r.carry || !!r.trick || !!r.toy || !!(toyPlay && toyPlay.id === p.id); }
       function updateDuo(dt) {
         if (play) return;
         if (!duo) {
@@ -5467,16 +6047,16 @@
         homePets().forEach(function (p) { var r = R(p); if (p.asleep) sleepTick(p, r, dt); else r.walking = false; });
       }
       function updateHome(dt) {
-        if (food) updateFood(dt);
         homePets().forEach(function (p) {
           var r = R(p);
           if (p.asleep) sleepTick(p, r, dt);
-          else if (r.call && !(r.belly > 0) && !(r.roll > 0) && !r.trick && !(drag && drag.kind === 'stroke' && drag.id === p.id) && !(food && food.id === p.id)) {
+          else if (r.call && !(r.belly > 0) && !(r.roll > 0) && !r.trick && !(drag && drag.kind === 'stroke' && drag.id === p.id) && !eatOf(p)) {
             if (moveTo(p, r, r.call.x, r.call.y, dt, r.call.k) && !following(p)) arrive(p, r);
           }
           else if (busy(p, r) || (duo && (duo.a === p.id || duo.b === p.id)) || inPlay(p)) { if (!(drag && drag.id === p.id)) r.walking = false; }
           else wander(p, r, dt);
         });
+        if (food) updateFood(dt);   // after the pets: a group walks to its bowls
         updateDuo(dt);
         updatePlay(dt);
         giftTick(dt);
@@ -5543,10 +6123,8 @@
           if (rs.floor !== 'dom' && RA && DC.fb[rs.floor]) RA.drawFloor(b, rs.floor, FY, VW + 2, LH + 2, u); else decoRoomFloor(b, i, VW, LH, FY);
           b.restore(); b.restore();
         }
-        drawSalon(b);
         b.fillStyle = '#c98f5a'; b.fillRect(0, FY - 12, LW + 2, 14);
         b.beginPath(); b.moveTo(0, FY - 12); b.lineTo(LW, FY - 12); b.moveTo(0, FY + 2); b.lineTo(LW, FY + 2); outline(b, 2);
-        drawSceneryFront(b);
         for (i = 1; i < WORLD; i++) drawDoorway(b, VW * i);
         bgDirty = false;
       }
@@ -5558,52 +6136,6 @@
         rr(b, x - 9, -4, 18, FY + 6, 4); b.fillStyle = '#d8a874'; b.fill(); outline(b, 2.2);
         b.beginPath(); b.moveTo(x - 4, 0); b.lineTo(x - 4, FY); b.lineWidth = 1.5; b.strokeStyle = 'rgba(255,255,255,.35)'; b.stroke();
         b.restore();
-      }
-      // the salon's fixed things (its wallpaper and floor are drawn with the other rooms)
-      function drawSalon(b) {
-        var sc = scenery();
-        b.save(); b.beginPath(); b.rect(0, 0, VW, LH + 2); b.clip();
-        // a round rug, a picture above the sofa, a shelf with books
-        var rg = sc.rug;
-        b.beginPath(); b.ellipse(rg.x, rg.y, rg.rx, rg.ry, 0, 0, Math.PI * 2); b.fillStyle = '#f5c330'; b.fill(); outline(b, 2.5);
-        b.beginPath(); b.ellipse(rg.x, rg.y, rg.rx * 0.72, rg.ry * 0.62, 0, 0, Math.PI * 2); b.strokeStyle = '#e2533f'; b.lineWidth = 3; b.setLineDash([9, 7]); b.stroke(); b.setLineDash([]);
-        var fw = Math.min(VW * 0.26, 96), fh = fw * 0.7, fx = sc.sofa.x - fw / 2, fy = Math.max(30, sc.sofa.y - sc.sofa.h - fh - 26 - (sc.sofa.y - FY));
-        fy = Math.min(fy, FY - fh - 40);
-        rr(b, fx, fy, fw, fh, 5); b.fillStyle = '#9fd4f5'; b.fill(); outline(b, 3);
-        b.save(); rr(b, fx + 5, fy + 5, fw - 10, fh - 10, 3); b.clip();
-        b.fillStyle = '#7fcf5a'; b.beginPath(); b.moveTo(fx, fy + fh); b.lineTo(fx + fw * 0.35, fy + fh * 0.4); b.lineTo(fx + fw * 0.6, fy + fh * 0.75); b.lineTo(fx + fw * 0.8, fy + fh * 0.5); b.lineTo(fx + fw, fy + fh); b.closePath(); b.fill();
-        b.beginPath(); b.arc(fx + fw * 0.75, fy + fh * 0.3, fw * 0.09, 0, Math.PI * 2); b.fillStyle = '#ffd84a'; b.fill();
-        b.restore();
-        rr(b, fx + 5, fy + 5, fw - 10, fh - 10, 3); b.strokeStyle = '#e3a008'; b.lineWidth = 2; b.stroke();
-        var sh = sc.shelf, sw = Math.min(VW * 0.22, 90);
-        rr(b, sh.x - sw / 2, sh.y, sw, 8, 3); b.fillStyle = '#b07f52'; b.fill(); outline(b, 2);
-        ['#e2533f', '#3f86d8', '#f5c330', '#5cbc4b', '#9b74dc'].forEach(function (c, i) {
-          var bw = sw * 0.11, bh = 26 + (i % 3) * 5, bx = sh.x - sw / 2 + 6 + i * (bw + 3);
-          rr(b, bx, sh.y - bh, bw, bh, 2); b.fillStyle = c; b.fill(); outline(b, 1.6);
-        });
-        b.beginPath(); b.moveTo(sh.x + sw * 0.28, sh.y); b.lineTo(sh.x + sw * 0.24, sh.y - 14); b.lineTo(sh.x + sw * 0.44, sh.y - 14); b.lineTo(sh.x + sw * 0.4, sh.y); b.closePath(); b.fillStyle = '#e2714f'; b.fill(); outline(b, 1.6);
-        [[-0.5, 0], [0, -4], [0.5, 0]].forEach(function (l) { b.save(); b.translate(sh.x + sw * 0.34, sh.y - 14); b.rotate(l[0]); b.beginPath(); b.ellipse(0, -10 + l[1], 4, 10, 0, 0, Math.PI * 2); b.fillStyle = '#58b25c'; b.fill(); outline(b, 1.4); b.restore(); });
-        b.restore();
-      }
-      // things standing on the floor at the back of the salon
-      function drawSceneryFront(b) {
-        var sc = scenery(), k = IS;
-        // floor lamp
-        var lp = sc.lamp;
-        b.beginPath(); b.ellipse(lp.x, lp.y - 3, 14 * k, 4 * k, 0, 0, Math.PI * 2); b.fillStyle = '#6b4b3a'; b.fill(); outline(b, 2);
-        b.beginPath(); b.moveTo(lp.x, lp.y - 4); b.lineTo(lp.x, lp.y - 120 * k); b.lineWidth = 4; b.strokeStyle = INK; b.stroke();
-        b.beginPath(); b.moveTo(lp.x - 22 * k, lp.y - 112 * k); b.lineTo(lp.x + 22 * k, lp.y - 112 * k); b.lineTo(lp.x + 13 * k, lp.y - 140 * k); b.lineTo(lp.x - 13 * k, lp.y - 140 * k); b.closePath();
-        b.fillStyle = '#ffe27a'; b.fill(); outline(b, 2.2);
-        // sofa
-        var sf = sc.sofa, w = sf.w, h = sf.h, x = sf.x - w / 2, y = sf.y;
-        [x + w * 0.12, x + w * 0.88].forEach(function (lx) { rr(b, lx - 4, y - 8, 8, 9, 2); b.fillStyle = '#6b4b3a'; b.fill(); outline(b, 1.6); });
-        rr(b, x + w * 0.08, y - h, w * 0.84, h * 0.6, 12 * k); b.fillStyle = '#5a9be0'; b.fill(); outline(b, 2.5);
-        rr(b, x + w * 0.06, y - h * 0.5, w * 0.88, h * 0.42, 9 * k); b.fillStyle = '#7fb6ea'; b.fill(); outline(b, 2.5);
-        b.beginPath(); b.moveTo(sf.x, y - h * 0.48); b.lineTo(sf.x, y - h * 0.1); b.lineWidth = 2; b.strokeStyle = 'rgba(29,47,111,.35)'; b.stroke();
-        [x, x + w * 0.86].forEach(function (ax) { rr(b, ax, y - h * 0.72, w * 0.14, h * 0.66, 10 * k); b.fillStyle = '#4a86cc'; b.fill(); outline(b, 2.5); });
-        rr(b, x + w * 0.18, y - h * 0.8, w * 0.17, h * 0.32, 8 * k); b.fillStyle = '#ff9ec7'; b.fill(); outline(b, 2);
-        rr(b, x + w * 0.64, y - h * 0.78, w * 0.16, h * 0.3, 8 * k); b.fillStyle = '#ffd36e'; b.fill(); outline(b, 2);
-        heart(b, x + w * 0.265, y - h * 0.64, 4 * k, '#fff');
       }
       function drawRoom() {
         var night = isNight() || dark > 0.5, cur = sel();
@@ -5628,7 +6160,7 @@
         plate = cur ? { x: pxp / Z, y: pyp / Z, w: tw / Z, h: ph / Z } : { x: -99, y: -99, w: 0, h: 0 };
       }
       function petState(p, pose) {
-        var r = R(p), low = minNeed(p) < 25, chewing = food && food.id === p.id && food.drop >= 1 && food.bites < 3;
+        var r = R(p), low = minNeed(p) < 25, EF = eatOf(p), chewing = !!EF && !EF.wait && !(EF.delay > 0) && EF.drop >= 1 && EF.bites < 3;
         var tired = isTired(p), yawn = r.yawn > 0;
         var eye = p.asleep ? 'closed' : r.purr > 0 ? 'purr' : (r.happy > 0 || r.wig > 0) ? 'happy' : yawn ? 'closed' : tired ? 'tired' : low ? 'sad' : 'open';
         var mouth = chewing ? (Math.sin(T * 16) > 0 ? 'open' : 'chew') : p.asleep ? 'chew' : yawn ? 'open' : r.wig > 0.2 ? 'giggle' : r.happy > 0.8 ? 'open' : low ? 'frown' : 'smile';
@@ -5692,7 +6224,7 @@
         var p = byId(speech.id); if (!p || !p.home) return;
         var r = R(p), s = petScale(p), G = geo(p.sp, p.stage, poseOf(p)), py = petY(p), hx = r.x;
         if (house() && !onScreen(r.x, 10)) return;   // a pet in another room talks to itself
-        if (mode === 'bath' && bath && bath.id === p.id) { var bb = bathGeo(); s = bb.s; py = bb.feet; hx = bb.x; G = bb.G; }
+        if (mode === 'bath' && bath) bathGeo().list.forEach(function (o) { if (o.p === p) { s = o.s; py = o.feet; hx = o.x; G = o.G; } });
         var a = Math.min(1, speech.t * 4);
         g.save(); g.globalAlpha = a; g.scale(1 / Z, 1 / Z);   // bubbles as big as before the zoom
         g.font = '22px ' + FONT;
@@ -5795,8 +6327,9 @@
         g.restore();
       }
       function drawBathScene(hp) {
-        var b = bathGeo(), bp = b.p, s = b.s, cx = b.cx, top = b.top, bot = b.bot, w = b.w, ry = b.ry;
-        hp.filter(function (q) { return q !== bp; }).forEach(function (q, i) { var left = i === 0; drawPetHome(q, LW * (left ? 0.1 : 0.9), floorY(0.05), HS * 0.5, left ? 1 : -1); });
+        var b = bathGeo(), cx = b.cx, top = b.top, bot = b.bot, w = b.w, ry = b.ry, solo = b.list.length === 1;
+        var inTub = function (q) { return b.list.some(function (o) { return o.p === q; }); };
+        hp.filter(function (q) { return !inTub(q) && (solo || !q.asleep); }).forEach(function (q, i) { var left = i === 0; drawPetHome(q, LW * (left ? 0.1 : 0.9), floorY(0.05), HS * 0.5, left ? 1 : -1); });
         // bath mat
         g.save(); g.beginPath(); g.ellipse(cx, bot + 4 * HS, w * 0.42, 6 * HS, 0, 0, Math.PI * 2); g.fillStyle = '#9fd4b0'; g.fill(); outline(g, 2.5);
         g.setLineDash([6, 6]); g.beginPath(); g.ellipse(cx, bot + 4 * HS, w * 0.42 - 6, 6 * HS - 5, 0, 0, Math.PI * 2); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); g.restore();
@@ -5808,25 +6341,12 @@
         var fx = cx + w / 2 - 10 * HS / 2, fy = top - ry * 0.4;
         g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy - 16 * HS / 2); g.quadraticCurveTo(fx, fy - 24 * HS / 2, fx - 9 * HS / 2, fy - 22 * HS / 2);
         g.lineCap = 'round'; g.lineWidth = 9; g.strokeStyle = INK; g.stroke(); g.lineWidth = 5; g.strokeStyle = '#c7d3e8'; g.stroke();
-        // the pet with mud, foam and drops on it
-        drawPetHome(bp, b.x, b.feet, s, 1);
-        var px = function (q) { return b.x + q.x * s; }, py = function (q) { return b.feet + q.y * s; };
-        bath.mud.forEach(function (q) { if (q.a <= 0) return; g.beginPath(); g.ellipse(px(q), py(q), q.r * 1.3 * s * (0.5 + 0.5 * q.a), q.r * s * (0.5 + 0.5 * q.a), 0.4, 0, Math.PI * 2); g.globalAlpha = Math.min(1, q.a * 1.5); g.fillStyle = '#7a5a2e'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#4a3418'; g.stroke();
-          g.beginPath(); g.arc(px(q) + q.r * s * 0.9, py(q) - q.r * s * 0.7, q.r * s * 0.25, 0, Math.PI * 2); g.arc(px(q) - q.r * s * 1.1, py(q) + q.r * s * 0.5, q.r * s * 0.18, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; });
-        bath.foam.forEach(function (q) {
-          if (q.a <= 0) return;
-          g.beginPath(); g.arc(px(q), py(q), q.r * s * 0.6 * (0.4 + 0.6 * q.a), 0, Math.PI * 2);
-          g.fillStyle = 'rgba(255,255,255,.95)'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(63,134,216,.55)'; g.stroke();
-        });
-        bath.wet.forEach(function (q) {
-          if (q.a <= 0) return;
-          var x = px(q), y = py(q), k = q.r * s * 0.5 * (0.5 + 0.5 * q.a);
-          g.beginPath(); g.moveTo(x, y - k * 1.8); g.quadraticCurveTo(x + k, y - k * 0.3, x + k, y + k * 0.2); g.arc(x, y + k * 0.2, k, 0, Math.PI); g.quadraticCurveTo(x - k, y - k * 0.3, x, y - k * 1.8);
-          g.fillStyle = '#7cc4f0'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#3f86d8'; g.stroke();
-        });
+        // the pets with mud, foam and drops on them (right to left, so every head is in front of the next one's tail)
+        for (var pi = b.list.length - 1; pi >= 0; pi--) drawBathPet(b.list[pi]);
         // the near half of the water covers the tummy, with bubbly foam on top
         g.beginPath(); g.ellipse(cx, top + 1, iw, ir, 0, 0, Math.PI); g.closePath(); g.fillStyle = 'rgba(124,196,240,.85)'; g.fill();
-        var foamy = bath.step === 0 ? 0.5 + 0.5 * (1 - bath.mud.filter(function (q) { return q.a > 0; }).length / Math.max(1, bath.n0)) : bath.step === 1 ? 0.5 + 0.5 * (1 - stepFrac()) : 0.3;
+        var mudN = 0, mud0 = 0; bath.pets.forEach(function (pp) { mudN += pp.mud.filter(function (q) { return q.a > 0; }).length; mud0 += Math.max(1, pp.n0); });
+        var foamy = bath.step === 0 ? 0.5 + 0.5 * (1 - mudN / mud0) : bath.step === 1 ? 0.5 + 0.5 * (1 - stepFrac()) : 0.3;
         var nb = Math.round((upV('tub') ? 14 : 9) * foamy);
         for (var i = 0; i < nb; i++) {
           var a = (i + 0.5) / nb * Math.PI, rad = (2.6 + (i % 3) * 0.9) * HS * 0.6;
@@ -5842,11 +6362,15 @@
         [-0.3, 0.3].forEach(function (f) { g.beginPath(); g.ellipse(cx + w * f, bot + 3 * HS, 5 * HS, 3 * HS, 0, 0, Math.PI * 2); g.fillStyle = '#f5c330'; g.fill(); outline(g, 2); });
         // a hint for an idle child: a ring around the next spot to clean
         if (bath.step < 3 && bath.idle > 2.5) {
-          var list = bath.step === 0 ? bath.mud : bath.step === 1 ? bath.foam : bath.wet, tg = null;
-          for (var j = 0; j < list.length; j++) if (list[j].a > 0) { tg = list[j]; break; }
+          var tg = null, to = null;
+          b.list.forEach(function (o) {
+            if (tg) return;
+            var list = bath.step === 0 ? o.pp.mud : bath.step === 1 ? o.pp.foam : o.pp.wet;
+            for (var j = 0; j < list.length; j++) if (list[j].a > 0) { tg = list[j]; to = o; break; }
+          });
           if (tg) {
-            var rr2 = (tg.r * s + 8) * (1 + 0.15 * Math.sin(T * 6));
-            g.save(); g.setLineDash([5, 5]); g.beginPath(); g.arc(px(tg), py(tg), rr2, 0, Math.PI * 2); g.strokeStyle = '#e8559a'; g.lineWidth = 3; g.stroke(); g.restore();
+            var rr2 = (tg.r * to.s + 8) * (1 + 0.15 * Math.sin(T * 6));
+            g.save(); g.setLineDash([5, 5]); g.beginPath(); g.arc(to.x + tg.x * to.s, to.feet + tg.y * to.s, rr2, 0, Math.PI * 2); g.strokeStyle = '#e8559a'; g.lineWidth = 3; g.stroke(); g.restore();
           }
         }
         // the tool (the shower hangs on its hose from the tap)
@@ -5860,6 +6384,25 @@
           drawToolIcon(tool, bath.sx, bath.sy + bob, tk);
         }
         drawBathSteps();
+      }
+      // one pet in the tub with its mud, foam and drops
+      function drawBathPet(o) {
+        var s = o.s, pp = o.pp;
+        drawPetHome(o.p, o.x, o.feet, s, 1);
+        var px = function (q) { return o.x + q.x * s; }, py = function (q) { return o.feet + q.y * s; };
+        pp.mud.forEach(function (q) { if (q.a <= 0) return; g.beginPath(); g.ellipse(px(q), py(q), q.r * 1.3 * s * (0.5 + 0.5 * q.a), q.r * s * (0.5 + 0.5 * q.a), 0.4, 0, Math.PI * 2); g.globalAlpha = Math.min(1, q.a * 1.5); g.fillStyle = '#7a5a2e'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#4a3418'; g.stroke();
+          g.beginPath(); g.arc(px(q) + q.r * s * 0.9, py(q) - q.r * s * 0.7, q.r * s * 0.25, 0, Math.PI * 2); g.arc(px(q) - q.r * s * 1.1, py(q) + q.r * s * 0.5, q.r * s * 0.18, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; });
+        pp.foam.forEach(function (q) {
+          if (q.a <= 0) return;
+          g.beginPath(); g.arc(px(q), py(q), q.r * s * 0.6 * (0.4 + 0.6 * q.a), 0, Math.PI * 2);
+          g.fillStyle = 'rgba(255,255,255,.95)'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(63,134,216,.55)'; g.stroke();
+        });
+        pp.wet.forEach(function (q) {
+          if (q.a <= 0) return;
+          var x = px(q), y = py(q), k = q.r * s * 0.5 * (0.5 + 0.5 * q.a);
+          g.beginPath(); g.moveTo(x, y - k * 1.8); g.quadraticCurveTo(x + k, y - k * 0.3, x + k, y + k * 0.2); g.arc(x, y + k * 0.2, k, 0, Math.PI); g.quadraticCurveTo(x - k, y - k * 0.3, x, y - k * 1.8);
+          g.fillStyle = '#7cc4f0'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#3f86d8'; g.stroke();
+        });
       }
       // 1 sponge, 2 shower, 3 towel: done ones get a tick
       function drawBathSteps() {
@@ -5903,8 +6446,14 @@
             if (e.front) { drawBedFront(e.front, e.ip); return; }
             if (e.it) { drawItemAt(e.it, e.ip, 0, false); return; }
             var p = e.p;
-            if (food && food.id === p.id) {
-              var f = food, fy = f.y - (1 - f.drop) * 140, rad = 13 * HS / 2.2 * (1 - f.bites * 0.25);
+            var f = eatOf(p);
+            if (f && !f.wait && !(f.delay > 0)) {
+              var fy = f.y - (1 - f.drop) * 140, rad = 13 * HS / 2.2 * (1 - f.bites * 0.25);
+              if (food.group) {   // a bowl under every pet's dinner
+                var bs = petScale(p);
+                g.beginPath(); g.ellipse(f.x, R(p).y - 1, 15 * bs, 5 * bs, 0, 0, Math.PI * 2); g.fillStyle = '#ff9ec7'; g.fill(); outline(g, 2);
+                g.beginPath(); g.ellipse(f.x, R(p).y - 3, 11 * bs, 3 * bs, 0, 0, Math.PI * 2); g.fillStyle = '#ffd0e0'; g.fill();
+              }
               g.save(); g.translate(f.x, fy); if (f.bites < 3) THING[f.f.k](g, rad); g.restore();
             }
             drawPetHome(p);
@@ -6141,8 +6690,14 @@
           deco: JSON.parse(JSON.stringify(save.deco)), IS: IS, decoSel: decoSel ? decoSel.id : 0, tools: !tools.hidden,
           items: decoItems().map(function (it) { var p = ipos(it); return { id: it.id, k: it.k, x: p.x, y: p.y, w: p.d.w, h: p.d.h, key: ikey(it, p), L: DI(it.k).L }; }),
           gs: GS ? JSON.parse(JSON.stringify(GS, function (k, v) { return k === 'btns' ? undefined : v; })) : null,
-          bath: bath ? (function () { var b = bathGeo(), sp = function (q) { return { x: b.x + q.x * b.s, y: b.feet + q.y * b.s, a: q.a }; };
-            return { step: bath.step, prog: bathProg(), mud: bath.mud.map(sp), foam: bath.foam.map(sp), wet: bath.wet.map(sp), duck: duckPos() }; })() : null
+          bath: bath ? (function () {
+            var b = bathGeo(), out = { step: bath.step, prog: bathProg(), mud: [], foam: [], wet: [], duck: duckPos(), pets: [], tool: { x: bath.sx, y: bath.sy }, w: b.w, cx: b.cx, top: b.top };
+            b.list.forEach(function (o) {
+              var sp = function (q) { return { x: o.x + q.x * o.s, y: o.feet + q.y * o.s, a: q.a }; };
+              ['mud', 'foam', 'wet'].forEach(function (k) { out[k] = out[k].concat(o.pp[k].map(sp)); });
+              out.pets.push({ id: o.p.id, x: o.x, feet: o.feet, s: o.s, prog: bathProgOf(o.pp), soaped: !!o.pp.soaped });
+            });
+            return out; })() : null
         };
       };
 
@@ -6151,7 +6706,18 @@
         play: function (k) { return startPlay(k); }, stop: stopPlay,
         scene: function () { return play ? JSON.parse(JSON.stringify(play)) : null; }, ball: function () { return playBall(); }, state: cv._zw,
         love: function (n, id) { var p = id ? byId(id) : sel(); if (!p) return; p.love = n; renderChips(); persist(); },
-        addLove: function (src, n) { return addLove(sel(), src, n); }, giftNow: function () { giftT = 0; }, toyNow: function () { toyT = 0; }, toy: function () { return toyPlay ? { id: toyPlay.id, it: toyPlay.it, ph: toyPlay.ph } : null; }, kiss: function () { startKiss(sel()); }, trick: function (k) { doTrick(k); }, room: function (i) { goRoom(i, true); }, scenery: function () { return scenery(); }
+        addLove: function (src, n) { return addLove(sel(), src, n); }, giftNow: function () { giftT = 0; }, toyNow: function () { toyT = 0; }, toy: function () { return toyPlay ? { id: toyPlay.id, it: toyPlay.it, ph: toyPlay.ph } : null; }, kiss: function () { startKiss(sel()); }, trick: function (k) { doTrick(k); }, room: function (i) { goRoom(i, true); },
+        // all together: bathAll() starts a group bath, bathStep() finishes the current step, groupGame(k) starts a
+        // group game for the awake pets without paying, meal() is the dinner's state
+        bathAll: function () { startBath(null, true); }, bathEntry: function () { bathEntry(); },
+        bathStep: function () {
+          if (!bath || bath.step >= 3) return;
+          var k = ['mud', 'foam', 'wet'][bath.step];
+          bath.pets.forEach(function (pp) { pp[k].forEach(function (q) { q.a = 0; }); pp.soaped = true; });
+          nextBathStep();
+        },
+        groupGame: function (k) { startGroupMini(k || 'pociag', awakeHome().slice(0, GRP_MAX).map(function (q) { return q.id; })); },
+        meal: function () { return food ? JSON.parse(JSON.stringify(food)) : null; }
       };
 
       // ---------- boot ----------
@@ -6203,7 +6769,8 @@
         resume: function () { if (running) return; running = true; settle(Date.now()); homePets().forEach(helloLove); learnLove(800); updateHud(); start(); },
         destroy: function () {
           stopPlay(); running = false; if (raf) cancelAnimationFrame(raf); raf = 0;
-          if (GS && !GS.done && MG[mode]) { try { addNeed(sel(), 'fun', 25 * clamp(MG[mode].frac(), 0, 1)); } catch (e) {} }
+          if (GS && !GS.done && MG[mode]) { try { var fq = clamp(MG[mode].frac(), 0, 1); (GS.ids ? GS.ids.map(byId) : [sel()]).forEach(function (q) { if (q) addNeed(q, 'fun', 25 * fq); }); } catch (e) {} }
+          flushMeal();
           if (gift) { save.gifts[gift.k] = (save.gifts[gift.k] || 0) + 1; gift = null; }   // a present left on the floor is kept
           persist();
           timers.forEach(clearTimeout); timers = [];
