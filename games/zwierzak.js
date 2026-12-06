@@ -41,6 +41,28 @@
   // levels: growth points needed for each level (1..20); after 20 every level needs 4 more (about 2/3 of a day of care)
   var LVL_GP = [0, 0, 1, 2, 4, 5, 7, 9, 11, 13, 15, 18, 21, 25, 28, 32, 35, 39, 42, 46, 50];
   var GROW_LVL = [10, 20];                                 // the level at which a Maluch / a Młode may grow
+  // love (serduszka, 0..5 per pet): from attentive care, capped per kind and per day, never drops.
+  // LOVE_AT: love points for each heart; with LOVE_DAY a day the last heart takes about four weeks of visits.
+  var LOVE_AT = [0, 5, 15, 30, 50, 80], LOVE_DAY = 5;
+  var LOVE_SRC_CAP = { hello: 2, need: 2, fav: 1, spot: 1, belly: 1, learn: 1, resto: 1 };
+  var LOVE_SAY = ['Dopiero się poznajemy.', 'Lubię Cię!', 'Bardzo Cię lubię!', 'Jesteśmy przyjaciółmi!', 'Jesteśmy najlepszymi przyjaciółmi!', 'Kocham Cię najbardziej na świecie!'];
+  var SPOTS = ['head', 'cheek', 'back', 'tail'];             // the secret favourite place for petting (zoneAt)
+  var SPOT_NAME = { head: 'po główce', cheek: 'po policzku', back: 'po grzbiecie', tail: 'po ogonku' };
+  var TRICKS = [
+    { k: 'hop', n: 'Skok', icon: 'hop', dur: 0.7, say: 'Hop!', sfx: 'jump' },
+    { k: 'spin', n: 'Obrót', icon: 'spin', dur: 0.75, say: 'Wiii!', sfx: 'rotate' },
+    { k: 'wave', n: 'Łapka', icon: 'wave', dur: 1.1, say: 'Proszę, łapka!', sfx: 'pop' },
+    { k: 'roll', n: 'Turlanie', icon: 'roll', dur: 0.9, say: 'Ta-dam!', sfx: 'whoosh' }
+  ];
+  var TRICK_BY = {}; TRICKS.forEach(function (t) { TRICK_BY[t.k] = t; });
+  // presents a pet with 4 hearts brings now and then (a collection, never stars)
+  var GIFTS = [
+    { k: 'zoladz', n: 'żołądź' }, { k: 'szyszka', n: 'szyszka' }, { k: 'lisc', n: 'listek' }, { k: 'piorko', n: 'piórko' },
+    { k: 'kamyk', n: 'kamyk z serduszkiem' }, { k: 'kwiatek', n: 'kwiatek' }, { k: 'muszelka', n: 'muszelka' }, { k: 'grzybek', n: 'grzybek' }
+  ];
+  var GIFT_BY = {}; GIFTS.forEach(function (x) { GIFT_BY[x.k] = x; });
+  function heartsOf(love) { var h = 0; while (h < 5 && love >= LOVE_AT[h + 1]) h++; return h; }
+  function loveFrac(love) { var h = heartsOf(love); return h >= 5 ? 1 : clamp((love - LOVE_AT[h]) / (LOVE_AT[h + 1] - LOVE_AT[h]), 0, 1); }
 
   var STAGES = [
     { n: 'Maluch', kb: 0.58, kh: 0.8, kl: 0.55, ke: 1.45 },
@@ -51,7 +73,9 @@
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
-  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function dstr(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function today() { return dstr(new Date()); }
+  function dayAgo(n) { var d = new Date(); d.setDate(d.getDate() - n); return dstr(d); }
   function pl(n, one, few, many) {
     if (n === 1) return one;
     var d = n % 10, h = n % 100;
@@ -172,8 +196,47 @@
       g.save(); g.clip();
       g.beginPath(); for (var i = -3; i <= 3; i++) { g.moveTo(-r, i * r * 0.32 - r * 0.4); g.lineTo(r, i * r * 0.32 + r * 0.2); g.moveTo(r, i * r * 0.32 - r * 0.4); g.lineTo(-r, i * r * 0.32 + r * 0.2); }
       g.strokeStyle = '#6b4325'; g.lineWidth = Math.max(1, r * 0.09); g.stroke(); g.restore();
+    },
+    piorko: function (g, r) {
+      g.save(); g.rotate(-0.6);
+      g.beginPath(); g.moveTo(0, -r * 1.2); g.quadraticCurveTo(r * 0.75, -r * 0.4, r * 0.15, r * 0.9); g.lineTo(-r * 0.15, r * 0.9); g.quadraticCurveTo(-r * 0.75, -r * 0.4, 0, -r * 1.2); g.closePath();
+      g.fillStyle = '#9fd4f5'; g.fill(); outline(g, Math.max(1, r * 0.13));
+      g.beginPath(); for (var i = -2; i <= 1; i++) { g.moveTo(0, i * r * 0.32); g.lineTo(-r * 0.38, i * r * 0.32 - r * 0.25); g.moveTo(0, i * r * 0.32); g.lineTo(r * 0.38, i * r * 0.32 - r * 0.25); }
+      g.strokeStyle = 'rgba(29,47,111,.35)'; g.lineWidth = Math.max(0.8, r * 0.07); g.stroke();
+      g.beginPath(); g.moveTo(0, -r * 1.05); g.lineTo(0, r * 1.35); outline(g, Math.max(1, r * 0.11));
+      g.restore();
+    },
+    kamyk: function (g, r) {
+      g.beginPath(); g.moveTo(-r, r * 0.3); g.quadraticCurveTo(-r * 1.05, -r * 0.6, -r * 0.2, -r * 0.72); g.quadraticCurveTo(r * 0.85, -r * 0.85, r, r * 0.1);
+      g.quadraticCurveTo(r, r * 0.75, 0, r * 0.75); g.quadraticCurveTo(-r * 0.95, r * 0.75, -r, r * 0.3); g.closePath();
+      g.fillStyle = '#b9c2d6'; g.fill(); outline(g, Math.max(1, r * 0.15));
+      g.beginPath(); g.ellipse(-r * 0.35, -r * 0.38, r * 0.28, r * 0.12, -0.3, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.75)'; g.fill();
+      heart(g, r * 0.22, r * 0.12, r * 0.3, '#ff9ec7');
+    },
+    kwiatek: function (g, r) {
+      g.beginPath(); g.moveTo(0, -r * 0.2); g.quadraticCurveTo(r * 0.25, r * 0.6, -r * 0.05, r * 1.25); g.strokeStyle = '#3fae5f'; g.lineWidth = Math.max(1.2, r * 0.16); g.stroke();
+      g.beginPath(); g.ellipse(r * 0.3, r * 0.7, r * 0.32, r * 0.14, -0.5, 0, Math.PI * 2); g.fillStyle = '#5cbc4b'; g.fill(); outline(g, Math.max(0.8, r * 0.09));
+      for (var i = 0; i < 5; i++) { var a = i * Math.PI * 2 / 5 - Math.PI / 2; g.beginPath(); g.arc(Math.cos(a) * r * 0.45, -r * 0.35 + Math.sin(a) * r * 0.45, r * 0.36, 0, Math.PI * 2); g.fillStyle = '#ff9ec7'; g.fill(); outline(g, Math.max(0.8, r * 0.1)); }
+      g.beginPath(); g.arc(0, -r * 0.35, r * 0.3, 0, Math.PI * 2); g.fillStyle = '#f5c330'; g.fill(); outline(g, Math.max(0.8, r * 0.1));
+    },
+    muszelka: function (g, r) {
+      g.beginPath(); g.moveTo(0, r * 0.85); g.lineTo(-r, -r * 0.1); g.quadraticCurveTo(-r * 0.8, -r * 1.05, 0, -r * 1.05); g.quadraticCurveTo(r * 0.8, -r * 1.05, r, -r * 0.1); g.closePath();
+      g.fillStyle = '#ffd6c2'; g.fill(); outline(g, Math.max(1, r * 0.14));
+      g.beginPath(); for (var i = -2; i <= 2; i++) { g.moveTo(0, r * 0.8); g.lineTo(i * r * 0.38, -r * 0.95 + Math.abs(i) * r * 0.22); }
+      g.strokeStyle = '#e39a7a'; g.lineWidth = Math.max(0.8, r * 0.09); g.stroke();
+      rr(g, -r * 0.3, r * 0.65, r * 0.6, r * 0.35, r * 0.12); g.fillStyle = '#f4b49a'; g.fill(); outline(g, Math.max(0.8, r * 0.1));
+    },
+    lisc: function (g, r) {
+      g.save(); g.rotate(-0.5);
+      g.beginPath(); g.moveTo(0, -r * 1.15); g.quadraticCurveTo(r * 0.95, -r * 0.3, 0, r * 0.9); g.quadraticCurveTo(-r * 0.95, -r * 0.3, 0, -r * 1.15); g.closePath();
+      g.fillStyle = '#e9813c'; g.fill(); outline(g, Math.max(1, r * 0.13));
+      g.beginPath(); g.moveTo(0, -r * 0.95); g.lineTo(0, r * 1.3);
+      for (var i = 0; i < 3; i++) { var y = -r * 0.5 + i * r * 0.4; g.moveTo(0, y + r * 0.2); g.lineTo(-r * 0.38, y - r * 0.05); g.moveTo(0, y + r * 0.2); g.lineTo(r * 0.38, y - r * 0.05); }
+      g.strokeStyle = '#a8522a'; g.lineWidth = Math.max(0.8, r * 0.08); g.stroke();
+      g.restore();
     }
   };
+  function spotsOf(sp) { return SP[sp] && SP[sp].tail ? SPOTS : SPOTS.slice(0, 3); }
 
   // ---------- wearables (copied from Jeżyk w biegu so the look matches) ----------
   var WEAR = {
@@ -1286,6 +1349,8 @@
     wave: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 27 v-11 q0 -3 2.5 -3 q2.5 0 2.5 3 v-8 q0 -3 2.5 -3 q2.5 0 2.5 3 v12 q3 -4 5 -2 q1 1 -1 4 l-5 8 z" fill="#ffd0a8" stroke="#1d2f6f" stroke-width="2.2" stroke-linejoin="round"/><path d="M6 10 q-2 -3 0 -6 M4 14 q-3 -2 -2 -5" fill="none" stroke="#f5c330" stroke-width="2.4" stroke-linecap="round"/></svg>',
     roll: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10" fill="#ff9ec7" stroke="#1d2f6f" stroke-width="2.4"/><path d="M16 6 a10 10 0 0 1 0 20" fill="#ff7eb6" stroke="#1d2f6f" stroke-width="2"/><circle cx="12" cy="13" r="1.8" fill="#1d2f6f"/><circle cx="20" cy="19" r="1.8" fill="#1d2f6f"/></svg>'
   };
+  var HEART_PATH = '<path d="M12 21 C5 16 1.5 12.5 1.5 7.5 C1.5 4.5 3.8 2 6.8 2 C9 2 10.8 3.2 12 5 C13.2 3.2 15 2 17.2 2 C20.2 2 22.5 4.5 22.5 7.5 C22.5 12.5 19 16 12 21 Z"/>';
+  var LV_HTML = '<span class="zw-lv" aria-hidden="true"><span class="lh"><svg class="o" viewBox="0 0 24 22">' + HEART_PATH + '</svg><span class="f"><svg viewBox="0 0 24 22">' + HEART_PATH + '</svg></span></span><b>0</b></span>';
   var LOW_NEED = 30;                                // below this a pet shows the need (tired, hungry, dirty, bored)
   var NEED_NAME = { food: 'Brzuszek', fun: 'Humor', clean: 'Czystość', sleep: 'Sen' };
   var NEED_SAY = {
@@ -1418,6 +1483,17 @@
     '.zw-cell i{position:absolute;top:4px;right:6px;font-style:normal;color:#7a4fc4;font-size:1rem}',
     '.zw-sh-b.zw-two{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));column-gap:10px;align-content:start}',
     '.zw-two>.zw-tabs,.zw-two>.zw-note{grid-column:1/-1}',
+    '.zw-lv{display:inline-flex;align-items:center;gap:2px;margin-left:6px;color:#d4407f;vertical-align:-1px}',
+    '.zw-lv .lh{position:relative;width:14px;height:13px;flex:none}',
+    '.zw-lv svg{position:absolute;left:0;bottom:0;width:14px;height:13px;overflow:visible}',
+    '.zw-lv path{stroke:#1d2f6f;stroke-width:2.6;stroke-linejoin:round}',
+    '.zw-lv .o path{fill:#fff}',
+    '.zw-lv .f{position:absolute;left:0;right:0;bottom:0;height:0;overflow:hidden}',
+    '.zw-lv .f path{fill:#ff7eb6}',
+    '.zw-gifts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}',
+    '.zw-gifts span{display:flex;flex-direction:column;align-items:center;min-width:62px;background:#fff;border:2px solid #e6d6bd;border-radius:12px;padding:3px 5px;font-size:1rem;line-height:1}',
+    '.zw-gifts span.no{opacity:.45}',
+    '.zw-gifts img{width:44px;height:44px}',
     '@media (prefers-reduced-motion: reduce){.zw-grow{animation:none}.zw-tools,.zw-badge.bump{animation:none}.zw-chip .nr.low svg,.zw-chip.need .wb{animation:none}.zw-sheet,.zw-sheetw{transition:none}}'
   ].join('');
 
@@ -1749,7 +1825,8 @@
       { id: 'feeds10', stat: 'feeds', at: 10, tier: 1, text: '10 posiłków' },
       { id: 'days7', stat: 'days', at: 7, tier: 2, text: '7 dni opieki' },
       { id: 'days20', stat: 'days', at: 20, tier: 3, text: '20 dni opieki' },
-      { id: 'adult', stat: 'adults', at: 1, tier: 3, text: 'Dorosłe zwierzątko' }
+      { id: 'adult', stat: 'adults', at: 1, tier: 3, text: 'Dorosłe zwierzątko' },
+      { id: 'hearts5', stat: 'hearts', at: 5, tier: 3, text: '5 serduszek' }
     ],
     quests: [
       { id: 'feed', stat: 'feeds', n: [2, 3], text: 'Nakarm zwierzątko {n} razy' },
@@ -1765,7 +1842,11 @@
       { id: 'belly', emoji: '💗', name: 'Brzuszek do góry' },
       { id: 'grown', emoji: '🌳', name: 'Dorosłe zwierzątko' },
       { id: 'full', emoji: '🏡', name: 'Pełny domek' },
-      { id: 'decor', emoji: '🛋️', name: 'Urządzony domek' }
+      { id: 'decor', emoji: '🛋️', name: 'Urządzony domek' },
+      { id: 'heart1', emoji: '💞', name: 'Pierwsze serduszko' },
+      { id: 'trick', emoji: '🎪', name: 'Sztuczka' },
+      { id: 'gift', emoji: '🎁', name: 'Prezent od zwierzątka' },
+      { id: 'heart5', emoji: '💖', name: 'Pięć serduszek' }
     ].concat(SP_ORDER.map(function (k) { return { id: 'sp-' + k, emoji: SP_STICKER[k], name: SP[k].n }; })),
 
     _drawPet: drawCritter, _geo: geo, _species: SP_ORDER,
@@ -1778,7 +1859,8 @@
       var raw = ctx.load({}) || {};
       var save = {
         v: 2, pets: [], slots: 1, sel: 0, nextId: 1, basketDay: '', basketLeft: BASKET, careDay: '',
-        diff: 0, best: {}, seenHelp: false, seenV2: true, seenLvl: false, lastSeen: 0, wearInit: false
+        diff: 0, best: {}, seenHelp: false, seenV2: true, seenLvl: false, lastSeen: 0, wearInit: false,
+        seenLove: false, gifts: {}, learnDay: ''
       };
       if (Array.isArray(raw.pets)) { for (var rk in raw) save[rk] = raw[rk]; }
       else if (raw.needs && typeof raw.needs === 'object') {
@@ -1794,6 +1876,8 @@
       if (typeof save.best !== 'object' || !save.best) save.best = {};
       if (!save.up || typeof save.up !== 'object' || Array.isArray(save.up)) save.up = {};
       if (!save.off || typeof save.off !== 'object' || Array.isArray(save.off)) save.off = {};
+      (function () { var gf = {}, o = save.gifts; if (o && typeof o === 'object' && !Array.isArray(o)) for (var k in o) { var n = Math.floor(+o[k]); if (GIFT_BY[k] && n > 0) gf[k] = n; } save.gifts = gf; })();
+      if (typeof save.learnDay !== 'string') save.learnDay = '';
       save.slots = clamp(Math.round(+save.slots || 1), 1, SLOT_PRICE.length);
       save.diff = save.diff ? 1 : 0;
       save.pets = save.pets.filter(function (p) { return p && typeof p === 'object'; });
@@ -1811,6 +1895,10 @@
         p.gp = Math.max(0, +p.gp || 0, p.stage ? lvlGp(GROW_LVL[p.stage - 1]) : 0);
         if (!p.gSrc || typeof p.gSrc !== 'object') p.gSrc = {};
         p.home = p.home !== false; p.asleep = !!p.asleep;
+        // love: a pet from before the hearts gets some for its care so far (at most just under 3 hearts)
+        if (!(typeof p.love === 'number' && isFinite(p.love) && p.love >= 0)) p.love = Math.min(LOVE_AT[3] - 1, Math.round(p.gp * 0.5));
+        if (!p.lSrc || typeof p.lSrc !== 'object') p.lSrc = {};
+        if (spotsOf(p.sp).indexOf(p.spot) < 0) p.spot = pick(spotsOf(p.sp));
       });
       save.nextId = Math.max(+save.nextId || 1, maxId + 1);
       // never more pets at home than slots (a broken save): the rest go to the meadow
@@ -1916,6 +2004,7 @@
       var raf = 0, running = true, last = 0, T = 0, timers = [], hudT = 0, saveT = 0, hintT = rnd(16, 24), duoT = rnd(10, 16);
       var parts = [], speech = null, food = null, bath = null, dark = 0, duo = null, curMusic = null, play = null, playT = rnd(8, 25);
       var GS = null, sheet = null, overlay = null, panel = null, growQ = [];
+      var trickBar = false, gift = null, giftT = rnd(25, 50), kiss = null, kissAt = -999;   // love: trick buttons, a present on the floor, a kiss
       var taps = [], drag = null, plate = { x: 0, y: 0, w: 0, h: 0 };
       var IS = 1, bgC = null, bgDirty = true, decoSel = null, boxBadge = null;   // decorating: item scale, cached wall+floor, selected item
 
@@ -1984,6 +2073,158 @@
       function growFrac(p) {
         var L = levelOf(p.gp), a = lvlGp(L), b = lvlGp(L + 1);
         return clamp((p.gp - a) / (b - a), 0, 1);
+      }
+
+      // ---------- love (serduszka) ----------
+      function hearts(p) { return heartsOf(p.love || 0); }
+      function loveLeft(p) { return p.lDay === today() ? Math.max(0, LOVE_DAY - (p.lToday || 0)) : LOVE_DAY; }
+      function addLove(p, src, n) {
+        if (!p || !p.home) return 0;
+        var d = today();
+        if (p.lDay !== d) { p.lDay = d; p.lSrc = {}; p.lToday = 0; }
+        var have = p.lSrc[src] || 0, amt = Math.min(n || 1, (LOVE_SRC_CAP[src] || 1) - have, LOVE_DAY - p.lToday);
+        if (amt <= 0) return 0;
+        var H0 = hearts(p);
+        p.lSrc[src] = have + amt; p.lToday += amt; p.love = (p.love || 0) + amt;
+        later(function () { if (mode === 'home' && p.home && rt[p.id]) { var r = R(p), s = petScale(p); popText('+♥', r.x - r.face * 18 * s, r.y - 48 * s, '#e8559a', 1.4); } }, 420);
+        var H1 = hearts(p);
+        if (H1 > H0) { growQ.push({ love: p.id, h: H1 }); ctx.stat('hearts', H1, 'max'); }
+        fillChip(p); persist();
+        return amt;
+      }
+      // the first visit of a day; a visit the day after the last one gives one more
+      function helloLove(p) {
+        var d = today();
+        if (!p || !p.home || p.lHello === d) return;
+        var streak = p.lHello === dayAgo(1);
+        p.lHello = d; addLove(p, 'hello', streak ? 2 : 1);
+      }
+      // good answers or a finished set in Matma, Angielski or Polski today (the shared diary): the pets are proud, once a day
+      function learnedToday() {
+        var j; try { j = JSON.parse(localStorage.getItem('dziennik.v1')); } catch (e) { j = null; }
+        var d = j && j.days && j.days[today()];
+        if (!d || typeof d !== 'object') return false;
+        return Object.keys(d).some(function (a) {
+          var A = d[a]; if (a === 'naukagry' || !A || typeof A !== 'object') return false;
+          return Object.keys(A).some(function (t) { var r = A[t]; return !!r && ((+r.ok || 0) > 0 || (+r.sets || 0) > 0); });
+        });
+      }
+      function learnLove(delay) {
+        if (save.learnDay === today() || !homePets().length || !learnedToday()) return;
+        save.learnDay = today();
+        homePets().forEach(function (p) { addLove(p, 'learn', 1); });
+        persist();
+        later(function () {
+          var p = sel();
+          if (mode !== 'home' || !p || p.asleep || food || overlay || kiss) return;
+          var r = R(p); r.hop = 0; r.happy = 1.8; burst('heart', r.x, r.y - 40 * petScale(p), 5);
+          say(p, 'Brawo za naukę! Jestem z Ciebie ' + vb(p.name, 'dumny', 'dumna') + '!', 2.8);
+        }, delay || 0);
+      }
+      function loveSay(p) {
+        var h = hearts(p), head = 'Serduszka: ' + h + ' z 5. ' + LOVE_SAY[h];
+        var tips = [p.spotKnown ? 'Najbardziej lubię głaskanie ' + SPOT_NAME[p.spot] + '!' : 'Poszukaj, gdzie najbardziej lubię głaskanie!',
+          'Odwiedzaj mnie codziennie!', vb(p.name, 'Gdy jestem głodny, nakarm mnie!', 'Gdy jestem głodna, nakarm mnie!'),
+          'Daj mi moje ulubione jedzenie!', 'Ucz się w Matmie, Angielskim i Polskim!', 'Pogłaszcz mi brzuszek!'];
+        say(p, h >= 5 ? head : loveLeft(p) <= 0 ? head + ' Jutro znowu urosną!' : head + ' ' + pick(tips), 3.6);
+      }
+      // stroking the secret favourite place: more hearts, and the pet tells where it is the first time
+      function spotStroke(p, r, x, y) {
+        r.spotN = (r.spotN || 0) + 1;
+        burst('heart', x, y - 14, 1);
+        if (r.spotN % 6) return;
+        if (!p.spotKnown) {
+          p.spotKnown = true; r.happy = 1.6; r.wagT = 1.5; ctx.sfx('combo');
+          say(p, 'Ooo! Tu najbardziej lubię!', 2.2); burst('heart', x, y - 10, 5);
+        }
+        addLove(p, 'spot', 1); persist();
+      }
+      // walking to a spot (the child called it, a greeting, a present); cb runs on arrival
+      function callTo(p, x, y, cb, k) {
+        var r = R(p), mg = edge(p);
+        r.call = { x: clamp(x, mg, LW - mg), y: clamp(y, floorY(0), floorY(1)), cb: cb || null, k: k || 2.2 };
+        r.visit = null;
+      }
+      function following(p) { return !!(drag && drag.kind === 'call' && drag.id === p.id); }
+      function arrive(p, r) {
+        var c = r.call; r.call = null; r.tx = r.x; r.ty = r.y; r.wanderT = rnd(4, 7);
+        if (c.cb) { c.cb(); return; }
+        r.hop = 0; r.happy = Math.max(r.happy, 1.2); burst('heart', r.x, r.y - 40 * petScale(p), 2);
+      }
+      function stopCalls() { homePets().forEach(function (p) { var r = rt[p.id]; if (r) { r.call = null; r.carry = null; r.trick = null; } }); }
+      // a tap on the floor: with 1 heart the pet runs there, with 2 it follows the finger
+      function floorTap(e, q) {
+        var p = sel(); if (!p || p.asleep || q.y < FY - 6) return;
+        var r = R(p); if (r.carry || r.trick || r.belly > 0 || r.roll > 0 || inPlay(p)) return;
+        if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
+        var h = hearts(p);
+        if (h < 1) {
+          if (Math.abs(q.x - r.x) > 8) r.face = q.x > r.x ? 1 : -1;
+          if (!speech && Math.random() < 0.4) say(p, pick(['Hm?', 'Co tam jest?']), 1.1);
+          return;
+        }
+        callTo(p, q.x, q.y);
+        if (h >= 2) { capture(e); drag = { kind: 'call', id: p.id }; }
+        if (!speech && Math.random() < 0.45) say(p, pick(['Już idę!', 'Biegnę!', 'Lecę!']), 1.1);
+        ctx.sfx('tap');
+      }
+      // pets with 2 hearts run to the front to say hello when the house opens
+      function greetRun() {
+        var list = homePets().filter(function (p) { return !p.asleep && hearts(p) >= 2; }), n = list.length;
+        list.forEach(function (p, i) {
+          callTo(p, LW / 2 + (i - (n - 1) / 2) * Math.min(95, LW / (n + 1)), floorY(0.9), function () {
+            var r = R(p), h = hearts(p); r.hop = 0; r.happy = 2; r.wagT = 2;
+            if (h >= 4 && !reduce && !SP[p.sp].hog) r.spin = 0.001;
+            burst('heart', r.x, r.y - 44 * petScale(p), h >= 4 ? 7 : 4); ctx.sfx('jump');
+          }, 2.6);
+        });
+      }
+      function doTrick(k) {
+        var p = sel(); if (!p || p.asleep || mode !== 'home' || food || hearts(p) < 3) return;
+        var r = R(p); if (r.trick || r.carry || r.belly > 0 || r.roll > 0) return;
+        stopPlay(); if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
+        r.call = null; r.visit = null; r.walking = false; r.tx = r.x; r.ty = r.y; r.hop = -1; r.spin = 0; r.ball = 0;
+        var t = TRICK_BY[k]; r.trick = { k: k, t: 0, dur: reduce ? Math.min(t.dur, 0.6) : t.dur };
+        ctx.sfx(t.sfx); say(p, t.say, 1.2);
+      }
+      // a pet with 4 hearts sometimes sniffs by the wall, finds something and brings it to the front (once a day each)
+      function giftTick(dt) {
+        if (gift) { gift.t += dt; return; }
+        giftT -= dt; if (giftT > 0) return;
+        giftT = rnd(20, 40);
+        if (!playQuiet() || kiss || trickBar) return;
+        var d = today(), list = homePets().filter(function (p) { var r = rt[p.id]; return !p.asleep && hearts(p) >= 4 && p.giftDay !== d && r && !busy(p, r) && !inPlay(p) && !(duo && (duo.a === p.id || duo.b === p.id)); });
+        if (!list.length) return;
+        var p = pick(list), k = pick(GIFTS).k, mg = edge(p), side = R(p).x < LW / 2;
+        callTo(p, side ? mg : LW - mg, floorY(0.02), function () {
+          var r = R(p); r.wig = 0.8; r.carry = k; ctx.sfx('pop');
+          popText('!', r.x, r.y - 52 * petScale(p), GOLD, 1);
+          later(function () {
+            if (mode !== 'home' || !p.home || p.asleep || !rt[p.id] || R(p).carry !== k) return;
+            callTo(p, LW / 2 + rnd(-50, 50), floorY(0.88), function () {
+              var r2 = R(p), m = mouthAt(p); r2.carry = null; p.giftDay = today(); persist();
+              gift = { id: p.id, k: k, x: clamp(m.x + r2.face * 10, 30, LW - 30), y: r2.y + 4, t: 0 };
+              r2.happy = 1.6; r2.wagT = 2; ctx.sfx('land');
+              say(p, 'Mam coś dla Ciebie!', 2.4);
+            }, 1.6);
+          }, 700);
+        }, 1.3);
+      }
+      function takeGift() {
+        var G0 = gift; gift = null; if (!G0) return;
+        save.gifts[G0.k] = (save.gifts[G0.k] || 0) + 1; ctx.stat('gifts', 1); ctx.sticker('gift'); persist();
+        var p = byId(G0.id);
+        ctx.sfx('star'); burst('spark', G0.x, G0.y - 14, 6);
+        ctx.toast((p ? p.name + ' daje Ci prezent: ' : 'Prezent: ') + GIFT_BY[G0.k].n + '!');
+        if (p && p.home && !p.asleep) { var r = R(p); r.hop = 0; r.happy = 2; burst('heart', r.x, r.y - 40 * petScale(p), 5); say(p, pick(['To dla Ciebie!', 'Podoba Ci się?', vb(p.name, 'Sam to znalazłem!', 'Sama to znalazłam!')]), 2); }
+      }
+      // 5 hearts: the pet comes up close and kisses the screen
+      var KISS_DUR = 2.7;
+      function startKiss(p) {
+        if (!p || !p.home || p.asleep || kiss || mode !== 'home' || overlay || sheet || food) return;
+        stopPlay(); speech = null; kiss = { id: p.id, t: 0 }; kissAt = T;
+        ctx.sfx('whoosh'); later(function () { if (kiss) ctx.sfx('bubble'); }, 750);
+        ctx.stat('kisses', 1);
       }
       function statsPets() {
         var adults = save.pets.filter(function (p) { return p.stage >= 2; }).length;
@@ -2072,13 +2313,14 @@
             '<span class="wb" aria-hidden="true"></span>';
           b.querySelector('.nm').textContent = p.name;
           if (p.name.length >= 7) b.querySelector('.nm').style.fontSize = p.name.length >= 8 ? '.86rem' : '.96rem';   // long names shrink a little instead of being cut
-          b.querySelector('.st').textContent = 'poz. ' + levelOf(p.gp);
+          b.querySelector('.st').innerHTML = 'poz. ' + levelOf(p.gp) + LV_HTML;
           b.querySelector('.zw-gb i').style.width = Math.round(growFrac(p) * 100) + '%';
           var c = b.querySelector('canvas'), cg = c.getContext('2d'); cg.scale(2, 2);
           fitPet(cg, p.sp, p.stage, 46, 40, { wear: wearOf(p), eye: p.asleep ? 'closed' : 'open', pose: p.asleep ? 'sleep' : 'stand' }, 2);
           b.onclick = function (e) {
             // a tap on a bar of the chosen pet: it says how that need is
             var nr = e.target.closest && e.target.closest('.nr');
+            if (e.target.closest && e.target.closest('.zw-lv') && save.sel === p.id && mode === 'home' && !food && !p.asleep) { ctx.sfx('tap'); loveSay(p); return; }
             if (nr && save.sel === p.id && mode === 'home' && !food) {
               var k = nr.getAttribute('data-k'); ctx.sfx('tap');
               say(p, NEED_NAME[k] + ': ' + (p.asleep && k !== 'sleep' ? 'Chrr...' : needSay(k, p.needs[k])), 2.6); return;
@@ -2107,6 +2349,8 @@
         var wb = c.querySelector('.wb');
         if (low && !q.asleep) { if (wb.getAttribute('data-k') !== low) { wb.innerHTML = ICON[low]; wb.setAttribute('data-k', low); } } else { wb.innerHTML = ''; wb.removeAttribute('data-k'); }
         c.querySelector('.zw-gb i').style.width = Math.round(growFrac(q) * 100) + '%';
+        var lv = c.querySelector('.zw-lv');
+        if (lv) { var h = hearts(q); lv.querySelector('b').textContent = h; lv.querySelector('.f').style.height = Math.round(loveFrac(q.love || 0) * 100) + '%'; c.setAttribute('aria-label', q.name + ', ' + h + ' z 5 serduszek'); }
         c.classList.toggle('zz', !!q.asleep); c.classList.toggle('ready', canGrow(q));
       }
       function tapChip(p) {
@@ -2116,6 +2360,8 @@
         var r = R(p);
         if (p.asleep) { say(p, 'Chrr...', 1.2); return; }
         r.hop = 0;
+        r.chipN = (r.chipN || 0) + 1;
+        if (r.chipN % 2 === 0 && !canGrow(p)) { loveSay(p); return; }
         var L = levelOf(p.gp);
         say(p, canGrow(p) ? 'Mogę urosnąć! Dotknij: Urośnij!' : growLeft(p) ? 'Mam poziom ' + L + '. ' + (p.stage < 2 ? 'Na poziomie ' + GROW_LVL[p.stage] + ' urosnę!' : 'Opiekuj się mną!') : 'Poziom ' + L + '. Na dziś mam dość punktów, jutro więcej!', 2.6);
       }
@@ -2138,6 +2384,14 @@
         bar.innerHTML = ''; barMsg = null; actBtns = [];
         var p = sel();
         if (mode === 'home' && p && !p.asleep) {
+          if (trickBar && hearts(p) >= 3) {
+            TRICKS.forEach(function (t) { actBtns.push(actBtn(t.icon, t.n, function () { doTrick(t.k); })); });
+            var dn = document.createElement('button'); dn.type = 'button'; dn.className = 'zw-big sec'; dn.textContent = 'Gotowe'; dn.style.minWidth = '78px';
+            dn.onclick = function () { trickBar = false; buildBar(); updateHud(); }; bar.appendChild(dn);
+            syncBusy();
+            return;
+          }
+          trickBar = false;
           actBtns.push(actBtn('food', 'Jedzenie', openFood, p.needs.food < 35));
           actBtns.push(actBtn('bath', 'Kąpiel', startBath, p.needs.clean < 35));
           actBtns.push(actBtn('sleep', 'Spanie', startSleep, p.needs.sleep < 35));
@@ -2179,7 +2433,7 @@
       function updateHud() {
         var p = sel();
         if (!p) return;
-        if (mode === 'home' && !p.asleep) {
+        if (mode === 'home' && !p.asleep && !trickBar) {
           var hints = [p.needs.food < 35, p.needs.clean < 35, p.needs.sleep < 35, p.needs.fun < 35];
           actBtns.forEach(function (b, i) { if (i < 4) b.classList.toggle('zw-hint', hints[i]); });
         }
@@ -2193,7 +2447,7 @@
       }
       function setMode(m) {
         stopPlay(); if (m === 'home') playT = Math.max(playT, rnd(8, 12));
-        mode = m; drag = null;
+        mode = m; drag = null; trickBar = false; stopCalls(); kiss = null;
         var showTop = m === 'home' || m === 'bath' || m === 'deco';
         top.style.display = showTop && save.pets.length ? '' : 'none';
         decoBtn.hidden = m !== 'home' || !DC.ok; decoTip.hidden = m !== 'deco';
@@ -2288,7 +2542,9 @@
 
       // ---------- stage-up card ----------
       function showGrowCard() {
-        var p = byId(growQ.shift());
+        var q0 = growQ.shift();
+        if (q0 && typeof q0 === 'object') { showLoveCard(byId(q0.love), q0.h); return; }
+        var p = byId(q0);
         if (!p) return;
         stopPlay();
         var o = document.createElement('div'); o.className = 'ng-panel';
@@ -2309,6 +2565,40 @@
         };
         root.appendChild(o); overlay = o;
         ctx.sfx('win'); if (p.stage >= 2) ctx.sticker('grown');
+        renderChips();
+      }
+
+      // ---------- a new heart ----------
+      function showLoveCard(p, h) {
+        if (!p) return;
+        stopPlay();
+        var o = document.createElement('div'); o.className = 'ng-panel';
+        o.innerHTML = '<div class="ng-card zw-card"><h2></h2><canvas></canvas><p></p><p class="muted"></p><button type="button" class="ng-btn">Hura!</button></div>';
+        o.querySelector('h2').textContent = [p.name + ' Cię lubi!', p.name + ' ' + vb(p.name, 'polubił', 'polubiła') + ' Cię!', p.name + ' bardzo Cię lubi!',
+          'Jesteście przyjaciółmi!', 'Najlepsi przyjaciele!', p.name + ' bardzo Cię kocha!'][h];
+        var c = o.querySelector('canvas'), d = Math.min(3, window.devicePixelRatio || 1);
+        c.width = 220 * d; c.height = 156 * d; c.style.width = '220px'; c.style.height = '156px';
+        var cg = c.getContext('2d'); cg.scale(d, d);
+        cg.fillStyle = '#ffe8f1'; rr(cg, 0, 0, 220, 156, 18); cg.fill();
+        for (var i = 0; i < 6; i++) heart(cg, 16 + (i * 41) % 190, 16 + (i * 29) % 50, 4, '#ffb3d1');
+        fitPet(cg, p.sp, p.stage, 220, 118, { wear: wearOf(p), eye: 'happy', mouth: 'open' }, 10);
+        for (var j = 0; j < 5; j++) heart(cg, 110 + (j - 2) * 30, 136, 9.5, j < h ? '#ff7eb6' : '#fff');
+        o.querySelectorAll('p')[0].textContent = p.name + ': „' + LOVE_SAY[h] + '”';
+        o.querySelectorAll('p')[1].textContent = [
+          '',
+          'Nowość: stuknij w podłogę, a ' + p.name + ' przybiegnie!',
+          'Nowość: przesuwaj palcem po podłodze, a ' + p.name + ' pójdzie za nim. Będzie też witać Cię z radością!',
+          'Nowość: sztuczki! Znajdziesz je w Zabawie.',
+          'Nowość: czasem przyniesie Ci prezent. Dotknij go!',
+          'Nowość: całusy! Pogłaszcz brzuszek, a dostaniesz buziaka.'][h];
+        o.querySelector('.ng-btn').onclick = function () {
+          if (!overlay) return;
+          o.remove(); overlay = null; ctx.sfx('star');
+          var r = R(p); r.hop = 0; r.happy = 2; r.wagT = 2; burst('heart', r.x, r.y - 40 * petScale(p), 8);
+          if (h >= 5) later(function () { startKiss(p); }, 700);
+        };
+        root.appendChild(o); overlay = o;
+        ctx.sfx('win'); ctx.sticker('heart1'); if (h >= 5) ctx.sticker('heart5');
         renderChips();
       }
 
@@ -2366,7 +2656,7 @@
         stopPlay(); r.walking = false; r.tx = r.x; r.ty = r.y; if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
         var fx = r.x + r.face * (G.x1 + 10) * s;
         if (fx > LW - 24 || fx < 24) { r.face = -r.face; fx = r.x + r.face * (G.x1 + 10) * s; }
-        speech = null;
+        speech = null; r.call = null; r.trick = null;
         food = { f: f, id: p.id, x: fx, y: r.y - 4 * s, drop: 0, bites: 0, bt: 0.55, free: free };
         syncBusy();
       }
@@ -2381,9 +2671,10 @@
           if (F.bites === 3) F.bt = 0.35;
         } else if (F.bt <= 0 && F.bites >= 3) {
           food = null;
-          var fav = isFav(p, F.f.k), r = R(p), s = petScale(p);
+          var fav = isFav(p, F.f.k), r = R(p), s = petScale(p), hungry = p.needs.food < 35;
           addNeed(p, 'food', F.f.food); if (F.f.fun) addNeed(p, 'fun', F.f.fun); if (fav) addNeed(p, 'fun', FAV_FUN);
           ctx.stat('feeds', 1); cared(); ctx.sticker('feed'); grow(p, 'feed');
+          if (hungry) addLove(p, 'need', 2); if (fav) addLove(p, 'fav', 1);
           r.happy = fav ? 2.2 : 1.6; r.hop = 0; if (fav) r.wagT = 2;
           burst('heart', r.x + r.face * 10 * s, r.y - 40 * s, fav ? 9 : 4);
           say(p, fav ? pick(['Moje ulubione!', 'Mniam! Uwielbiam to!']) : F.f.garden ? pick(['Prosto z ogródka! Mniam!', 'Ale świeże!', 'Pyszne z ogródka!']) : pick(['Mniam!', 'Pyszne!', 'Dziękuję!', 'Mniam, mniam!']), 1.9);
@@ -2557,9 +2848,9 @@
       }
       function endBath(full) {
         if (mode !== 'bath' || !bath) return;
-        var p = byId(bath.id), pr = full ? 1 : bathProg();
+        var p = byId(bath.id), pr = full ? 1 : bathProg(), dirty = p.needs.clean < 35;
         addNeed(p, 'clean', (100 - p.needs.clean) * pr);
-        if (full) { ctx.stat('baths', 1); ctx.sticker('bath'); ctx.sfx('clear'); grow(p, 'bath'); if (upV('tub')) addNeed(p, 'fun', upV('tub')); }
+        if (full) { ctx.stat('baths', 1); ctx.sticker('bath'); ctx.sfx('clear'); grow(p, 'bath'); if (upV('tub')) addNeed(p, 'fun', upV('tub')); if (dirty) addLove(p, 'need', 2); }
         if (pr >= 0.3) cared();
         bath = null; parts = parts.filter(function (q) { return q.kind !== 'drop'; });
         setMode('home');
@@ -2626,7 +2917,7 @@
         settle(Date.now());
         var friends = homePets().filter(function (q) { return q !== p && !q.asleep && q.needs.sleep < 60 && !(rt[q.id] && rt[q.id].belly > 0); });
         stopPlay();
-        [p].concat(friends).forEach(function (q) { var r = R(q); q.asleep = true; r.wakeT = -1; r.walking = false; r.belly = 0; r.roll = 0; grow(q, 'sleep'); });
+        [p].concat(friends).forEach(function (q) { var r = R(q); if (q.needs.sleep < 35) addLove(q, 'need', 2); r.call = null; r.carry = null; r.trick = null; q.asleep = true; r.wakeT = -1; r.walking = false; r.belly = 0; r.roll = 0; grow(q, 'sleep'); });
         duo = null; nestC = null;
         ctx.sfx('close'); ctx.sticker('sleep'); cared(); persist();
         setMode('home'); renderChips();
@@ -2637,7 +2928,7 @@
         if (!p || !p.asleep) return;
         settleP(p, Date.now());
         p.asleep = false; nestC = null; persist();
-        var r = R(p); r.hop = 0; r.happy = rested ? 1.6 : 0; r.wakeT = -1;
+        var r = R(p); r.call = null; r.carry = null; r.hop = 0; r.happy = rested ? 1.6 : 0; r.wakeT = -1;
         ctx.sfx('open');
         if (mode === 'home' && p === sel()) { buildBar(); updateHud(); syncMusic(); }
         renderChips();
@@ -2676,7 +2967,8 @@
       // ---------- family: home slots, the meadow, adoption ----------
       function newPet(sp, name) {
         var p = { id: save.nextId++, sp: sp, name: name, needs: { food: 80, fun: 80, clean: 80, sleep: 80 }, t: Date.now(), asleep: false,
-          wear: { head: null, neck: null, eyes: null }, home: true, gp: 0, stage: 0, gDay: '', gSrc: {}, gToday: 0, born: today() };
+          wear: { head: null, neck: null, eyes: null }, home: true, gp: 0, stage: 0, gDay: '', gSrc: {}, gToday: 0, born: today(),
+          love: 0, lSrc: {}, spot: pick(spotsOf(sp)) };
         if (!save.wearInit) {
           var jz = jezyk();
           ITEMS.forEach(function (it) { if (jz.wear[it.slot] === it.id && jz.owned[it.id]) p.wear[it.slot] = it.id; });
@@ -2712,6 +3004,7 @@
         NEEDS.forEach(function (k) { p.needs[k] = Math.max(p.needs[k], 70); });   // rested and happy after the meadow
         delete rt[p.id];
         var r = R(p), fs = freeSpot(p); r.x = fs[0]; r.y = fs[1]; r.tx = r.x; r.ty = r.y; r.placed = true; r.hop = 0; r.happy = 1.6; r.wanderT = rnd(3, 5);
+        helloLove(p);
       }
       function familyChanged() {
         sel(); statsPets(); persist();
@@ -2724,7 +3017,7 @@
           var hp = homePets(), mp = meadowPets(), bal = ctx.balance();
           note(body, 'W domku: ' + hp.length + ' z ' + save.slots + ' ' + pl(save.slots, 'miejsca', 'miejsc', 'miejsc') + '. Każde ma swoje potrzeby i rośnie od opieki.');
           hp.forEach(function (p) {
-            row(body, petThumb(p.sp, p.stage, 64, 56, wearOf(p)), p.name, SP[p.sp].n + ' · ' + STAGES[p.stage].n + ' · poz. ' + levelOf(p.gp),
+            row(body, petThumb(p.sp, p.stage, 64, 56, wearOf(p)), p.name, SP[p.sp].n + ' · ' + STAGES[p.stage].n + ' · poz. ' + levelOf(p.gp) + ' · ' + hearts(p) + ' ♥',
               btn('Na polanę', function () {
                 if (!live(S2) || homePets().length < 2) return;
                 toMeadow(p); ctx.sfx('whoosh'); ctx.toast(p.name + ' bawi się teraz na Leśnej Polanie.');
@@ -2746,7 +3039,7 @@
             h4(body, 'Na Leśnej Polanie');
             mp.forEach(function (p) {
               var free = freeSlots() > 0;
-              row(body, petThumb(p.sp, p.stage, 64, 56, wearOf(p)), p.name, SP[p.sp].n + ' · poz. ' + levelOf(p.gp) + ' · za darmo',
+              row(body, petThumb(p.sp, p.stage, 64, 56, wearOf(p)), p.name, SP[p.sp].n + ' · poz. ' + levelOf(p.gp) + ' · ' + hearts(p) + ' ♥ · za darmo',
                 btn(free ? 'Do domku' : 'Zamień', function () {
                   if (!live(S2) || p.home) return;
                   if (freeSlots() > 0) { toHome(p); ctx.sfx('jump'); familyChanged(); closeSheet(); later(function () { select(p); say(p, 'Hura, jestem w domku!', 2); }, 50); }
@@ -2754,6 +3047,16 @@
                 }, 'pick'));
             });
           }
+          h4(body, 'Prezenty od zwierzątek');
+          var gw = document.createElement('div'); gw.className = 'zw-gifts';
+          GIFTS.forEach(function (x) {
+            var n = save.gifts[x.k] || 0, sp2 = document.createElement('span'); sp2.className = n ? '' : 'no';
+            sp2.innerHTML = '<img alt=""><small></small>'; sp2.querySelector('img').src = thingThumb(x.k);
+            sp2.querySelector('small').textContent = n ? x.n + (n > 1 ? ' ×' + n : '') : '?';
+            gw.appendChild(sp2);
+          });
+          body.appendChild(gw);
+          if (!Object.keys(save.gifts).length) note(body, 'Zwierzątko z 4 serduszkami czasem przynosi prezent. Dotknij go, a trafi tutaj!');
           var full = save.pets.length >= MAX_PETS;
           bigBtn(body, 'Adoptuj zwierzątko · ' + ADOPT_PRICE + ' ★', function () { if (!live(S2) || full) return; openAdopt(); }, '', full || bal < ADOPT_PRICE);
           if (full) note(body, 'Masz już ' + MAX_PETS + ' zwierzątek. Wszystkie bawią się w domku albo na polanie.');
@@ -2916,7 +3219,7 @@
         openSheet(p.name, function (body, S2) {
           if (S2.step === 'swap') { swapStep(body, S2, p); return; }
           var img = document.createElement('img'); img.className = 'zw-prev'; img.src = petThumb(p.sp, p.stage, 160, 100, wearOf(p)); img.style.width = '160px'; img.style.height = '100px'; img.style.background = '#e8f7d8'; body.appendChild(img);
-          note(body, p.name + ' (' + SP[p.sp].n.toLowerCase() + ', ' + STAGES[p.stage].n.toLowerCase() + ', poziom ' + levelOf(p.gp) + ') bawi się na Leśnej Polanie. Poziomy zdobywa tylko w domku, od opieki.');
+          note(body, p.name + ' (' + SP[p.sp].n.toLowerCase() + ', ' + STAGES[p.stage].n.toLowerCase() + ', poziom ' + levelOf(p.gp) + ', serduszka: ' + hearts(p) + ' z 5) bawi się na Leśnej Polanie. Poziomy i serduszka zdobywa tylko w domku, od opieki.');
           bigBtn(body, freeSlots() > 0 ? 'Zabierz do domku (za darmo)' : 'Zamień z kimś z domku', function () {
             if (!live(S2) || p.home) return;
             if (freeSlots() > 0) { toHome(p); ctx.sfx('jump'); closeSheet(); setMode('home'); familyChanged(); later(function () { select(p); say(p, 'Hura, jestem w domku!', 2); }, 50); }
@@ -2968,6 +3271,13 @@
             seg.appendChild(b);
           });
           body.appendChild(seg);
+          var hh = hearts(p);
+          row(body, trickThumb(p), 'Sztuczki', hh >= 3 ? 'Za darmo! Skok, obrót, łapka i turlanie.' : 'Odblokujesz przy 3 ♥ (teraz: ' + hh + ' ♥).',
+            btn(hh >= 3 ? 'Pokaż' : '3 ♥', function () {
+              if (!live(S2) || mode !== 'home' || hearts(sel()) < 3) return;
+              closeSheet(); trickBar = true; buildBar(); updateHud();
+              var q = sel(); if (q) say(q, 'Patrz, co umiem!', 1.6);
+            }, 'pick', hh < 3), hh >= 3 ? 'cur' : 'lock');
           var bal = ctx.balance(), favK = SP[p.sp].game;
           MINI.slice().sort(function (a, b) { return (b.k === favK) - (a.k === favK); }).forEach(function (gm) {
             var best = save.best[gm.k] || 0, fav = gm.k === favK;
@@ -2978,6 +3288,13 @@
                 ctx.sfx('coin'); closeSheet(); startMini(gm.k);
               }, '', bal < GAME_PRICE), fav ? 'cur' : '', fav ? 'fav' : '');
           });
+        });
+      }
+      function trickThumb(p) {
+        return thumb('tr' + p.sp + p.stage, 56, 56, function (cg) {
+          cg.fillStyle = '#ffe8f1'; rr(cg, 1, 1, 54, 54, 12); cg.fill();
+          star(cg, 12, 12, 5, '#ffe066'); star(cg, 45, 10, 4, '#ffe066'); heart(cg, 47, 26, 3.5, '#ff7eb6');
+          cg.save(); cg.translate(4, 14); fitPet(cg, p.sp, p.stage, 44, 40, { eye: 'happy', mouth: 'open', wave: 1.2 }, 1); cg.restore();
         });
       }
       function gameThumb(k, p) {
@@ -3004,15 +3321,18 @@
       function endMini(k, title, lines, frac, score) {
         var p = sel(), fav = p && SP[p.sp].game === k;
         var gain = 25 + 45 * clamp(frac, 0, 1); if (fav) gain *= 1.3; gain = Math.round(gain);
+        var bored = !!p && p.needs.fun < 35;
         var fresh = score > (save.best[k] || 0);
         save.best[k] = Math.max(save.best[k] || 0, score);
         addNeed(p, 'fun', gain);
         ctx.stat('plays', 1); cared();
         var gp = grow(p, 'game');
+        var lv = (bored ? addLove(p, 'need', 2) : 0) + (fav ? addLove(p, 'fav', 1) : 0);
         persist();
         ctx.sfx('win');
         lines.push('Humor: +' + gain + (fav ? ' (ulubiona zabawa ♥)' : ''));
         if (gp) lines.push({ text: p.name + ': poziom ' + levelOf(p.gp) + (canGrow(p) ? '. Może urosnąć!' : ''), muted: true });
+        if (lv) lines.push({ text: p.name + ' ' + vb(p.name, 'polubił', 'polubiła') + ' Cię jeszcze bardziej: +♥', muted: true });
         if (fresh && score > 0) lines.push({ text: 'Nowy rekord!', muted: true });
         panel = ctx.panel({
           title: title, lines: lines, price: GAME_PRICE, note: MINI_BY[k].n, button: 'Jeszcze raz',
@@ -3098,11 +3418,13 @@
           else if (z === 'tail') { r.wagT = 1.3; if (Math.random() < 0.2) ctx.sfx('swap'); if (Math.random() < 0.1 && !speech) say(p, 'Mój ogonek!', 1.2); }
           else { r.wig = Math.max(r.wig, 0.35); r.happy = Math.max(r.happy, 0.5); if (Math.random() < 0.15) ctx.sfx('pop'); }
           burst('heart', x, y - 10, 1);
+          if (z === p.spot) spotStroke(p, r, x, y);
         }
         if (r.pm >= 1 && !p.asleep) startBelly(p);
       }
       function startBelly(p) {
         var r = R(p);
+        r.call = null; r.trick = null;
         r.pm = 0; r.belly = 6; r.rollIn = true; r.roll = reduce ? 0 : 0.4; r.rub = 0; r.rubbed = false; r.walking = false; r.hop = -1; r.ball = 0; r.spin = 0;
         if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
         stopPlay();
@@ -3121,7 +3443,7 @@
         }
         if (!r.rubbed && r.rub > 80) {
           r.rubbed = true;
-          ctx.stat('bellies', 1); ctx.sticker('belly'); ctx.sfx('combo');
+          ctx.stat('bellies', 1); ctx.sticker('belly'); ctx.sfx('combo'); addLove(p, 'belly', 1);
           say(p, SP[p.sp].hog ? 'Hi hi! Brzuszek jest mięciutki!' : 'Hi hi hi! Łaskocze!', 2);
           burst('note', R(p).x, R(p).y - 40 * petScale(p), 4, { col: PURPLE });
           persist();
@@ -4197,12 +4519,16 @@
         var q = pos(e);
         if (mode === 'deco') { decoDown(e, q); e.preventDefault(); return; }
         if (mode === 'home') {
+          if (kiss) { e.preventDefault(); return; }
           stopPlay(); playT = Math.max(playT, 10);
           if (food) return;
+          if (gift && Math.hypot(q.x - gift.x, q.y - (gift.y - 12)) < 36) { takeGift(); e.preventDefault(); return; }
           var p0 = sel();
           if (p0 && q.x > plate.x && q.x < plate.x + plate.w && q.y > plate.y - 14 && q.y < plate.y + plate.h + 6) { ctx.sfx('tap'); openRename(p0); return; }
           var p = petAt(q.x, q.y);
-          if (p) {
+          if (p && R(p).call && !R(p).call.cb) R(p).call = null;
+          if (!p) floorTap(e, q);
+          else {
             capture(e);
             if (p.id !== save.sel) { select(p); drag = { kind: 'stroke', id: p.id, x: q.x, y: q.y }; }
             else if (p.asleep) { R(p).wig = 0.3; ctx.sfx('tap'); say(p, 'Chrr...', 1); }
@@ -4226,6 +4552,7 @@
         if (!drag) return;
         var q = pos(e);
         if (drag.kind === 'item') { decoMove(q); return; }
+        if (drag.kind === 'call') { var cp = byId(drag.id); if (cp && cp.home && !cp.asleep && mode === 'home' && rt[cp.id] && !R(cp).carry && !R(cp).trick) callTo(cp, q.x, q.y); return; }
         if (drag.kind === 'stroke') {
           var p = byId(drag.id), d = Math.hypot(q.x - drag.x, q.y - drag.y);
           drag.x = q.x; drag.y = q.y;
@@ -4256,6 +4583,13 @@
         if (r.earP > 0) { r.earP += dt / 0.3; if (r.earP >= 1) r.earP = 0; }
         r.earK = r.earP > 0 ? Math.sin(r.earP * Math.PI) * 0.35 : 0;
         if (r.roll > 0) r.roll = Math.max(0, r.roll - dt);
+        if (r.trick) {
+          r.trick.t += dt / r.trick.dur;
+          if (r.trick.t >= 1) {
+            r.trick = null; r.happy = 1.4; r.wagT = 1.2; burst('spark', r.x, r.y - 44 * petScale(p), 3);
+            addNeed(p, 'fun', 2, PET_FUN_CAP); ctx.stat('tricks', 1); ctx.sticker('trick');
+          }
+        }
         if (r.yawn > 0) r.yawn = Math.max(0, r.yawn - dt);
         // a pet that needs something shows it now and then: yawns, a rumbling tummy, a sigh (dirt shows by itself)
         if (mode === 'home' && !p.asleep && !food) {
@@ -4274,7 +4608,10 @@
         }
         if (r.belly > 0) {
           r.belly -= dt;
-          if (r.belly <= 0) { r.belly = 0; r.rollIn = false; r.roll = reduce ? 0 : 0.4; r.happy = 1.5; say(p, r.rubbed ? 'Ale było miło!' : 'Hop, wstaję!', 1.6); }
+          if (r.belly <= 0) {
+            r.belly = 0; r.rollIn = false; r.roll = reduce ? 0 : 0.4; r.happy = 1.5; say(p, r.rubbed ? 'Ale było miło!' : 'Hop, wstaję!', 1.6);
+            if (r.rubbed && hearts(p) >= 5 && T - kissAt > 180) later(function () { startKiss(p); }, 900);
+          }
         }
       }
       function wander(p, r, dt) {
@@ -4303,7 +4640,7 @@
         }
         r.walking = false; return true;
       }
-      function busy(p, r) { return (food && food.id === p.id) || r.belly > 0 || r.roll > 0 || (drag && drag.id === p.id) || r.hop >= 0 || r.ball > 0 || r.spin > 0; }
+      function busy(p, r) { return (food && food.id === p.id) || r.belly > 0 || r.roll > 0 || (drag && drag.id === p.id) || r.hop >= 0 || r.ball > 0 || r.spin > 0 || !!r.call || !!r.carry || !!r.trick; }
       function updateDuo(dt) {
         if (play) return;
         if (!duo) {
@@ -4344,8 +4681,8 @@
       // ---------- pets playing together on their own (cosmetic: no needs, points or saves) ----------
       // play = { k: ball|chase|hug|calm, a, b, c (a third pet watching), ph (phase), t (in phase), T (total), ... }
       function inPlay(p) { return !!play && (play.a === p.id || play.b === p.id || play.c === p.id); }
-      function playable(p) { var r = p && p.home && !p.asleep && rt[p.id]; return !!r && !(r.belly > 0 || r.roll > 0 || r.ball > 0 || r.spin > 0 || (drag && drag.id === p.id)); }
-      function playQuiet() { return mode === 'home' && running && !overlay && !panel && !sheet && !food && !bath && !drag && !GS && !duo && !growQ.length; }
+      function playable(p) { var r = p && p.home && !p.asleep && rt[p.id]; return !!r && !(r.belly > 0 || r.roll > 0 || r.ball > 0 || r.spin > 0 || (drag && drag.id === p.id) || r.call || r.carry || r.trick); }
+      function playQuiet() { return mode === 'home' && running && !overlay && !panel && !sheet && !food && !bath && !drag && !GS && !duo && !growQ.length && !kiss && !gift; }
       function stopPlay() {
         if (!play) return;
         [play.a, play.b, play.c].forEach(function (id) { var r = id && rt[id]; if (r) { r.walking = false; r.tx = r.x; r.ty = r.y; r.wanderT = rnd(1.5, 3); } });
@@ -4512,11 +4849,15 @@
         homePets().forEach(function (p) {
           var r = R(p);
           if (p.asleep) sleepTick(p, r, dt);
+          else if (r.call && !(r.belly > 0) && !(r.roll > 0) && !r.trick && !(drag && drag.kind === 'stroke' && drag.id === p.id) && !(food && food.id === p.id)) {
+            if (moveTo(p, r, r.call.x, r.call.y, dt, r.call.k) && !following(p)) arrive(p, r);
+          }
           else if (busy(p, r) || (duo && (duo.a === p.id || duo.b === p.id)) || inPlay(p)) { if (!(drag && drag.id === p.id)) r.walking = false; }
           else wander(p, r, dt);
         });
         updateDuo(dt);
         updatePlay(dt);
+        giftTick(dt);
         var cur = sel();
         hintT -= dt;
         if (hintT <= 0 && cur) {
@@ -4537,6 +4878,7 @@
         var want = mode === 'home' && cur && cur.asleep ? (allZ ? 1 : 0.55) : 0;
         dark += (want - dark) * Math.min(1, dt * (reduce ? 20 : 2.5));
         if (speech) { speech.t -= dt; if (speech.t <= 0) speech = null; }
+        if (kiss) { kiss.t += dt; if (kiss.t >= KISS_DUR || mode !== 'home') { var kp = byId(kiss.id); kiss = null; if (kp && kp.home && rt[kp.id]) { R(kp).happy = 1.6; say(kp, 'Kocham Cię!', 1.8); } } }
         if (mode === 'home' || mode === 'bath' || mode === 'deco') hp.forEach(function (p) { petTimers(p, dt); });
         if (mode === 'home') updateHome(dt);
         else if (mode === 'deco') updateDeco(dt);
@@ -4608,8 +4950,19 @@
         var ra = r.roll > 0 ? Math.sin((1 - r.roll / 0.4) * Math.PI) * 0.9 * (r.rollIn ? -1 : 1) : 0;
         shadow(x, yo != null ? yo : r.y, (G.x1 - G.x0) * s * 0.42);
         var hopY = SP[p.sp].hops && r.walking && pose === 'stand' && !reduce ? Math.abs(Math.sin(r.legs * 0.55)) * 7 * s : 0;   // a rabbit hops along
-        g.save(); g.translate(x, y - hopY); g.rotate(wg + wob + ra * face); g.scale(s * face * sx, s * br);
-        drawCritter(g, p.sp, petState(p, pose)); g.restore();
+        var st = petState(p, pose), tr = r.trick && pose === 'stand' ? r.trick : null, tk = tr ? clamp(tr.t, 0, 1) : 0, tLift = 0, tRot = 0;
+        if (tr) {
+          st.eye = 'happy'; st.wag = 1;
+          if (tr.k === 'hop') { tLift = Math.sin(Math.PI * tk) * 44; st.mouth = 'open'; }
+          else if (tr.k === 'spin') { sx *= Math.cos(tk * Math.PI * 2); if (Math.abs(sx) < 0.06) sx = 0.06 * (sx < 0 ? -1 : 1); }
+          else if (tr.k === 'wave') { st.wave = tk * Math.PI * 5; st.mouth = 'open'; if (SP[p.sp].hog) wg += Math.sin(tk * Math.PI * 6) * 0.12; }
+          else if (tr.k === 'roll') { tRot = (reduce ? 0.4 * Math.sin(tk * Math.PI) : tk * Math.PI * 2) * face; tLift = Math.sin(Math.PI * tk) * 16; }
+        }
+        g.save(); g.translate(x, y - hopY - tLift);
+        if (tRot) { var cyR = (G.cy || -20) * s; g.translate(0, cyR); g.rotate(tRot); g.translate(0, -cyR); }
+        g.rotate(wg + wob + ra * face); g.scale(s * face * sx, s * br);
+        drawCritter(g, p.sp, st); g.restore();
+        if (r.carry && THING[r.carry]) { var m = mouthAt(p); g.save(); g.translate(m.x + face * m.r * 0.4, m.y + m.r * 0.6); THING[r.carry](g, m.r * 1.5); g.restore(); }
         if (mode === 'home' && p.needs.clean < LOW_NEED) drawStink(x, y, s, G, r.seed, (LOW_NEED - p.needs.clean) / LOW_NEED);
         if (mode === 'home' && pose === 'stand' && !p.asleep && canGrow(p)) {
           var hw = (G.x1 - G.x0) * s * 0.55, cy2 = y + G.top * s * 0.55;
@@ -4857,6 +5210,7 @@
             drawPetHome(p);
           });
           drawPlay(true);
+          drawGift();
           if (drag && drag.kind === 'item' && drag.moving) drawItemAt(drag.it, ipos(drag.it), 8, false);
           if (mode === 'deco' && decoSel) drawSelBox(decoSel);
           if (!hp.length) text('Tu zamieszka Twoje zwierzątko!', LW / 2, floorY(0.4), 26, PURPLE);
@@ -4871,6 +5225,38 @@
         }
         drawParts(function (p) { return p.kind === 'z'; });
         drawSpeech();
+        drawKiss();
+      }
+      function drawGift() {
+        if (!gift || mode !== 'home') return;
+        var b = reduce ? 0 : Math.abs(Math.sin(gift.t * 3)) * 5, rad = 12, y = gift.y - rad - 2 - b;
+        g.beginPath(); g.ellipse(gift.x, gift.y + 1, 13, 4, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(60,40,20,.15)'; g.fill();
+        g.save(); g.translate(gift.x, y); THING[gift.k](g, rad); g.restore();
+        for (var i = 0; i < 3; i++) { var a = (reduce ? 0 : T * 2) + i * 2.1; star(g, gift.x + Math.cos(a) * 22, y + Math.sin(a) * 13, 3.5, '#ffe066'); }
+      }
+      // the pet comes up to the screen (its head grows to the middle), a big pink nose print and "Cmok!", then back
+      function drawKiss() {
+        if (!kiss) return;
+        var p = byId(kiss.id); if (!p || !p.home) return;
+        var t = kiss.t, z = t < 0.6 ? t / 0.6 : t > KISS_DUR - 0.6 ? Math.max(0, (KISS_DUR - t) / 0.6) : 1, e = z * z * (3 - 2 * z);
+        var r = R(p), s0 = petScale(p), G = geo(p.sp, p.stage), face = r.face;
+        var hx = r.x + face * G.hx * s0, hy = petY(p) + G.hy * s0;
+        var s1 = Math.min(LW * 0.24, LH * 0.18) / (G.hr || 12) * (SP[p.sp].hog ? 0.8 : 1), s = s0 + (s1 - s0) * e;
+        var cx = hx + (LW / 2 - hx) * e, cy = hy + (LH * 0.47 - hy) * e;
+        g.save(); g.fillStyle = 'rgba(255,214,231,' + (0.8 * e).toFixed(3) + ')'; g.fillRect(0, 0, LW + 2, LH + 2); g.restore();
+        if (e > 0.02) {
+          g.save(); g.translate(cx, cy); g.scale(s * face, s); g.translate(-G.hx, -G.hy);
+          drawCritter(g, p.sp, { t: T, stage: p.stage, wear: wearOf(p), eye: 'happy', mouth: t > 0.7 && t < 1.7 ? 'open' : 'smile', seed: r.seed, wag: 1 });
+          g.restore();
+        }
+        if (t > 0.75 && t < KISS_DUR - 0.3) {
+          var k2 = clamp((t - 0.75) / 0.25, 0, 1) * clamp((KISS_DUR - 0.3 - t) / 0.4, 0, 1);
+          g.save(); g.globalAlpha = 0.75 * k2;
+          heart(g, LW / 2 + face * LW * 0.2, LH * 0.47 + 16, 26 + 6 * k2, '#ff7eb6');
+          g.globalAlpha = k2; text('Cmok!', LW / 2, Math.max(40, LH * 0.47 - LW * 0.36), 46, '#e8559a');
+          g.restore();
+          for (var i = 0; i < 6; i++) { var hk = (t - 0.75) * 0.7 + i / 6, ha = i * 2.4; g.save(); g.globalAlpha = k2 * (1 - (hk % 1)); heart(g, LW / 2 + Math.cos(ha) * LW * 0.36, LH * 0.47 + 60 - (hk % 1) * LH * 0.4, 8 + (i % 3) * 3, '#ff7eb6'); g.restore(); }
+        }
       }
       function drawPolana() {
         skyGrad('#9fd6ff', '#eaf8ff', LH * 0.55);
@@ -4939,17 +5325,18 @@
       // ---------- help / news ----------
       function showHelp() {
         var p = sel(); if (!p || panel) return;
-        save.seenHelp = true; persist();
+        save.seenHelp = true; save.seenLove = true; persist();
         panel = ctx.panel({
           title: 'Zwierzątka', closable: false, button: 'Do domku',
           lines: ['To jest ' + p.name + ', Twój maluch!', 'Karm, kąp, usypiaj i baw się. Za opiekę są poziomy. Na poziomie 10 i 20 dotknij „Urośnij!”.', 'Głaszcz je palcem. Po dobrym głaskaniu wystawi brzuszek!',
+            'Gdy odwiedzasz je codziennie i dbasz o nie, rosną serduszka ♥. Każde serduszko to nowa niespodzianka!',
             { text: 'Nic złego się nie stanie. Dotknij tabliczki z imieniem, żeby je zmienić. W Rodzinie adoptujesz więcej zwierzątek.', muted: true }],
           onPlay: function () { panel = null; var q = sel(); if (q) { R(q).hop = 0; say(q, 'Cześć! Jestem ' + q.name + '!', 2.4); } }
         });
       }
       function showNews() {
         var p = sel(); if (!p || panel) return;
-        save.seenV2 = true; save.seenHelp = true; save.seenLvl = true; persist();
+        save.seenV2 = true; save.seenHelp = true; save.seenLvl = true; save.seenLove = true; persist();
         panel = ctx.panel({
           title: 'Nowości w domku!', closable: false, button: 'Super!',
           lines: [p.name + ' ma poziom ' + levelOf(p.gp) + '. Za opiekę są poziomy, a na poziomie 10 i 20 dotknij „Urośnij!”.','W Rodzinie adoptujesz lisa, fenka, wiewiórkę, borsuka, chomika, świnkę morską, królika albo kotka. W domku zmieszczą się trzy naraz!',
@@ -4969,13 +5356,28 @@
         });
       }
 
+      function showLove() {
+        var p = sel(); if (!p || panel) return;
+        save.seenLove = true; persist();
+        panel = ctx.panel({
+          title: 'Nowość: serduszka!', closable: false, button: 'Super!',
+          lines: ['Każde zwierzątko ma teraz serduszka miłości, aż do 5. ' + p.name + ' ma już ' + hearts(p) + ' ♥.',
+            'Serduszka rosną, gdy odwiedzasz zwierzątko codziennie, karmisz je, gdy jest głodne, głaszczesz w ulubione miejsce i gdy uczysz się w Matmie, Angielskim i Polskim.',
+            'Każde nowe serduszko to niespodzianka: przybieganie na zawołanie, sztuczki, prezenty i całusy!',
+            { text: 'Serduszka nigdy nie znikają. Dotknij ♥ przy imieniu, a zwierzątko podpowie, co lubi.', muted: true }],
+          onPlay: function () { panel = null; var q = sel(); if (q) { R(q).hop = 0; R(q).happy = 1.5; burst('heart', R(q).x, R(q).y - 40 * petScale(q), 5); say(q, LOVE_SAY[Math.max(1, hearts(q))], 2.2); } }
+        });
+      }
+
       // test hook (read-only use)
       cv._zw = function () {
         return {
+          gift: gift ? { k: gift.k, x: gift.x, y: gift.y, id: gift.id } : null, kiss: !!kiss, trickBar: trickBar, gifts: JSON.parse(JSON.stringify(save.gifts)), learnDay: save.learnDay,
           mode: mode, S: S, LW: LW, LH: LH, HS: HS, FY: FY, sel: save.sel, slots: save.slots, basketLeft: save.basketLeft, food: !!food, dark: dark, plate: plate, duo: !!duo, growQ: growQ.length, overlay: !!overlay, growBtn: !growBtn.hidden,
           pets: save.pets.map(function (p) {
             var r = p.home ? R(p) : MR(p), pose = p.home ? poseOf(p) : 'stand', G = geo(p.sp, p.stage, pose);
-            return { id: p.id, sp: p.sp, name: p.name, stage: p.stage, gp: p.gp, lvl: levelOf(p.gp), ready: canGrow(p), gToday: p.gToday || 0, home: p.home, asleep: p.asleep, needs: p.needs, wear: wearOf(p),
+            return { love: p.love, hearts: heartsOf(p.love || 0), spot: p.spot, spotKnown: !!p.spotKnown, call: !!(p.home && R(p).call), carry: p.home ? R(p).carry || null : null, trick: p.home && R(p).trick ? R(p).trick.k : null,
+              id: p.id, sp: p.sp, name: p.name, stage: p.stage, gp: p.gp, lvl: levelOf(p.gp), ready: canGrow(p), gToday: p.gToday || 0, home: p.home, asleep: p.asleep, needs: p.needs, wear: wearOf(p),
               x: r.x, y: p.home ? petY(p) : r.y, s: p.home ? petScale(p) : meadowScale(p), face: r.face, belly: r.belly || 0, pm: r.pm || 0, pose: pose,
               box: { x0: G.x0, x1: G.x1, top: G.top, hx: G.hx, hy: G.hy, hr: G.hr, cx: G.cx, cy: G.cy, rx: G.rx } };
           }),
@@ -4990,7 +5392,9 @@
       // debug hook (tests only): NG_DEBUG.zwierzak.play('ball' | 'chase' | 'hug') starts a scene now if two pets are free
       if (window.NG_DEBUG) window.NG_DEBUG.zwierzak = {
         play: function (k) { return startPlay(k); }, stop: stopPlay,
-        scene: function () { return play ? JSON.parse(JSON.stringify(play)) : null; }, ball: function () { return playBall(); }, state: cv._zw
+        scene: function () { return play ? JSON.parse(JSON.stringify(play)) : null; }, ball: function () { return playBall(); }, state: cv._zw,
+        love: function (n, id) { var p = id ? byId(id) : sel(); if (!p) return; p.love = n; renderChips(); persist(); },
+        addLove: function (src, n) { return addLove(sel(), src, n); }, giftNow: function () { giftT = 0; }, kiss: function () { startKiss(sel()); }, trick: function (k) { doTrick(k); }
       };
 
       // ---------- boot ----------
@@ -5009,6 +5413,7 @@
       else if (!save.seenV2) showNews();
       else if (!save.seenHelp) showHelp();
       else if (!save.seenLvl) showLevels();
+      else if (!save.seenLove) showLove();
       else if (first && first.asleep) say(first, 'Chrr...', 1.5);
       else if (first && away > 6 * 3600000) {
         homePets().forEach(function (p) { var r = R(p); r.hop = 0; r.happy = 1.5; });
@@ -5021,21 +5426,26 @@
         var fed = homePets().filter(function (p) { return p.resto && !p.asleep; });
         if (!fed.length || !save.seenLvl) return;
         var p = fed.indexOf(first) >= 0 ? first : fed[0];
-        fed.forEach(function (q) { delete q.resto; });
+        fed.forEach(function (q) { delete q.resto; addLove(q, 'resto', 1); });
         later(function () {
           if (mode !== 'home' || food || !p.home || p.asleep) return;
           var r = R(p); r.hop = 0; r.happy = 1.6;
           say(p, vb(p.name, 'Byłem', 'Byłam') + ' w restauracji! Mniam!', 2.6);
         }, 2400);
       })();
+      // love: pets with 2 hearts run up to say hello; the first visit of the day and learning today give hearts
+      if (!panel && save.seenLove) greetRun();
+      homePets().forEach(helloLove);
+      learnLove(3600);
       persist();
 
       return {
         pause: function () { stopPlay(); running = false; if (raf) cancelAnimationFrame(raf); raf = 0; persist(); },
-        resume: function () { if (running) return; running = true; settle(Date.now()); updateHud(); start(); },
+        resume: function () { if (running) return; running = true; settle(Date.now()); homePets().forEach(helloLove); learnLove(800); updateHud(); start(); },
         destroy: function () {
           stopPlay(); running = false; if (raf) cancelAnimationFrame(raf); raf = 0;
           if (GS && !GS.done && MG[mode]) { try { addNeed(sel(), 'fun', 25 * clamp(MG[mode].frac(), 0, 1)); } catch (e) {} }
+          if (gift) { save.gifts[gift.k] = (save.gifts[gift.k] || 0) + 1; gift = null; }   // a present left on the floor is kept
           persist();
           timers.forEach(clearTimeout); timers = [];
           ro.disconnect();

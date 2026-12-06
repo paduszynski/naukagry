@@ -33,7 +33,7 @@ S.setDone();  // koniec zestawu / rundy
 ```js
 Skarbonka.activity('matma', 'W słupku');      // co jest teraz otwarte (wołane w showTab; w grach przy otwarciu gry)
 Skarbonka.mountSummaryButton(footerEl);       // przycisk „📊 Podsumowanie dla rodzica” w stopce
-Skarbonka.openSummary();                      // okno: dzień (strzałki po dniach) albo 7 dni z wykresami
+Skarbonka.openSummary();                      // okno: dziś, wczoraj (strzałki po dniach) albo 7 dni z wykresami
 ```
 
 Czas liczy się tylko, gdy strona jest widoczna i dziecko w ostatnich 90 s coś stuknęło lub kliknęło, więc otwarta karta bez ruchu nie nabija minut.
@@ -96,3 +96,5 @@ Trzy ścieżki (`games/sciezki.js`) to biegacz po trzech ścieżkach widziany zz
 Wersja: znaczek w `index.html` (tytuł + `meta version`) i `CACHE` w `sw.js` podbijane przy każdej zmianie.
 
 Restauracje: pizzeria (też Margherita i zapiekanki z cebulką, kurczakiem i sosami: keczup, majonez, musztarda), burgerownia (sosy, kostki lodu, nuggetsy, zestaw dziecięcy w pudełku z zabawką) i lodziarnia (gałki, shake, slushie, kawa mrożona). Gdy przyjdzie zwierzak dziecka, po podaniu dania `NG.petArt.feed(id, serduszka)` w `zwierzak.js` podnosi mu najedzenie w zapisie Zwierzątka. W Zwierzątku jedno łóżko mieści do 4 śpiących zwierzaków.
+
+Serduszka w Zwierzątku (`LOVE_*` na górze `zwierzak.js`): każdy zwierzak ma `love` i od 0 do 5 serduszek (`LOVE_AT`). Punkty dają: pierwsza wizyta dnia (+1, dzień po dniu +2), zaspokojenie niskiej potrzeby (nakarmienie głodnego, kąpiel brudnego, uśpienie zmęczonego, zabawa ze znudzonym), ulubione jedzenie lub zabawa, brzuszek, głaskanie w sekretne ulubione miejsce (`spot`), wizyta w restauracji i nauka danego dnia (dziennik `dziennik.v1`: dobre odpowiedzi albo zestaw w Matmie, Angielskim lub Polskim). Każde źródło ma limit dzienny (`LOVE_SRC_CAP`), a całość `LOVE_DAY` = 5, więc 5 serduszek to kilka tygodni. Serduszka nigdy nie spadają, nie kupuje się ich gwiazdkami i nie dają gwiazdek. Nagrody: ♥1 stuknięcie w podłogę przywołuje zwierzaka, ♥2 chodzi za palcem i wita z rozbiegu, ♥3 sztuczki (w Zabawie), ♥4 raz dziennie przynosi prezent do kolekcji (`save.gifts`, widać w Rodzinie), ♥5 całus w ekran po brzuszku. `NG_DEBUG.zwierzak` ma `love(n)`, `addLove(źródło)`, `giftNow()`, `kiss()`, `trick(k)`.

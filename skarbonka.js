@@ -419,7 +419,8 @@
 
     var h = '<div class="skb-sum-hd"><h2>Podsumowanie</h2><button type="button" class="skb-b skb-x" aria-label="Zamknij">✕</button></div>';
     h += '<div class="skb-tools"><span class="skb-seg" role="group" aria-label="Zakres">' +
-      '<button type="button" data-mode="day" aria-pressed="' + (mode === 'day') + '">Dzień</button>' +
+      '<button type="button" data-mode="day" data-off="0" aria-pressed="' + (mode === 'day' && day === t) + '">Dziś</button>' +
+      '<button type="button" data-mode="day" data-off="-1" aria-pressed="' + (mode === 'day' && day === shiftDay(t, -1)) + '">Wczoraj</button>' +
       '<button type="button" data-mode="week" aria-pressed="' + (mode === 'week') + '">7 dni</button></span>';
     if (mode === 'day') {
       h += '<span class="skb-nav"><button type="button" class="skb-b" data-step="-1" aria-label="Poprzedni dzień"' + (dayDiff(day, t) >= JDAYS - 1 ? ' disabled' : '') + '>‹</button>' +
@@ -485,7 +486,7 @@
     card.innerHTML = h;
     card.querySelector('.skb-x').onclick = close;
     [].forEach.call(card.querySelectorAll('[data-mode]'), function (b) {
-      b.onclick = function () { sumState.mode = b.dataset.mode; if (sumState.mode === 'day') sumState.day = t; redraw(); };
+      b.onclick = function () { sumState.mode = b.dataset.mode; if (sumState.mode === 'day') sumState.day = shiftDay(t, +b.dataset.off || 0); redraw(); };
     });
     [].forEach.call(card.querySelectorAll('[data-step]'), function (b) {
       b.onclick = function () { sumState.day = shiftDay(sumState.day, +b.dataset.step); redraw(); card.querySelector('[data-step="' + b.dataset.step + '"]').focus(); };
