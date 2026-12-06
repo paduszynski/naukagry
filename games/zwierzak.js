@@ -46,7 +46,6 @@
   // love (serduszka, 0..5 per pet): from attentive care, capped per kind and per day, never drops.
   // LOVE_AT: love points for each heart; with LOVE_DAY a day the last heart takes about four weeks of visits.
   var LOVE_AT = [0, 5, 15, 30, 50, 80], LOVE_DAY = 5;
-  var WORLD = 4;                                         // the house in screens: salon 1, the pets' room 2, bathroom 1
   var LOVE_SRC_CAP = { hello: 2, need: 2, fav: 1, spot: 1, belly: 1, learn: 1, resto: 1 };
   var LOVE_SAY = ['Dopiero się poznajemy.', 'Lubię Cię!', 'Bardzo Cię lubię!', 'Jesteśmy przyjaciółmi!', 'Jesteśmy najlepszymi przyjaciółmi!', 'Kocham Cię najbardziej na świecie!'];
   var SPOTS = ['head', 'cheek', 'back', 'tail'];             // the secret favourite place for petting (zoneAt)
@@ -1463,12 +1462,6 @@
     '.zw-sp:active{transform:translateY(2px);box-shadow:0 1px 0 #1d2f6f}',
     '.zw-wide{width:100%;margin-top:8px}',
     '.zw-card canvas{display:block;margin:0 auto}',
-    '.zw-nav{position:absolute;z-index:3;width:50px;height:50px;border:3px solid #1d2f6f;border-radius:50%;background:#fff;color:#1d2f6f;font:inherit;padding:0;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 #1d2f6f;cursor:pointer}',
-    '.zw-nav.l{left:8px}.zw-nav.r{right:8px}.zw-nav[hidden]{display:none}',
-    '.zw-nav b{font-size:2.2rem;line-height:1;margin-top:-6px;font-weight:400}',
-    '.zw-nav span{position:absolute;top:100%;margin-top:6px;font-size:.82rem;background:#fff;border:2px solid #1d2f6f;border-radius:9px;padding:1px 6px;white-space:nowrap;pointer-events:none}',
-    '.zw-nav.l span{left:-2px}.zw-nav.r span{right:-2px}',
-    '.zw-nav:active{transform:translateY(2px);box-shadow:0 1px 0 #1d2f6f}',
     '.zw-deco{position:absolute;right:8px;top:8px;z-index:3;width:62px;min-height:58px;border:3px solid #1d2f6f;border-radius:16px;background:#fff;color:inherit;font:inherit;font-size:.92rem;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 2px;box-shadow:0 3px 0 #1d2f6f}',
     '.zw-deco svg{width:32px;height:30px}',
     '.zw-deco:active{transform:translateY(2px);box-shadow:0 1px 0 #1d2f6f}',
@@ -2041,34 +2034,6 @@
       var decoBtn = document.createElement('button'); decoBtn.type = 'button'; decoBtn.className = 'zw-deco'; decoBtn.hidden = true;
       decoBtn.innerHTML = ICON.deco + '<span>Urządź</span>'; cvWrap.appendChild(decoBtn);
       decoBtn.onclick = function () { enterDeco(); };
-      // arrows at the sides of the wall: glide to the next room (salon | the pets' room | bathroom)
-      function navBtn(side) {
-        var b = document.createElement('button'); b.type = 'button'; b.className = 'zw-nav ' + (side < 0 ? 'l' : 'r'); b.hidden = true;
-        b.innerHTML = '<b aria-hidden="true">' + (side < 0 ? '‹' : '›') + '</b><span></span>';
-        b.onclick = function () { var t = navStop(side); if (t == null || kiss || food) return; camGo(t); ctx.sfx('whoosh'); };
-        cvWrap.appendChild(b); return b;
-      }
-      var navL = navBtn(-1), navR = navBtn(1);
-      function navStop(side) {
-        var c = camT != null ? camT : camX, cur = roomOf(c + VW / 2), best = null;
-        for (var i = 0; i < 3; i++) {
-          var x = Math.min(camMax(), [0, VW * 1.5, VW * 3][i]);   // the salon, the middle of the pets' room, the bathroom
-          if (i === cur) continue;                                 // always on to another room
-          if (side < 0 ? x < c - 4 && (best == null || x > best) : x > c + 4 && (best == null || x < best)) best = x;
-        }
-        return best;
-      }
-      var navK = '';
-      function syncNav() {
-        var on = (mode === 'home' || mode === 'deco') && !kiss && !food && !sheet, l = on ? navStop(-1) : null, r = on ? navStop(1) : null;
-        var k = (l == null ? '' : roomOf(l + VW / 2)) + '|' + (r == null ? '' : roomOf(r + VW / 2)) + '|' + Math.round(FY * S);
-        if (k === navK) return; navK = k;
-        [[navL, l], [navR, r]].forEach(function (o) {
-          o[0].hidden = o[1] == null;
-          if (o[1] != null) { var nm = ROOM_N[roomOf(o[1] + VW / 2)]; o[0].querySelector('span').textContent = nm; o[0].setAttribute('aria-label', 'Idź: ' + nm); }
-          o[0].style.top = Math.max(70, FY * S * 0.52 - 26) + 'px';
-        });
-      }
       var decoTip = document.createElement('div'); decoTip.className = 'zw-tip'; decoTip.hidden = true;
       decoTip.textContent = 'Przesuwaj rzeczy palcem albo dotknij jednej.'; cvWrap.appendChild(decoTip);
       var tools = document.createElement('div'); tools.className = 'zw-tools'; tools.hidden = true; cvWrap.appendChild(tools);
@@ -2083,9 +2048,9 @@
       var g = cv.getContext('2d');
 
       var W = 1, H = 1, DPR = 1, S = 1, LW = 400, LH = 600, FY = 330, HS = 2.4;
-      // the house is wider than the screen: LW is the whole house in home/deco (salon | room x2 | bathroom) and the
-      // screen elsewhere; VW is the screen, camX the house's left edge on screen (camT where the camera glides to)
-      var VW = 400, camX = 0, camT = null, camInit = false, worldW0 = 0, markers = [];
+      // the whole house fits the screen, seen from further away (Z < 1 zooms out, S already includes it):
+      // salon | the pets' room (two room units) | bathroom, RU = LW / 4. Elsewhere Z = 1 and VW = LW is the screen.
+      var VW = 400, RU = 100, Z = 1, worldW0 = 0;
       var mode = 'home';           // home | bath | polana | catch | hide | aport | dig | bubbles | dance | wheel
       var raf = 0, running = true, last = 0, T = 0, timers = [], hudT = 0, saveT = 0, hintT = rnd(16, 24), duoT = rnd(10, 16);
       var parts = [], speech = null, food = null, bath = null, dark = 0, duo = null, curMusic = null, play = null, playT = rnd(8, 25);
@@ -2260,7 +2225,7 @@
       function greetRun() {
         var list = homePets().filter(function (p) { return !p.asleep && hearts(p) >= 2; }), n = list.length;
         list.forEach(function (p, i) {
-          callTo(p, camX + VW / 2 + (i - (n - 1) / 2) * Math.min(95, VW / (n + 1)), floorY(0.9), function () {
+          callTo(p, LW / 2 + (i - (n - 1) / 2) * Math.min(95, RU * 2 / (n + 1)), floorY(0.9), function () {
             var r = R(p), h = hearts(p); r.hop = 0; r.happy = 2; r.wagT = 2;
             if (h >= 4 && !reduce && !SP[p.sp].hog) r.spin = 0.001;
             burst('heart', r.x, r.y - 44 * petScale(p), h >= 4 ? 7 : 4); ctx.sfx('jump');
@@ -2282,17 +2247,17 @@
         giftT -= dt; if (giftT > 0) return;
         giftT = rnd(20, 40);
         if (!playQuiet() || kiss || trickBar) return;
-        var d = today(), list = homePets().filter(function (p) { var r = rt[p.id]; return !p.asleep && hearts(p) >= 4 && r && onScreen(r.x) && p.giftDay !== d && r && !busy(p, r) && !inPlay(p) && !(duo && (duo.a === p.id || duo.b === p.id)); });
+        var d = today(), list = homePets().filter(function (p) { var r = rt[p.id]; return !p.asleep && hearts(p) >= 4 && r && p.giftDay !== d && r && !busy(p, r) && !inPlay(p) && !(duo && (duo.a === p.id || duo.b === p.id)); });
         if (!list.length) return;
         var p = pick(list), k = pick(GIFTS).k, mg = edge(p);
-        callTo(p, clamp(R(p).x + rnd(-VW, VW) * 0.3, camX + mg, camX + VW - mg), floorY(0.02), function () {
+        callTo(p, clamp(R(p).x + rnd(-RU, RU) * 0.6, mg, LW - mg), floorY(0.02), function () {
           var r = R(p); r.wig = 0.8; r.carry = k; ctx.sfx('pop');
           popText('!', r.x, r.y - 52 * petScale(p), GOLD, 1);
           later(function () {
             if (mode !== 'home' || !p.home || p.asleep || !rt[p.id] || R(p).carry !== k) return;
-            callTo(p, camX + VW / 2 + rnd(-50, 50), floorY(0.88), function () {
+            callTo(p, clamp(R(p).x + rnd(-60, 60), edge(p), LW - edge(p)), floorY(0.88), function () {
               var r2 = R(p), m = mouthAt(p); r2.carry = null; p.giftDay = today(); persist();
-              gift = { id: p.id, k: k, x: clamp(m.x + r2.face * 10, camX + 30, camX + VW - 30), y: r2.y + 4, t: 0 };
+              gift = { id: p.id, k: k, x: clamp(m.x + r2.face * 10, 30, LW - 30), y: r2.y + 4, t: 0 };
               r2.happy = 1.6; r2.wagT = 2; ctx.sfx('land');
               say(p, 'Mam coś dla Ciebie!', 2.4);
             }, 1.6);
@@ -2324,7 +2289,12 @@
       }
 
       // ---------- layout ----------
-      function floorY(k) { return FY + (LH - FY) * (0.3 + 0.48 * k); }
+      function floorY(k) {
+        var band = LH - FY;
+        if (!house()) return FY + band * (0.3 + 0.48 * k);
+        var t = Math.min(band * 0.3, 70), b = Math.min(band * 0.22, 80);   // the far house floor reaches close to the wall
+        return FY + t + (band - t - b) * k;
+      }
       function crowd() { var n = homePets().length; return n <= 1 ? 1 : n === 2 ? 0.86 : n === 3 ? 0.76 : 0.68; }
       function petScale0(p, y) {
         var k = clamp((y - floorY(0)) / Math.max(1, floorY(1) - floorY(0)), 0, 1);
@@ -2340,32 +2310,31 @@
         return s;
       }
       // how far from the walls a pet must stay so its tail or nose never leaves the screen
-      function edge(p) { var G = geo(p.sp, p.stage); return Math.min(VW / 2 - 4, Math.max(VW * 0.14, Math.max(-G.x0, G.x1) * petScale0(p, R(p).y) + 4)); }
-      // ---------- the house and the camera ----------
+      function edge(p) {
+        var G = geo(p.sp, p.stage), half = Math.max(-G.x0, G.x1) * petScale0(p, R(p).y) + 4;
+        return house() ? Math.max(RU * 0.1, half) : Math.min(VW / 2 - 4, Math.max(VW * 0.14, half));
+      }
+      // ---------- the house: salon | the pets' room | bathroom ----------
       function house() { return mode === 'home' || mode === 'deco'; }
-      function camMax() { return Math.max(0, LW - VW); }
-      function camGo(x, now) { camT = clamp(x, 0, camMax()); if (now) { camX = camT; camT = null; } }
-      function camFocus(x) { if (house() && (x < camX + VW * 0.15 || x > camX + VW * 0.85)) camGo(x - VW / 2); }
-      function roomOf(x) { return x < VW ? 0 : x < VW * 3 ? 1 : 2; }
-      var ROOM_N = ['Salon', 'Pokój', 'Łazienka'];
-      function viewX(a, b) { return camX + VW * rnd(a, b); }   // a spot on the screen (fractions of its width)
-      function onScreen(x, m) { return x > camX - (m || 0) && x < camX + VW + (m || 0); }
+      function roomOf(x) { return x < RU ? 0 : x < RU * 3 ? 1 : 2; }
+      // a random x in the room the pet is in
+      function roomX(p, mg) { var rm = roomOf(R(p).x), a = [0, RU, RU * 3][rm], b = [RU, RU * 3, LW][rm]; return rnd(Math.max(a, mg), Math.max(Math.max(a, mg), Math.min(b, LW - mg))); }
       // fixed things in the salon and the bathroom (house units); they stand at the back, behind every pet
       function scenery() {
-        var band = LH - FY, base = FY + band * 0.24;
+        var band = LH - FY, base = FY + Math.min(band * 0.24, 56);
         return {
           base: base,
-          sofa: { x: VW * 0.52, y: base, w: Math.min(VW * 0.6, 220 * IS), h: 74 * IS },
-          lamp: { x: VW * 0.11, y: base }, shelf: { x: VW * 0.74, y: FY * 0.6 },
-          rug: { x: VW * 0.5, y: FY + band * 0.62, rx: Math.min(VW * 0.4, 170), ry: band * 0.17 },
-          tub: { x: VW * 3.66, y: base, w: Math.min(VW * 0.52, 175 * IS), h: 58 * IS },
-          sink: { x: VW * 3.27, y: base }, mat: { x: VW * 3.66, y: FY + band * 0.55, w: Math.min(VW * 0.3, 110) }
+          sofa: { x: RU * 0.55, y: base, w: Math.min(RU * 0.8, 220 * IS), h: 74 * IS },
+          lamp: { x: Math.max(RU * 0.11, 24 * IS), y: base }, shelf: { x: RU * 0.74, y: FY * 0.6 },
+          rug: { x: RU * 0.5, y: floorY(0.5), rx: Math.min(RU * 0.42, 170), ry: Math.min(band * 0.17, 50) },
+          tub: { x: RU * 3.64, y: base, w: Math.min(RU * 0.62, 175 * IS), h: 58 * IS },
+          sink: { x: RU * 3.22, y: base }, mat: { x: RU * 3.64, y: floorY(0.3), w: Math.min(RU * 0.4, 110) }
         };
       }
       function hitBox(o, px, py) { return px > o.x - o.w / 2 && px < o.x + o.w / 2 && py > o.y - o.h - 10 && py < o.y + 8; }
       function placePet(p, i, n) {
         var r = R(p);
-        r.x = camX + VW * (n <= 1 ? 0.5 : 0.25 + 0.5 * i / (n - 1)); r.y = floorY(n <= 1 ? 0.45 : [0.55, 0.25, 0.8][i % 3]);
+        r.x = RU + RU * 2 * (n <= 1 ? 0.5 : 0.25 + 0.5 * i / (n - 1)); r.y = floorY(n <= 1 ? 0.45 : [0.55, 0.25, 0.8][i % 3]);
         r.tx = r.x; r.ty = r.y; r.placed = true;
       }
       function layout() {
@@ -2373,10 +2342,11 @@
         W = Math.max(1, rc.width); H = Math.max(1, rc.height);
         DPR = Math.min(3, window.devicePixelRatio || 1);
         cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-        S = clamp(Math.min(W / 400, H / 560), 0.6, 2.6);
-        VW = W / S; LW = house() ? VW * WORLD : VW; LH = H / S;
-        FY = Math.round(LH * 0.5);
-        HS = clamp(Math.min(VW * 0.46 / 64, LH * 0.27 / 50), 1.2, 3.4);
+        var S0 = clamp(Math.min(W / 400, H / 560), 0.6, 2.6), VW0 = W / S0, LH0 = H / S0;
+        HS = clamp(Math.min(VW0 * 0.46 / 64, LH0 * 0.27 / 50), 1.2, 3.4);   // pets keep their size; the house is seen from further away
+        Z = house() ? clamp(VW0 / 800, 0.5, 0.75) : 1;
+        S = S0 * Z; VW = LW = W / S; LH = H / S; RU = LW / 4;
+        FY = Math.round(LH * (house() ? 0.42 : 0.5));
         IS = clamp(HS * 0.5, 0.7, 1.8);   // furniture grows with the pets
         bgDirty = true;
         var hp = homePets();
@@ -2384,11 +2354,9 @@
         if (worldW0 && worldW0 !== LW) {                // the screen changed size: everything in the house keeps its place
           var kw = LW / worldW0;
           hp.forEach(function (p) { var r = R(p); r.x *= kw; r.tx *= kw; if (r.call) r.call.x *= kw; });
-          camX *= kw; if (camT != null) camT *= kw; if (gift) gift.x *= kw;
+          if (gift) gift.x *= kw;
         }
         worldW0 = LW;
-        if (!camInit) { camInit = true; camX = VW * 1.5; }   // the middle of the pets' room
-        camX = clamp(camX, 0, camMax());
         hp.forEach(function (p, i) {
           var r = R(p);
           if (!r.placed) placePet(p, i, hp.length);
@@ -2490,7 +2458,6 @@
         stopPlay();
         save.sel = p.id; persist();
         var r = R(p); if (!p.asleep) { r.hop = 0; r.happy = Math.max(r.happy, 0.8); }
-        camFocus(r.x);
         say(p, p.asleep ? 'Chrr...' : pick(['To ja, ' + p.name + '!', 'Hej!', 'Jestem!']), 1.4);
         renderChips(); buildBar(); updateHud(); syncMusic();
       }
@@ -2776,11 +2743,10 @@
         var r = R(p), s = petScale(p), G = geo(p.sp, p.stage);
         stopPlay(); r.walking = false; r.tx = r.x; r.ty = r.y; if (duo && (duo.a === p.id || duo.b === p.id)) duo = null;
         var fx = r.x + r.face * (G.x1 + 10) * s;
-        if (fx > Math.min(LW, camX + VW) - 24 || fx < Math.max(0, camX) + 24) { r.face = -r.face; fx = r.x + r.face * (G.x1 + 10) * s; }
+        if (fx > LW - 24 || fx < 24) { r.face = -r.face; fx = r.x + r.face * (G.x1 + 10) * s; }
         if (toyPlay && toyPlay.id === p.id) toyStop();
         speech = null; r.call = null; r.trick = null;
         food = { f: f, id: p.id, x: fx, y: r.y - 4 * s, drop: 0, bites: 0, bt: 0.55, free: free };
-        camFocus(r.x);
         syncBusy();
       }
       function updateFood(dt) {
@@ -2979,7 +2945,6 @@
         setMode('home');
         var r = R(p), tub = scenery().tub, mg = edge(p);
         r.x = r.tx = clamp(tub.x - tub.w * 0.15, mg, LW - mg); r.y = r.ty = floorY(0.55); r.face = -1;
-        camGo(VW * 3, true);
         if (full) { r.happy = 1.8; r.hop = 0; burst('spark', r.x, r.y - 40 * HS, 6); say(p, 'Pachnę jak kwiatek!', 2.2); }
         else if (pr > 0.1) say(p, 'Trochę czyściej!', 1.8);
         persist();
@@ -3001,7 +2966,7 @@
       ];
       // where every sleeping pet at home lies: { petId: { x, y, bed, k (scale), face, z } }, worked out once a frame
       function nests() {
-        var key = T + ',' + LW + ',' + LH + ',' + camX;
+        var key = T + ',' + LW + ',' + LH;
         if (nestC && nestK === key) return nestC;
         var beds = bedSpots(), B = {}, keep = {}, loose = [], out = {};
         beds.forEach(function (b) { B[b.it.id] = { b: b, used: [] }; });
@@ -3031,8 +2996,7 @@
           });
         });
         var m = loose.length;
-        var lc = clamp(camX + VW / 2, VW * 0.5, LW - VW * 0.5);
-        loose.forEach(function (q, i) { out[q.id] = { x: lc + VW * (i - (m - 1) / 2) * (m > 3 ? 0.21 : 0.27), y: floorY(0.42), k: 1, face: 0, z: 0 }; });
+        loose.forEach(function (q, i) { out[q.id] = { x: RU * 2 + RU * 2 * (i - (m - 1) / 2) * (m > 3 ? 0.21 : 0.27), y: floorY(0.42), k: 1, face: 0, z: 0 }; });
         nestK = key; nestC = out;
         return out;
       }
@@ -3048,7 +3012,6 @@
         duo = null; nestC = null;
         ctx.sfx('close'); ctx.sticker('sleep'); cared(); persist();
         setMode('home'); renderChips();
-        camFocus(R(p).x);
         say(p, 'Dobranoc!', 1.6);
         if (friends.length) later(function () { if (friends[0].asleep && !speech) say(friends[0], 'Ja też!', 1.4); }, 1700);
       }
@@ -3113,7 +3076,7 @@
       }
       // the floor spot farthest from the other pets (a new pet must not land on top of another)
       function freeSpot(p) {
-        var x0 = house() ? camX : 0, w0 = house() ? VW : LW, best = [x0 + w0 / 2, floorY(0.5)], bd = -1;
+        var x0 = house() ? RU : 0, w0 = house() ? RU * 2 : LW, best = [x0 + w0 / 2, floorY(0.5)], bd = -1;
         for (var i = 0; i < 12; i++) {
           var mg = edge(p), cx = x0 + mg + (w0 - 2 * mg) * ((i % 4) / 3), cy = floorY([0.15, 0.5, 0.85][(i / 4) | 0]), md = 1e9;
           homePets().forEach(function (q) { if (q !== p && rt[q.id]) md = Math.min(md, Math.hypot(rt[q.id].x - cx, (rt[q.id].y - cy) * 2)); });
@@ -3473,7 +3436,7 @@
         GS = null; parts = [];
         setMode('home');
         var p = sel(); if (!p) return;
-        var r = R(p); r.happy = 1.6; r.hop = 0; camFocus(r.x); burst('heart', r.x, r.y - 40 * petScale(p), 4);
+        var r = R(p); r.happy = 1.6; r.hop = 0; burst('heart', r.x, r.y - 40 * petScale(p), 4);
         say(p, 'Ale było fajnie!', 2);
       }
       // fit a pet to a width (mini-games): the same size for every species and stage
@@ -4338,7 +4301,7 @@
       // Positions are fractions of the room (LW x LH), sizes follow IS, so a room looks the same on a phone and a
       // wide screen. Hit-testing of things happens only in this mode; at home every tap goes to the pets.
       function DI(k) { return DC.by[k] || null; }
-      function decoL() { return { LW: VW * 2, LH: LH, FY: FY }; }   // the pets' room (auto spots are in it)
+      function decoL() { return { LW: RU * 2, LH: LH, FY: FY }; }   // the pets' room (auto spots are in it)
       function decoItems() { return save.deco.items.filter(function (it) { return !!DC.by[it.k]; }); }
       function idims(I) { return I.lay ? I.size(decoL()) : { w: I.w * IS, h: I.h * IS }; }
       function yRange(I, d) {
@@ -4352,7 +4315,7 @@
       }
       function ipos(it) {
         var I = DI(it.k), d = idims(I);
-        if (it.x == null) { var a = I.auto(decoL(), d); return { x: VW + a.x, y: a.y, d: d }; }
+        if (it.x == null) { var a = I.auto(decoL(), d); return { x: RU + a.x, y: a.y, d: d }; }
         var yr = yRange(I, d), hw = d.w / 2;
         return { x: clamp(it.x * LW, Math.min(hw, LW / 2), Math.max(LW - hw, LW / 2)), y: clamp(it.y * LH, yr[0], yr[1]), d: d };
       }
@@ -4411,7 +4374,7 @@
       };
       function visitSpot(p) {
         if (mode !== 'home') return null;
-        var cat = /^kot/.test(p.sp), px = R(p).x, near = function (x) { return Math.abs(x - px) < VW * 0.8; };
+        var cat = /^kot/.test(p.sp), px = R(p).x, near = function (x) { return Math.abs(x - px) < RU * 1.6; };
         var list = save.deco.items.filter(function (it) { return VISIT[it.k] && DC.by[it.k] && !toyHeld[it.id] && (it.k !== 'drapak' || cat) && near(ipos(it).x); });
         var scn = scenery(), mg0 = edge(p);
         [['kanapa', scn.sofa], ['wanna', scn.tub]].forEach(function (o, i) {
@@ -4477,8 +4440,8 @@
         if (P.n-- <= 0) { toyDrop(p); return; }
         var x = Math.random();
         if (x < 0.5) {             // toss it ahead and run after it
-          var x0 = camX, m = mouthAt(p), dir = r.x < x0 + VW * 0.3 ? 1 : r.x > x0 + VW * 0.7 ? -1 : r.face, mg = 30;
-          var tx = clamp(r.x + dir * rnd(90, 170), x0 + mg, x0 + VW - mg), ty = clamp(r.y + rnd(-40, 40), floorY(0.05), floorY(1));
+          var m = mouthAt(p), dir = r.x < LW * 0.15 ? 1 : r.x > LW * 0.85 ? -1 : r.face, mg = 30;
+          var tx = clamp(r.x + dir * rnd(90, 170), mg, LW - mg), ty = clamp(r.y + rnd(-40, 40), floorY(0.05), floorY(1));
           P.ph = 'fly'; P.fly = { x0: m.x, y0: m.y, x1: tx, y1: ty, g0: r.y, t: 0, dur: 0.8, h: rnd(50, 90), k: toyK(p, it) };
           r.toy = null; r.face = dir; r.hop = 0; ctx.sfx('whoosh');
         } else if (x < 0.75) {     // shake it
@@ -4486,7 +4449,7 @@
           later(function () { toyNext(p); }, 1200);
         } else {                   // trot around with it
           var mg2 = edge(p);
-          callTo(p, rnd(camX + mg2, camX + VW - mg2), floorY(rnd(0.1, 0.95)), function () { R(p).happy = 1; toyNext(p); }, 1.7);
+          callTo(p, roomX(p, mg2), floorY(rnd(0.1, 0.95)), function () { R(p).happy = 1; toyNext(p); }, 1.7);
         }
       }
       function toyDrop(p) {
@@ -4528,8 +4491,8 @@
         toyT -= dt; if (toyT > 0) return;
         toyT = rnd(12, 24);
         if (!playQuiet() || trickBar) return;
-        var toys = toyItems().filter(function (it) { return onScreen(ipos(it).x, -30); }); if (!toys.length) return;
-        var pets = homePets().filter(function (q) { var r = rt[q.id]; return !q.asleep && r && onScreen(r.x, VW * 0.3) && !busy(q, r) && !inPlay(q) && !(duo && (duo.a === q.id || duo.b === q.id)); });
+        var toys = toyItems(); if (!toys.length) return;
+        var pets = homePets().filter(function (q) { var r = rt[q.id]; return !q.asleep && r && !busy(q, r) && !inPlay(q) && !(duo && (duo.a === q.id || duo.b === q.id)); });
         if (!pets.length) return;
         var p2 = pick(pets), cat2 = !!SP[p2.sp].cat;
         var pref = toys.filter(function (it) { return cat2 ? (it.k === 'mysz' || it.k === 'klebek' || it.k === 'dzwonek' || it.k === 'sznurek') : it.k !== 'mysz'; });
@@ -4557,7 +4520,7 @@
       function boxTotal() { var n = 0; DC.list.forEach(function (I) { n += inBox(I.k); }); return n; }
       function updateDecoBar() { if (!boxBadge) return; var n = boxTotal(); boxBadge.hidden = !n; boxBadge.textContent = n; }
       function defaultSpot(I, d) {
-        var band = LH - FY, x = viewX(0.22, 0.78), y;
+        var band = LH - FY, x = RU + RU * 2 * rnd(0.11, 0.89), y;
         if (I.at === 'wall') y = clamp(FY * rnd(0.45, 0.7), d.h + 14, FY - 14);
         else if (I.at === 'ceil') y = d.h + rnd(18, 44) * IS;
         else if (I.at === 'rug') y = FY + band * rnd(0.55, 0.75);
@@ -4606,7 +4569,7 @@
         var top = b.t * S - th - 8;
         if (top < 6) top = Math.min(b.b * S + 8, H - th - 6);
         if (top < 6) top = 6;
-        tools.style.left = clamp(((b.l + b.r) / 2 - camX) * S - tw / 2, 6, Math.max(6, W - tw - 6)) + 'px';
+        tools.style.left = clamp((b.l + b.r) / 2 * S - tw / 2, 6, Math.max(6, W - tw - 6)) + 'px';
         tools.style.top = top + 'px';
       }
       function decoTool(a) {
@@ -4645,7 +4608,6 @@
           }
         }
         if (decoSel) decoDeselect();
-        startPan(e, q);
       }
       function decoMove(q) {
         var dd = drag;
@@ -4654,13 +4616,7 @@
           var a = save.deco.items, i = a.indexOf(dd.it);
           if (i >= 0) { a.splice(i, 1); a.push(dd.it); }     // on top of its layer
         }
-        if (dd.moving) {
-          // near the screen's edge the camera follows, so a thing can be carried to another room
-          var ex = q.x - camX;
-          if (ex < 30 && camX > 0) { camT = null; camX = Math.max(0, camX - 8); q.x -= 8; }
-          else if (ex > VW - 30 && camX < camMax()) { camT = null; camX = Math.min(camMax(), camX + 8); q.x += 8; }
-          dd.it.dz = 0; setIPos(dd.it, q.x - dd.ox, q.y - dd.oy);
-        }
+        if (dd.moving) { dd.it.dz = 0; setIPos(dd.it, q.x - dd.ox, q.y - dd.oy); }
       }
       function decoUp() {
         var dd = drag; drag = null;
@@ -4769,8 +4725,7 @@
       }
 
       // ---------- input ----------
-      function pos(e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / S + (house() ? camX : 0), y: (e.clientY - r.top) / S, sx: e.clientX }; }
-      function startPan(e, q) { capture(e); drag = { kind: 'pan', sx: q.sx, c0: camX, moved: false }; }
+      function pos(e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / S, y: (e.clientY - r.top) / S }; }
       function capture(e) { try { cv.setPointerCapture(e.pointerId); } catch (er) {} }
       function onDown(e) {
         if (e.button > 0 || overlay) return;
@@ -4780,11 +4735,7 @@
           if (kiss) { e.preventDefault(); return; }
           stopPlay(); playT = Math.max(playT, 10);
           if (food) return;
-          for (var mi = 0; mi < markers.length; mi++) {
-            var mk = markers[mi];
-            if (Math.hypot(q.x - camX - mk.x, q.y - mk.y) < mk.r) { var mp0 = byId(mk.id); if (mp0) { camGo(R(mp0).x - VW / 2); if (mp0.id !== save.sel) select(mp0); ctx.sfx('whoosh'); } e.preventDefault(); return; }
-          }
-          if (gift && Math.hypot(q.x - gift.x, q.y - (gift.y - 12)) < 36) { takeGift(); e.preventDefault(); return; }
+          if (gift && Math.hypot(q.x - gift.x, q.y - (gift.y - 12 / Z)) < 36 / Z) { takeGift(); e.preventDefault(); return; }
           var tq = !petAt(q.x, q.y) && toyAt(q.x, q.y), ts = sel();
           if (tq && ts && !ts.asleep) {
             if (toyPlay && toyPlay.id === ts.id) toyStop();
@@ -4801,7 +4752,7 @@
             callTo(sp1, scn.sofa.x + rnd(-30, 30), floorY(0.04), function () { var r9 = R(sp1); r9.happy = 1.6; r9.hop = 0; say(sp1, pick(VISIT.kanapa), 1.6); }, 2.2);
             ctx.sfx('tap'); e.preventDefault(); return;
           }
-          if (!p) { if (!floorTap(e, q)) startPan(e, q); }
+          if (!p) floorTap(e, q);
           else {
             capture(e);
             if (p.id !== save.sel) { select(p); drag = { kind: 'stroke', id: p.id, x: q.x, y: q.y }; }
@@ -4826,12 +4777,6 @@
         if (!drag) return;
         var q = pos(e);
         if (drag.kind === 'item') { decoMove(q); return; }
-        if (drag.kind === 'pan') {
-          var dxp = (q.sx - drag.sx) / S;
-          if (!drag.moved && Math.abs(dxp) > 10) { drag.moved = true; var sp2 = sel(); if (sp2 && rt[sp2.id] && R(sp2).call && !R(sp2).call.cb) R(sp2).call = null; }
-          if (drag.moved) { camT = null; camX = clamp(drag.c0 - dxp, 0, camMax()); }
-          return;
-        }
         if (drag.kind === 'call') { var cp = byId(drag.id); if (cp && cp.home && !cp.asleep && mode === 'home' && rt[cp.id] && !R(cp).carry && !R(cp).trick) callTo(cp, q.x, q.y); return; }
         if (drag.kind === 'stroke') {
           var p = byId(drag.id), d = Math.hypot(q.x - drag.x, q.y - drag.y);
@@ -4910,11 +4855,8 @@
         }
         if (moveTo(p, r, r.tx, r.ty, dt, 1) && r.visit) { visitReact(p, r, r.visit); r.visit = null; }
       }
-      function wanderX(p, mg) {
-        if (Math.random() < 0.6) return clamp(viewX(0.08, 0.92), mg, LW - mg);
-        var rm = roomOf(R(p).x), a = [0, VW, VW * 3][rm], b = [VW, VW * 3, LW][rm];
-        return rnd(Math.max(a, mg), Math.min(b, LW - mg));
-      }
+      // mostly in the room it is in, now and then off to another room
+      function wanderX(p, mg) { return Math.random() < 0.75 ? roomX(p, mg) : rnd(mg, LW - mg); }
       function moveTo(p, r, tx, ty, dt, k) {
         var dx = tx - r.x, dy = ty - r.y, d = Math.hypot(dx, dy * 1.6);
         if (d > 2) {
@@ -4932,10 +4874,10 @@
           duoT -= dt;
           if (duoT > 0) return;
           duoT = rnd(14, 22);
-          var free = homePets().filter(function (p) { return !p.asleep && !busy(p, R(p)) && onScreen(R(p).x, VW * 0.3); });
+          var free = homePets().filter(function (p) { return !p.asleep && !busy(p, R(p)); });
           if (free.length < 2) return;
           free.sort(function () { return Math.random() - 0.5; });
-          var A = free[0], B = free[1], ra = R(A), rb = R(B), mx = clamp((ra.x + rb.x) / 2, camX + VW * 0.25, camX + VW * 0.75), my = (ra.y + rb.y) / 2, gap = 24 * HS * crowd();
+          var A = free[0], B = free[1], ra = R(A), rb = R(B), mx = clamp((ra.x + rb.x) / 2, LW * 0.12, LW * 0.88), my = (ra.y + rb.y) / 2, gap = 24 * HS * crowd();
           duo = { a: A.id, b: B.id, phase: 'go', t: 0, ax: mx - gap, bx: mx + gap, y: my };
           return;
         }
@@ -4978,7 +4920,7 @@
       // two spots at one depth, facing each other with `gap` units between the noses, inside the walls
       function pairSpots(A, B, gap) {
         var L = R(A).x <= R(B).x ? A : B, Rt = L === A ? B : A, rl = R(L), rq = R(Rt);
-        var D = gap + geo(L.sp, L.stage).x1 * petScale(L) + geo(Rt.sp, Rt.stage).x1 * petScale(Rt), lo = Math.max(edge(L), camX + edge(L)), hi = Math.min(LW, camX + VW) - edge(Rt);
+        var D = gap + geo(L.sp, L.stage).x1 * petScale(L) + geo(Rt.sp, Rt.stage).x1 * petScale(Rt), lo = edge(L), hi = LW - edge(Rt);
         D = Math.min(D, hi - lo);
         var x = clamp((rl.x + rq.x) / 2 - D / 2, lo, hi - D), o = { y: clearY([x, x + D], clamp((rl.y + rq.y) / 2, floorY(0.1), floorY(0.9)), [A.id, B.id]) };
         o[L.id] = x; o[Rt.id] = x + D;
@@ -5003,17 +4945,18 @@
       }
       function startPlay(k) {
         if (play || !playQuiet()) return false;
-        var free = homePets().filter(function (p) { return playable(p) && !busy(p, R(p)) && onScreen(R(p).x, VW * 0.3); });
+        var free = homePets().filter(function (p) { return playable(p) && !busy(p, R(p)); });
         if (free.length < 2) return false;
         free.sort(function () { return Math.random() - 0.5; });
         var A = free[0], B = free[1], ra = R(A), rb = R(B);
         k = reduce ? 'calm' : (k === 'ball' || k === 'chase' || k === 'hug') ? k : pick(['ball', 'chase', 'hug']);
         play = { k: k, a: A.id, b: B.id, c: free[2] ? free[2].id : 0, ph: 'go', t: 0, T: 0, n: 3 + Math.floor(Math.random() * 3), hold: 0, fly: null, beat: -1 };
-        if (k === 'ball' || k === 'hug') play.at = pairSpots(A, B, k === 'ball' ? clamp(VW * 0.3, 80, 190) : 2);
+        if (k === 'ball' || k === 'hug') play.at = pairSpots(A, B, k === 'ball' ? clamp(RU * 0.6, 80, 190) : 2);
         else if (k === 'chase') {
           // round the rug: the runner does a lap, the chaser trots right behind its tail (no walls, no passing)
           var run = pick([A, B]), chs = run === A ? B : A;
-          var E = play.E = { x: camX + VW / 2, y: floorY(0.5), rx: Math.max(10, Math.min(VW / 2 - Math.max(edge(A), edge(B)) - 4, VW * 0.32, 170)), ry: (floorY(1) - floorY(0)) * 0.45 };
+          var erx = Math.max(10, Math.min(RU - Math.max(edge(A), edge(B)) - 4, RU * 0.64, 170));
+          var E = play.E = { x: clamp((ra.x + rb.x) / 2, erx + edge(A), LW - erx - edge(A)), y: floorY(0.5), rx: erx, ry: (floorY(1) - floorY(0)) * 0.45 };
           var ang = function (r) { return Math.atan2((r.y - E.y) / E.ry, (r.x - E.x) / E.rx); }, d = ang(R(run)) - ang(R(chs));
           play.run = run.id; play.chs = chs.id; play.dir = Math.sin(d) >= 0 ? 1 : -1; play.th = ang(R(run)); play.go = 0; play.ph = 'lap';
           play.lag = (-geo(run.sp, run.stage).x0 * petScale(run) + geo(chs.sp, chs.stage).x1 * petScale(chs) + 10) / ((E.rx + E.ry) / 2);
@@ -5165,8 +5108,6 @@
         dark += (want - dark) * Math.min(1, dt * (reduce ? 20 : 2.5));
         if (speech) { speech.t -= dt; if (speech.t <= 0) speech = null; }
         if (kiss) { kiss.t += dt; if (kiss.t >= KISS_DUR || mode !== 'home') { var kp = byId(kiss.id); kiss = null; if (kp && kp.home && rt[kp.id]) { R(kp).happy = 1.6; say(kp, 'Kocham Cię!', 1.8); } } }
-        if (camT != null) { camX += (camT - camX) * Math.min(1, dt * (reduce ? 30 : 6)); if (Math.abs(camT - camX) < 0.5) { camX = camT; camT = null; } }
-        syncNav();
         if (mode === 'home' || mode === 'bath' || mode === 'deco') hp.forEach(function (p) { petTimers(p, dt); });
         if (mode === 'home') updateHome(dt);
         else if (mode === 'deco') updateDeco(dt);
@@ -5193,9 +5134,9 @@
         var b = bgC.getContext('2d'), dc = save.deco, RA = NG.roomArt, u = IS * 0.8;
         b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, bgC.width, bgC.height);
         b.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
-        // the pets' room (the middle two screens) with the wallpaper and floor the child chose
-        var RW = VW * 2;
-        b.save(); b.translate(VW, 0); b.beginPath(); b.rect(0, 0, RW, LH + 2); b.clip();
+        // the pets' room (the middle two room units) with the wallpaper and floor the child chose
+        var RW = RU * 2;
+        b.save(); b.translate(RU, 0); b.beginPath(); b.rect(0, 0, RW, LH + 2); b.clip();
         b.save();
         if (dc.wall !== 'dom' && RA && DC.wb[dc.wall]) RA.drawWall(b, dc.wall, RW + 2, FY, u); else decoDomWall(b, RW, FY);
         b.restore(); b.save();
@@ -5205,7 +5146,7 @@
         b.fillStyle = '#c98f5a'; b.fillRect(0, FY - 12, LW + 2, 14);
         b.beginPath(); b.moveTo(0, FY - 12); b.lineTo(LW, FY - 12); b.moveTo(0, FY + 2); b.lineTo(LW, FY + 2); outline(b, 2);
         drawSceneryFront(b);
-        [VW, VW * 3].forEach(function (x) { drawDoorway(b, x); });
+        [RU, RU * 3].forEach(function (x) { drawDoorway(b, x); });
         bgDirty = false;
       }
       // between the rooms: a wide doorway (the wall ends in a post, the floor runs on with a threshold)
@@ -5219,18 +5160,18 @@
       }
       function drawSalon(b) {
         var sc = scenery(), x, y;
-        b.save(); b.beginPath(); b.rect(0, 0, VW, LH + 2); b.clip();
-        b.fillStyle = '#e4f2dc'; b.fillRect(0, 0, VW, FY);
-        b.fillStyle = '#d4eacb'; for (x = 12; x < VW; x += 46) b.fillRect(x, 0, 10, FY);
-        b.fillStyle = '#c4874f'; b.fillRect(0, FY, VW, LH - FY + 2);
+        b.save(); b.beginPath(); b.rect(0, 0, RU, LH + 2); b.clip();
+        b.fillStyle = '#e4f2dc'; b.fillRect(0, 0, RU, FY);
+        b.fillStyle = '#d4eacb'; for (x = 12; x < RU; x += 46) b.fillRect(x, 0, 10, FY);
+        b.fillStyle = '#c4874f'; b.fillRect(0, FY, RU, LH - FY + 2);
         b.beginPath();
-        for (y = FY + 26, x = 0; y < LH; y += 26, x++) { b.moveTo(0, y); b.lineTo(VW, y); for (var px = (x % 2) * 45 + 20; px < VW; px += 90) { b.moveTo(px, y - 26); b.lineTo(px, y); } }
+        for (y = FY + 26, x = 0; y < LH; y += 26, x++) { b.moveTo(0, y); b.lineTo(RU, y); for (var px = (x % 2) * 45 + 20; px < RU; px += 90) { b.moveTo(px, y - 26); b.lineTo(px, y); } }
         b.strokeStyle = 'rgba(110,60,25,.3)'; b.lineWidth = 1.5; b.stroke();
         // a round rug, a picture above the sofa, a shelf with books
         var rg = sc.rug;
         b.beginPath(); b.ellipse(rg.x, rg.y, rg.rx, rg.ry, 0, 0, Math.PI * 2); b.fillStyle = '#f5c330'; b.fill(); outline(b, 2.5);
         b.beginPath(); b.ellipse(rg.x, rg.y, rg.rx * 0.72, rg.ry * 0.62, 0, 0, Math.PI * 2); b.strokeStyle = '#e2533f'; b.lineWidth = 3; b.setLineDash([9, 7]); b.stroke(); b.setLineDash([]);
-        var fw = Math.min(VW * 0.26, 96), fh = fw * 0.7, fx = sc.sofa.x - fw / 2, fy = Math.max(30, sc.sofa.y - sc.sofa.h - fh - 26 - (sc.sofa.y - FY));
+        var fw = Math.min(RU * 0.26, 96), fh = fw * 0.7, fx = sc.sofa.x - fw / 2, fy = Math.max(30, sc.sofa.y - sc.sofa.h - fh - 26 - (sc.sofa.y - FY));
         fy = Math.min(fy, FY - fh - 40);
         rr(b, fx, fy, fw, fh, 5); b.fillStyle = '#9fd4f5'; b.fill(); outline(b, 3);
         b.save(); rr(b, fx + 5, fy + 5, fw - 10, fh - 10, 3); b.clip();
@@ -5238,7 +5179,7 @@
         b.beginPath(); b.arc(fx + fw * 0.75, fy + fh * 0.3, fw * 0.09, 0, Math.PI * 2); b.fillStyle = '#ffd84a'; b.fill();
         b.restore();
         rr(b, fx + 5, fy + 5, fw - 10, fh - 10, 3); b.strokeStyle = '#e3a008'; b.lineWidth = 2; b.stroke();
-        var sh = sc.shelf, sw = Math.min(VW * 0.22, 90);
+        var sh = sc.shelf, sw = Math.min(RU * 0.22, 90);
         rr(b, sh.x - sw / 2, sh.y, sw, 8, 3); b.fillStyle = '#b07f52'; b.fill(); outline(b, 2);
         ['#e2533f', '#3f86d8', '#f5c330', '#5cbc4b', '#9b74dc'].forEach(function (c, i) {
           var bw = sw * 0.11, bh = 26 + (i % 3) * 5, bx = sh.x - sw / 2 + 6 + i * (bw + 3);
@@ -5249,21 +5190,21 @@
         b.restore();
       }
       function drawBathRoom(b) {
-        var sc = scenery(), x, y, x0 = VW * 3;
-        b.save(); b.beginPath(); b.rect(x0, 0, VW + 2, LH + 2); b.clip();
-        b.fillStyle = '#eaf7ff'; b.fillRect(x0, 0, VW + 2, FY);
+        var sc = scenery(), x, y, x0 = RU * 3;
+        b.save(); b.beginPath(); b.rect(x0, 0, RU + 2, LH + 2); b.clip();
+        b.fillStyle = '#eaf7ff'; b.fillRect(x0, 0, RU + 2, FY);
         var tile = 30, wy = FY * 0.5;
-        b.fillStyle = '#bfe3f7'; b.fillRect(x0, wy, VW + 2, FY - wy);
+        b.fillStyle = '#bfe3f7'; b.fillRect(x0, wy, RU + 2, FY - wy);
         b.beginPath();
-        for (y = wy; y < FY; y += tile) { b.moveTo(x0, y); b.lineTo(x0 + VW + 2, y); }
-        for (x = x0; x < x0 + VW + 2; x += tile) { b.moveTo(x, wy); b.lineTo(x, FY); }
+        for (y = wy; y < FY; y += tile) { b.moveTo(x0, y); b.lineTo(x0 + RU + 2, y); }
+        for (x = x0; x < x0 + RU + 2; x += tile) { b.moveTo(x, wy); b.lineTo(x, FY); }
         b.strokeStyle = 'rgba(255,255,255,.9)'; b.lineWidth = 2; b.stroke();
-        b.beginPath(); b.moveTo(x0, wy); b.lineTo(x0 + VW + 2, wy); outline(b, 2);
+        b.beginPath(); b.moveTo(x0, wy); b.lineTo(x0 + RU + 2, wy); outline(b, 2);
         // floor: little checks
         var ft = 34;
-        for (y = FY, x = 0; y < LH + ft; y += ft, x++) for (var c = 0; c * ft < VW + ft; c++) { b.fillStyle = (x + c) % 2 ? '#d6ecf8' : '#ffffff'; b.fillRect(x0 + c * ft, y, ft, ft); }
+        for (y = FY, x = 0; y < LH + ft; y += ft, x++) for (var c = 0; c * ft < RU + ft; c++) { b.fillStyle = (x + c) % 2 ? '#d6ecf8' : '#ffffff'; b.fillRect(x0 + c * ft, y, ft, ft); }
         // mirror above the sink, a towel on a rail, the shower over the tub
-        var sk = sc.sink, mw = Math.min(VW * 0.17, 62);
+        var sk = sc.sink, mw = Math.min(RU * 0.17, 62);
         b.beginPath(); b.ellipse(sk.x, wy - mw * 0.55, mw / 2, mw * 0.65, 0, 0, Math.PI * 2); b.fillStyle = '#d9f0ff'; b.fill(); outline(b, 3);
         b.beginPath(); b.moveTo(sk.x - mw * 0.2, wy - mw * 0.9); b.lineTo(sk.x - mw * 0.05, wy - mw * 0.75); b.moveTo(sk.x - mw * 0.25, wy - mw * 0.7); b.lineTo(sk.x - mw * 0.05, wy - mw * 0.5); b.lineWidth = 2.5; b.strokeStyle = '#fff'; b.stroke();
         var tx = (sk.x + sc.tub.x) / 2 - 6, ty = wy - 30;
@@ -5320,19 +5261,21 @@
       function drawRoom() {
         var night = isNight() || dark > 0.5, cur = sel();
         if (bgDirty || !bgC) buildBg();
-        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bgC, -Math.round(camX * S * DPR), 0); g.restore();
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bgC, 0, 0); g.restore();
         // rugs, then things on the wall (in their own order); standing things are drawn with the pets
         [0, 1].forEach(function (L) { decoItems().forEach(function (it) { if (DI(it.k).L === L && !isDragged(it)) drawItemAt(it, ipos(it), 0, night); }); });
         // name plate (the selected pet)
         var nm = cur ? cur.name : 'Domek';
+        g.save(); g.scale(1 / Z, 1 / Z);   // the sign is as big as before the zoom
         g.font = '24px ' + FONT;
-        var mx = camX + VW / 2, tw = Math.max(70, g.measureText(nm).width + 30), ph = 34, pxp = mx - tw / 2, pyp = Math.max(22, FY * 0.09);
+        var mx = LW * Z / 2, tw = Math.max(70, g.measureText(nm).width + 30), ph = 34, pxp = mx - tw / 2, pyp = Math.max(22, FY * Z * 0.09);
         g.beginPath(); g.moveTo(mx, pyp - 16); g.lineTo(pxp + 12, pyp); g.moveTo(mx, pyp - 16); g.lineTo(pxp + tw - 12, pyp); outline(g, 1.6);
         g.beginPath(); g.arc(mx, pyp - 16, 3, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
         rr(g, pxp, pyp, tw, ph, 10); g.fillStyle = '#b07f52'; g.fill(); outline(g, 2.5);
         rr(g, pxp + 4, pyp + 4, tw - 8, ph - 8, 7); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; g.stroke();
         g.fillStyle = '#fff8ea'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(nm, mx, pyp + ph / 2 + 1);
-        plate = cur ? { x: pxp, y: pyp, w: tw, h: ph } : { x: -99, y: -99, w: 0, h: 0 };
+        g.restore();
+        plate = cur ? { x: pxp / Z, y: pyp / Z, w: tw / Z, h: ph / Z } : { x: -99, y: -99, w: 0, h: 0 };
       }
       function petState(p, pose) {
         var r = R(p), low = minNeed(p) < 25, chewing = food && food.id === p.id && food.drop >= 1 && food.bites < 3;
@@ -5398,18 +5341,17 @@
         if (!speech) return;
         var p = byId(speech.id); if (!p || !p.home) return;
         var r = R(p), s = petScale(p), G = geo(p.sp, p.stage, poseOf(p)), py = petY(p), hx = r.x;
-        if (house() && !onScreen(r.x, 10)) return;   // a pet in another room talks to itself
         if (mode === 'bath' && bath && bath.id === p.id) { var bb = bathGeo(); s = bb.s; py = bb.feet; hx = bb.x; G = bb.G; }
         var a = Math.min(1, speech.t * 4);
-        g.save(); g.globalAlpha = a;
+        g.save(); g.globalAlpha = a; g.scale(1 / Z, 1 / Z);   // bubbles as big as before the zoom
         g.font = '22px ' + FONT;
         var words = speech.text.split(' '), lines = [], cur = '';
-        words.forEach(function (w) { var tt = cur ? cur + ' ' + w : w; if (g.measureText(tt).width > Math.min(230, VW - 60) && cur) { lines.push(cur); cur = w; } else cur = tt; });
+        words.forEach(function (w) { var tt = cur ? cur + ' ' + w : w; if (g.measureText(tt).width > Math.min(230, VW * Z - 60) && cur) { lines.push(cur); cur = w; } else cur = tt; });
         if (cur) lines.push(cur);
         var bw = 0; lines.forEach(function (l) { bw = Math.max(bw, g.measureText(l).width); });
         bw += 24; var bh = lines.length * 24 + 14;
-        var ax = hx + r.face * (G.hx || 10) * s, ay = py + G.top * s - 4;
-        var c0 = house() ? camX : 0, bx = clamp(ax - bw / 2, c0 + 8, c0 + VW - bw - 8), by = Math.max(8, ay - bh - 12);
+        var ax = (hx + r.face * (G.hx || 10) * s) * Z, ay = (py + G.top * s - 4) * Z;
+        var bx = clamp(ax - bw / 2, 8, VW * Z - bw - 8), by = Math.max(8, ay - bh - 12);
         rr(g, bx, by, bw, bh, 14); g.fillStyle = '#fff'; g.fill(); outline(g, 2.5);
         var tx = clamp(ax, bx + 18, bx + bw - 18);
         g.beginPath(); g.moveTo(tx - 8, by + bh - 1); g.lineTo(tx, by + bh + 11); g.lineTo(tx + 8, by + bh - 1); g.fillStyle = '#fff'; g.fill();
@@ -5439,7 +5381,7 @@
             g.fillStyle = '#fff4c4'; g.fillText('Z', p.x + Math.sin(p.t * 3) * 6, p.y);
           }
           else if (p.kind === 'leaf') { g.translate(p.x, p.y); g.rotate(p.rot); g.beginPath(); g.ellipse(0, 0, p.r, p.r * 0.5, 0, 0, Math.PI * 2); g.fillStyle = p.col; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(29,47,111,.6)'; g.stroke(); }
-          else if (p.kind === 'text') text(p.text, p.x, p.y, 24, p.col);
+          else if (p.kind === 'text') text(p.text, p.x, p.y, 24 / Z, p.col);
           g.restore();
         });
       }
@@ -5582,8 +5524,8 @@
         });
       }
       function drawHome() {
-        var hp = homePets(), cam = house() ? camX : 0;
-        g.save(); g.translate(-cam, 0);
+        var hp = homePets();
+        g.save();
         if (mode === 'bath' && bath) {
           drawBathroom();
           drawBathScene(hp);
@@ -5621,11 +5563,11 @@
           drawGift();
           if (drag && drag.kind === 'item' && drag.moving) drawItemAt(drag.it, ipos(drag.it), 8, false);
           if (mode === 'deco' && decoSel) drawSelBox(decoSel);
-          if (!hp.length) text('Tu zamieszka Twoje zwierzątko!', camX + VW / 2, floorY(0.4), 26, PURPLE);
+          if (!hp.length) text('Tu zamieszka Twoje zwierzątko!', LW / 2, floorY(0.4), 26 / Z, PURPLE);
         }
         drawParts(function (p) { return p.kind !== 'z'; });
         if (dark > 0.01) {
-          g.fillStyle = 'rgba(16,24,64,' + (0.6 * dark).toFixed(3) + ')'; g.fillRect(cam - 2, 0, VW + 4, LH + 2);
+          g.fillStyle = 'rgba(16,24,64,' + (0.6 * dark).toFixed(3) + ')'; g.fillRect(-2, 0, LW + 4, LH + 2);
           // windows show the night sky and lamps keep shining
           g.save();
           decoItems().forEach(function (it) { var lp = DECO_LAMPS[it.k]; if (lp) { g.globalAlpha = dark * (lp === 'win' ? 1 : 0.9); drawItemAt(it, ipos(it), 0, true, true); } });
@@ -5634,55 +5576,30 @@
         drawParts(function (p) { return p.kind === 'z'; });
         drawSpeech();
         g.restore();
-        if (house()) drawMarkers();
         drawKiss();
-      }
-      // pets in another part of the house: a little round sign at the screen's edge (a tap glides there)
-      function drawMarkers() {
-        markers = [];
-        if (mode !== 'home') return;
-        var rad = 20, list = [];
-        homePets().forEach(function (p) {
-          var r = R(p), sx = r.x - camX, side = sx < -24 ? -1 : sx > VW + 24 ? 1 : 0;
-          if (side) list.push({ p: p, side: side, y: clamp(r.y - 26 * petScale(p), FY + 26, LH - 30) });
-        });
-        // signs on one side never cover each other
-        [-1, 1].forEach(function (sd) {
-          var col = list.filter(function (m) { return m.side === sd; }).sort(function (a, b) { return a.y - b.y; });
-          for (var i = 1; i < col.length; i++) col[i].y = Math.max(col[i].y, col[i - 1].y + rad * 2 + 6);
-          var over = col.length ? col[col.length - 1].y - (LH - 30) : 0;
-          if (over > 0) col.forEach(function (m) { m.y -= over; });
-        });
-        list.forEach(function (m) {
-          var p = m.p, r = R(p), side = m.side, x = side < 0 ? 34 : VW - 34, y = m.y;
-          markers.push({ id: p.id, x: x, y: y, r: rad + 6 });
-          g.save();
-          g.beginPath(); g.moveTo(x + side * (rad + 9), y); g.lineTo(x + side * (rad - 2), y - 8); g.lineTo(x + side * (rad - 2), y + 8); g.closePath(); g.fillStyle = INK; g.fill();
-          g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fillStyle = p.id === save.sel ? '#fff4d6' : '#fff'; g.fill(); outline(g, 2.5);
-          g.beginPath(); g.arc(x, y, rad - 2, 0, Math.PI * 2); g.clip();
-          var G = geo(p.sp, p.stage, p.asleep ? 'sleep' : 'stand'), k = (rad * 1.7) / Math.max(G.x1 - G.x0, -G.top), fc = -side;
-          g.translate(x - (G.x0 + G.x1) / 2 * k * fc, y - (G.top / 2) * k + 2); g.scale(k * fc, k);
-          drawCritter(g, p.sp, { t: T, stage: p.stage, wear: wearOf(p), eye: p.asleep ? 'closed' : 'open', mouth: 'smile', pose: p.asleep ? 'sleep' : 'stand', seed: r.seed });
-          g.restore();
-        });
       }
       function drawGift() {
         if (!gift || mode !== 'home') return;
-        var b = reduce ? 0 : Math.abs(Math.sin(gift.t * 3)) * 5, rad = 12, y = gift.y - rad - 2 - b;
-        g.beginPath(); g.ellipse(gift.x, gift.y + 1, 13, 4, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(60,40,20,.15)'; g.fill();
-        g.save(); g.translate(gift.x, y); THING[gift.k](g, rad); g.restore();
-        for (var i = 0; i < 3; i++) { var a = (reduce ? 0 : T * 2) + i * 2.1; star(g, gift.x + Math.cos(a) * 22, y + Math.sin(a) * 13, 3.5, '#ffe066'); }
+        g.save(); g.translate(gift.x, gift.y); g.scale(1 / Z, 1 / Z);   // as big as before the zoom
+        var b = reduce ? 0 : Math.abs(Math.sin(gift.t * 3)) * 5, rad = 12, y = 0 - rad - 2 - b;
+        g.beginPath(); g.ellipse(0, 0 + 1, 13, 4, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(60,40,20,.15)'; g.fill();
+        g.save(); g.translate(0, y); THING[gift.k](g, rad); g.restore();
+        for (var i = 0; i < 3; i++) { var a = (reduce ? 0 : T * 2) + i * 2.1; star(g, 0 + Math.cos(a) * 22, y + Math.sin(a) * 13, 3.5, '#ffe066'); }
+        g.restore();
       }
       // the pet comes up to the screen (its head grows to the middle), a big pink nose print and "Cmok!", then back
       function drawKiss() {
         if (!kiss) return;
+        g.save(); g.scale(1 / Z, 1 / Z); drawKiss0(); g.restore();   // drawn as big as before the zoom
+      }
+      function drawKiss0() {
         var p = byId(kiss.id); if (!p || !p.home) return;
         var t = kiss.t, z = t < 0.6 ? t / 0.6 : t > KISS_DUR - 0.6 ? Math.max(0, (KISS_DUR - t) / 0.6) : 1, e = z * z * (3 - 2 * z);
-        var r = R(p), s0 = petScale(p), G = geo(p.sp, p.stage), face = r.face, LW = VW;   // drawn on the screen, not in the house
-        var hx = r.x - camX + face * G.hx * s0, hy = petY(p) + G.hy * s0;
-        var s1 = Math.min(LW * 0.24, LH * 0.18) / (G.hr || 12) * (SP[p.sp].hog ? 0.8 : 1), s = s0 + (s1 - s0) * e;
-        var cx = hx + (LW / 2 - hx) * e, cy = hy + (LH * 0.47 - hy) * e;
-        g.save(); g.fillStyle = 'rgba(255,214,231,' + (0.8 * e).toFixed(3) + ')'; g.fillRect(0, 0, LW + 2, LH + 2); g.restore();
+        var r = R(p), s0 = petScale(p) * Z, G = geo(p.sp, p.stage), face = r.face, LW = VW * Z, LH0 = LH * Z;
+        var hx = r.x * Z + face * G.hx * s0, hy = petY(p) * Z + G.hy * s0;
+        var s1 = Math.min(LW * 0.24, LH0 * 0.18) / (G.hr || 12) * (SP[p.sp].hog ? 0.8 : 1), s = s0 + (s1 - s0) * e;
+        var cx = hx + (LW / 2 - hx) * e, cy = hy + (LH0 * 0.47 - hy) * e;
+        g.save(); g.fillStyle = 'rgba(255,214,231,' + (0.8 * e).toFixed(3) + ')'; g.fillRect(0, 0, LW + 2, LH0 + 2); g.restore();
         if (e > 0.02) {
           g.save(); g.translate(cx, cy); g.scale(s * face, s); g.translate(-G.hx, -G.hy);
           drawCritter(g, p.sp, { t: T, stage: p.stage, wear: wearOf(p), eye: 'happy', mouth: t > 0.7 && t < 1.7 ? 'open' : 'smile', seed: r.seed, wag: 1 });
@@ -5691,10 +5608,10 @@
         if (t > 0.75 && t < KISS_DUR - 0.3) {
           var k2 = clamp((t - 0.75) / 0.25, 0, 1) * clamp((KISS_DUR - 0.3 - t) / 0.4, 0, 1);
           g.save(); g.globalAlpha = 0.75 * k2;
-          heart(g, LW / 2 + face * LW * 0.2, LH * 0.47 + 16, 26 + 6 * k2, '#ff7eb6');
-          g.globalAlpha = k2; text('Cmok!', LW / 2, Math.max(40, LH * 0.47 - LW * 0.36), 46, '#e8559a');
+          heart(g, LW / 2 + face * LW * 0.2, LH0 * 0.47 + 16, 26 + 6 * k2, '#ff7eb6');
+          g.globalAlpha = k2; text('Cmok!', LW / 2, Math.max(40, LH0 * 0.47 - LW * 0.36), 46, '#e8559a');
           g.restore();
-          for (var i = 0; i < 6; i++) { var hk = (t - 0.75) * 0.7 + i / 6, ha = i * 2.4; g.save(); g.globalAlpha = k2 * (1 - (hk % 1)); heart(g, LW / 2 + Math.cos(ha) * LW * 0.36, LH * 0.47 + 60 - (hk % 1) * LH * 0.4, 8 + (i % 3) * 3, '#ff7eb6'); g.restore(); }
+          for (var i = 0; i < 6; i++) { var hk = (t - 0.75) * 0.7 + i / 6, ha = i * 2.4; g.save(); g.globalAlpha = k2 * (1 - (hk % 1)); heart(g, LW / 2 + Math.cos(ha) * LW * 0.36, LH0 * 0.47 + 60 - (hk % 1) * LH0 * 0.4, 8 + (i % 3) * 3, '#ff7eb6'); g.restore(); }
         }
       }
       function drawPolana() {
@@ -5812,7 +5729,7 @@
       cv._zw = function () {
         return {
           gift: gift ? { k: gift.k, x: gift.x, y: gift.y, id: gift.id } : null, kiss: !!kiss, trickBar: trickBar, gifts: JSON.parse(JSON.stringify(save.gifts)), learnDay: save.learnDay,
-          mode: mode, S: S, LW: LW, VW: VW, camX: camX, LH: LH, HS: HS, FY: FY, sel: save.sel, slots: save.slots, basketLeft: save.basketLeft, food: !!food, dark: dark, plate: plate, duo: !!duo, growQ: growQ.length, overlay: !!overlay, growBtn: !growBtn.hidden,
+          mode: mode, S: S, LW: LW, Z: Z, RU: RU, LH: LH, HS: HS, FY: FY, sel: save.sel, slots: save.slots, basketLeft: save.basketLeft, food: !!food, dark: dark, plate: plate, duo: !!duo, growQ: growQ.length, overlay: !!overlay, growBtn: !growBtn.hidden,
           pets: save.pets.map(function (p) {
             var r = p.home ? R(p) : MR(p), pose = p.home ? poseOf(p) : 'stand', G = geo(p.sp, p.stage, pose);
             return { love: p.love, hearts: heartsOf(p.love || 0), spot: p.spot, spotKnown: !!p.spotKnown, call: !!(p.home && R(p).call), carry: p.home ? R(p).carry || null : null, trick: p.home && R(p).trick ? R(p).trick.k : null,
@@ -5833,7 +5750,7 @@
         play: function (k) { return startPlay(k); }, stop: stopPlay,
         scene: function () { return play ? JSON.parse(JSON.stringify(play)) : null; }, ball: function () { return playBall(); }, state: cv._zw,
         love: function (n, id) { var p = id ? byId(id) : sel(); if (!p) return; p.love = n; renderChips(); persist(); },
-        addLove: function (src, n) { return addLove(sel(), src, n); }, giftNow: function () { giftT = 0; }, toyNow: function () { toyT = 0; }, toy: function () { return toyPlay ? { id: toyPlay.id, it: toyPlay.it, ph: toyPlay.ph } : null; }, kiss: function () { startKiss(sel()); }, trick: function (k) { doTrick(k); }, cam: function (x) { camGo(x, true); }, scenery: function () { return scenery(); }
+        addLove: function (src, n) { return addLove(sel(), src, n); }, giftNow: function () { giftT = 0; }, toyNow: function () { toyT = 0; }, toy: function () { return toyPlay ? { id: toyPlay.id, it: toyPlay.it, ph: toyPlay.ph } : null; }, kiss: function () { startKiss(sel()); }, trick: function (k) { doTrick(k); }, scenery: function () { return scenery(); }
       };
 
       // ---------- boot ----------
