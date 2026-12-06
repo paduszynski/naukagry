@@ -16,12 +16,26 @@
  * Heroes look like the Zwierzątko pets (NG.petArt, see heroLook); if the child has a pet of that species, the hero
  *   is that pet (its name, stage and clothes). The turtle has no Zwierzątko species and is drawn here in the same style.
  * Stronger bugs are the same bugs in another colour (TIERS): blue = tougher, red = the toughest; they come later in a run.
+ * Meadow events (EVENTS): every EVENT_EVERY seconds (not during the boss) one thing appears EVENT_DIST from the hero
+ *   (an arrow at the screen edge points to it) and goes away after EVENT_LIFE seconds: a bell (touch it: a ring wave
+ *   chases away every ordinary bug on the screen, elites lose a big part of their health), a clock (touch it: the bugs
+ *   sleep for `freeze` seconds) and a ladybug in a web (stand next to it for `hold` seconds: it flies with the hero for
+ *   the rest of the run and shoots dots, see LADY; at most `max` per run).
+ * "Zostań dłużej": after the boss a small card asks "Wróć z wyprawy" or "Zostań dłużej!" (free). The win is saved at
+ *   that moment either way. Extra time is endless: more bugs (LONG_MORE), tougher (LONG_HP), nearly all blue or red
+ *   (LONG_RED, LONG_PLAIN), a crowned bug every LONG_ELITE seconds, no boss; the HUD shows "+m:ss".
+ * Album robaczków (menu button): every bug kind in EN x colour (1 + TIERS), every land's crowned bug and every boss,
+ *   built from EN / TIERS / ARENAS / BOSS (Polish name n / name, English name en), so new bugs show up on their own.
  * 50 ★ per run, nothing is paid back: stars come from learning.
- * Save (naukagry.obroncy): hero, arena (last chosen), won { '<arena id>': true }, best { '<arena id>': seconds }, runs.
+ * Save (naukagry.obroncy): hero, arena (last chosen), won { '<arena id>': true }, best { '<arena id>': seconds }, runs,
+ *   long { '<arena id>': best extra seconds }, album { '<kind>': [n per colour], 'elite:<kind>': n, 'boss:<kind>': n }
+ *   (bugs chased away; added in commit() from the run's own counts R.alb).
  * Stats: bugs (chased away, add), best (longest run in seconds, max), mins (same in minutes, for the quest),
- *   wins (add), arenas (lands won, max), lvl (best level in a run, max), evos (super-weapons taken, add).
+ *   wins (add), arenas (lands won, max), lvl (best level in a run, max), evos (super-weapons taken, add),
+ *   long (extra time in seconds, max), kinds (album entries discovered, max).
  * Test hooks (window.NG_DEBUG = {} before loading): NG_DEBUG.obroncy start, step, move, pick, god, speed,
- *   give(id, lvl) (set a card's level, a super-weapon id evolves its weapon), reroll().
+ *   give(id, lvl) (set a card's level, a super-weapon id evolves its weapon), reroll(), event(kind) (an event next to
+ *   the hero), winNow() (beat the boss now), stay(yes) (answer the "Zostań dłużej" card), album() (save.album).
  * World units: 1 unit = S css px; S is picked so that every screen shows about the same area of the meadow.
  */
 (function () {
@@ -35,6 +49,22 @@
   var REROLLS = 2;                    // "Inne karty" per run
   var ELITE_AT = [100, 200, 240];     // seconds when a big bug with a crown (and a present) comes
   var BOSS_EVO = 0.8, BOSS_EVO_MAX = 3;   // the boss has +80% health for every super-weapon the hero carries (at most 3)
+  // meadow events: one every EVENT_EVERY s (random in the range), EVENT_DIST units from the hero, gone after EVENT_LIFE s.
+  // w: how often; col: banner and arrow colour; touch: how close the hero must come; hold: seconds to stand next to it
+  var EVENT_EVERY = [35, 55], EVENT_LIFE = 20, EVENT_DIST = [150, 260];
+  var EVENTS = {
+    dzwonek: { w: 1, col: GOLD, touch: 30, elite: 0.45, hello: 'Dzwonek!', used: 'Dzyń! Robaczki uciekają!', draw: drawBell },     // elite: share of a crowned bug's health
+    zegar: { w: 1, col: '#3f86d8', touch: 30, freeze: 5, hello: 'Zegar!', used: 'Robaczki śpią!', draw: drawClock },                // freeze: seconds
+    biedronka: { w: 1, col: '#e2533f', touch: 50, hold: 2, max: 2, hello: 'Uratuj biedronkę!', used: 'Biedronka pomaga!', draw: drawWebbed }   // max: ladybugs per run
+  };
+  var LADY = { cd: 0.8, dmg: 6, range: 220, spd: 300 };   // a freed ladybug shoots one dot every cd s at the nearest bug
+  // "Zostań dłużej" (extra time after the boss): LONG_MORE s = as many bugs again (up to MAX_ENEMIES),
+  // LONG_HP / LONG_HURT = bug health / how much they hurt, x(1 + k) every minute, compounding (hurt counts before
+  // Gruba skórka), so even a full build goes down in the end; LONG_SPD = bug speed the same way, at most LONG_SPD_MAX
+  // times, and knock-backs and daze get weaker by as much (running away or a wall of knock-backs does not last forever);
+  // a crowned bug every LONG_ELITE s;
+  // red bugs from LONG_RED[0] to LONG_RED[1] of all (over 4 minutes), LONG_PLAIN stay plain, the rest are blue
+  var LONG_MORE = 90, LONG_HP = 0.4, LONG_HURT = 0.35, LONG_SPD = 0.1, LONG_SPD_MAX = 2, LONG_ELITE = 60, LONG_RED = [0.4, 0.8], LONG_PLAIN = 0.05;
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -375,6 +405,63 @@
     g.beginPath(); g.moveTo(-11, 7); g.bezierCurveTo(-6, -4, 2, -12, 11, -9); g.bezierCurveTo(13, -2, 6, 6, -11, 7); g.closePath(); g.fillStyle = '#f0d5a0'; g.fill(); outline(g, 1.6);
     g.beginPath(); g.moveTo(11, -9); g.bezierCurveTo(6, -10, 4, -7, 4, -4); g.bezierCurveTo(8, -3, 11, -5, 11.5, -6); g.closePath(); g.fillStyle = '#6b4a2e'; g.fill(); outline(g, 1.2);
   }
+  // ---------- meadow events: standing on the ground at (0,0) ----------
+  function drawBell(g, t) {
+    var sw = Math.sin(t * 5) * 0.22;
+    // little sound arcs on both sides
+    g.lineCap = 'round'; g.lineWidth = 2; g.strokeStyle = INK;
+    for (var i = 0; i < 2; i++) {
+      var k = (t * 1.4 + i * 0.5) % 1, rr = 18 + k * 8;
+      g.globalAlpha *= 1 - k;
+      g.beginPath(); g.arc(0, -10, rr, -0.5, 0.5); g.stroke(); g.beginPath(); g.arc(0, -10, rr, Math.PI - 0.5, Math.PI + 0.5); g.stroke();
+      g.globalAlpha /= 1 - k;
+    }
+    g.save(); g.translate(0, -22); g.rotate(sw); g.translate(0, 22);
+    g.beginPath(); g.arc(0, -23, 3.4, 0, TAU); outline(g, 2.2);
+    ball(g, Math.sin(t * 5 + 1) * 2.5, 2, 3.4, '#a8742a', 1.6);
+    g.beginPath(); g.moveTo(-13, -1); g.quadraticCurveTo(-11, -7, -9, -12); g.bezierCurveTo(-9, -24, 9, -24, 9, -12); g.quadraticCurveTo(11, -7, 13, -1); g.closePath();
+    g.fillStyle = '#f5c542'; g.fill(); outline(g, 2);
+    ell(g, 0, -1, 14, 3.6, GOLD, 2);
+    line(g, [-5, -17, -6.5, -6], 2.4, 'rgba(255,255,255,.7)');
+    g.restore();
+  }
+  function drawClock(g, t) {
+    line(g, [-7, -3, -10, 1], 2.2); line(g, [7, -3, 10, 1], 2.2);
+    ball(g, -8, -23, 4.2, '#3f86d8', 1.6); ball(g, 8, -23, 4.2, '#3f86d8', 1.6);
+    ball(g, 0, -13, 12, '#3f86d8', 2); ball(g, 0, -13, 9, '#fff', 1.4);
+    for (var i = 0; i < 4; i++) { var a = i * Math.PI / 2; line(g, [Math.cos(a) * 6.5, -13 + Math.sin(a) * 6.5, Math.cos(a) * 8, -13 + Math.sin(a) * 8], 1.3); }
+    line(g, [0, -13, Math.cos(t * 3) * 6, -13 + Math.sin(t * 3) * 6], 1.6); line(g, [0, -13, 0, -18], 1.9);
+    ball(g, 0, -13, 1.3, INK, 0);
+    // a sleepy "z" floating up
+    var k = (t * 0.6) % 1;
+    g.globalAlpha *= 1 - k; g.font = '12px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#3f86d8';
+    g.fillText('z', 13 + k * 6, -30 - k * 12); g.globalAlpha /= 1 - k;
+  }
+  // a ladybug seen from above, facing right, centre at (0,0); fly: flapping wings
+  function drawLadybug(g, t, fly) {
+    if (fly) wings(g, t, -1, -3, 6, 45);
+    line(g, [-4, 5, -6, 9], 1.3); line(g, [0, 6, 0, 10], 1.3); line(g, [4, 5, 6, 9], 1.3);
+    line(g, [-4, -5, -6, -9], 1.3); line(g, [0, -6, 0, -10], 1.3); line(g, [4, -5, 6, -9], 1.3);
+    ball(g, 7.5, 0, 4, '#2a2f45', 1.4); ball(g, 9, -1.6, 1, '#fff', 0); ball(g, 9, 1.6, 1, '#fff', 0);
+    ell(g, -1, 0, 8.5, 7.2, '#e2533f', 1.8);
+    line(g, [-9.5, 0, 7, 0], 1.3);
+    ball(g, -5, -3.6, 1.7, INK, 0); ball(g, 1.5, -3.8, 1.7, INK, 0); ball(g, -5, 3.6, 1.7, INK, 0); ball(g, 1.5, 3.8, 1.7, INK, 0);
+  }
+  // the ladybug stuck in a spider web (mini: only the ladybug, for the arrow badge)
+  function drawWebbed(g, t, mini) {
+    if (mini) { g.scale(1.3, 1.3); drawLadybug(g, t, false); return; }
+    g.save(); g.translate(0, -16);
+    var R2 = 26, i, j, a;
+    function web() {
+      g.beginPath();
+      for (i = 0; i < 8; i++) { a = i * TAU / 8 + 0.2; g.moveTo(0, 0); g.lineTo(Math.cos(a) * R2, Math.sin(a) * R2); }
+      for (j = 1; j <= 3; j++) for (i = 0; i <= 8; i++) { a = i * TAU / 8 + 0.2; var r = R2 * j / 3.2; if (i) g.lineTo(Math.cos(a) * r, Math.sin(a) * r); else g.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    }
+    web(); g.lineWidth = 2.6; g.strokeStyle = 'rgba(29,47,111,.35)'; g.lineJoin = 'round'; g.stroke();
+    web(); g.lineWidth = 1.3; g.strokeStyle = '#fff'; g.stroke();
+    g.rotate(-0.4 + Math.sin(t * 9) * 0.18); g.scale(1.25, 1.25); drawLadybug(g, t, false);
+    g.restore();
+  }
   var ICON = {
     wir: function (g, t) { g.translate(0, 8); drawWhirl(g, t || 0, 11); },
     kaluza: function (g) { ell(g, 0, 4, 12, 6, '#8fcdf0', 1.6); g.translate(0, -4); drawDrop(g, '#58b6ee', 4.5); },
@@ -551,14 +638,15 @@
   var HB = {}; HEROES.forEach(function (h) { HB[h.id] = h; });
 
   // kb: how much a knock-back moves it; air: flies (drawn with a shadow, bobbing)
+  // n, en: Polish and English name (the album)
   var EN = {
-    ant: { hp: 6, spd: 42, dmg: 6, xp: 1, r: 9, kb: 1, draw: drawAnt, n: 'Mrówka' },
-    fly: { hp: 4, spd: 72, dmg: 5, xp: 1, r: 8, kb: 1, wob: 1, air: true, draw: drawFly, n: 'Mucha' },
-    mosq: { hp: 3, spd: 90, dmg: 4, xp: 1, r: 6, kb: 1, wob: 1.5, air: true, draw: drawMosq, n: 'Komar' },
-    beetle: { hp: 24, spd: 30, dmg: 10, xp: 3, r: 12, kb: 0.4, draw: drawBeetle, n: 'Żuk' },
-    bee: { hp: 10, spd: 58, dmg: 8, xp: 2, r: 9, kb: 0.8, ai: 'dash', air: true, draw: drawBee, n: 'Pszczoła' },
-    snail: { hp: 56, spd: 17, dmg: 12, xp: 5, r: 13, kb: 0.25, draw: drawSnail, n: 'Ślimak' },
-    spider: { hp: 16, spd: 40, dmg: 7, xp: 3, r: 10, kb: 0.7, ai: 'shoot', draw: drawSpider, n: 'Pająk' }
+    ant: { hp: 6, spd: 42, dmg: 6, xp: 1, r: 9, kb: 1, draw: drawAnt, n: 'Mrówka', en: 'ant' },
+    fly: { hp: 4, spd: 72, dmg: 5, xp: 1, r: 8, kb: 1, wob: 1, air: true, draw: drawFly, n: 'Mucha', en: 'fly' },
+    mosq: { hp: 3, spd: 90, dmg: 4, xp: 1, r: 6, kb: 1, wob: 1.5, air: true, draw: drawMosq, n: 'Komar', en: 'mosquito' },
+    beetle: { hp: 24, spd: 30, dmg: 10, xp: 3, r: 12, kb: 0.4, draw: drawBeetle, n: 'Żuk', en: 'beetle' },
+    bee: { hp: 10, spd: 58, dmg: 8, xp: 2, r: 9, kb: 0.8, ai: 'dash', air: true, draw: drawBee, n: 'Pszczoła', en: 'bee' },
+    snail: { hp: 56, spd: 17, dmg: 12, xp: 5, r: 13, kb: 0.25, draw: drawSnail, n: 'Ślimak', en: 'snail' },
+    spider: { hp: 16, spd: 40, dmg: 7, xp: 3, r: 10, kb: 0.7, ai: 'shoot', draw: drawSpider, n: 'Pająk', en: 'spider' }
   };
   // stronger bugs: the same bug in another colour, a bit bigger
   var TIERS = {
@@ -566,9 +654,9 @@
     3: { c: ['#cf412d', '#ee7b68'], hp: 4.5, dmg: 1.5, xp: 5, sc: 1.3 }
   };
   var BOSS = {
-    kret: { name: 'Wielki Kret', hp: 1300, r: 30, dmg: 20, spd: 46, draw: drawMole },
-    dzik: { name: 'Dzik', hp: 1300, r: 34, dmg: 22, spd: 50, draw: drawBoar },
-    ropucha: { name: 'Wielka Ropucha', hp: 1300, r: 34, dmg: 20, spd: 0, draw: drawToad }
+    kret: { name: 'Wielki Kret', en: 'mole', hp: 1300, r: 30, dmg: 20, spd: 46, draw: drawMole },
+    dzik: { name: 'Dzik', en: 'boar', hp: 1300, r: 34, dmg: 22, spd: 50, draw: drawBoar },
+    ropucha: { name: 'Wielka Ropucha', en: 'toad', hp: 1300, r: 34, dmg: 20, spd: 0, draw: drawToad }
   };
   // spawn: [kind, from second, weight]; mul: bug health, rate: how many come, hurt: how much they hurt
   var ARENAS = [
@@ -597,7 +685,9 @@
       { id: 'b300', stat: 'bugs', at: 300, tier: 1, text: '300 robaczków' },
       { id: 'b2500', stat: 'bugs', at: 2500, tier: 2, text: '2500 robaczków' },
       { id: 'e10', stat: 'evos', at: 10, tier: 2, text: '10 super-broni' },
-      { id: 'all', stat: 'arenas', at: 3, tier: 3, text: 'Wszystkie trzy krainy' }
+      { id: 'all', stat: 'arenas', at: 3, tier: 3, text: 'Wszystkie trzy krainy' },
+      { id: 'k27', stat: 'kinds', at: 27, tier: 2, text: '27 robaczków w albumie' },   // every album entry of v2.39
+      { id: 'long3', stat: 'long', at: 180, tier: 3, text: '3 minuty dłużej' }
     ],
     quests: [
       { id: 'bugs', stat: 'bugs', n: [100, 200], text: 'Przegoń {n} robaczków w Obrońcach łąki' },
@@ -611,13 +701,16 @@
       { id: 'zolw', emoji: '🐢', name: 'Żółw w drużynie' },
       { id: 'wiewiorka', emoji: '🐿️', name: 'Wiewiórka w drużynie' },
       { id: 'lvl15', emoji: '💧', name: 'Poziom 15 w jednej wyprawie' },
-      { id: 'super', emoji: '✨', name: 'Pierwsza super-broń' }
+      { id: 'super', emoji: '✨', name: 'Pierwsza super-broń' },
+      { id: 'album', emoji: '📖', name: 'Pół albumu' }
     ],
 
     mount: function (el, ctx) {
       var save = ctx.load({ hero: 'jezyk', arena: 0, won: {}, best: {}, runs: 0 });
       if (!save.won || typeof save.won !== 'object') save.won = {};
       if (!save.best || typeof save.best !== 'object') save.best = {};
+      if (!save.long || typeof save.long !== 'object') save.long = {};
+      if (!save.album || typeof save.album !== 'object') save.album = {};
       if (!HB[save.hero]) save.hero = 'jezyk';
       save.arena = clamp(save.arena | 0, 0, ARENAS.length - 1);
       var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -661,7 +754,18 @@
         '.ob-pairs span{display:flex;align-items:center;gap:3px;font-size:1rem;border:2px solid #c9d3e3;border-radius:10px;padding:1px 8px 1px 3px}',
         '.ob-pairs span.ready{border-color:' + GOLD + ';background:#fff1b8}',
         '.ob-pairs b{font-weight:400;margin-left:2px}',
-        '.ob-pairs canvas{width:26px;height:26px}.ob-pairs canvas.dim{filter:grayscale(1);opacity:.4}'
+        '.ob-pairs canvas{width:26px;height:26px}.ob-pairs canvas.dim{filter:grayscale(1);opacity:.4}',
+        '.ob-card.ob-small{max-width:400px}.ob-card.ob-wide{max-width:780px}',
+        '.ob-sec{font-size:1.25rem!important;text-align:left;margin-top:4px!important}',
+        '.ob-alb{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}',
+        '@media (min-width:640px){.ob-alb{grid-template-columns:repeat(6,1fr)}}',
+        '.ob-ab{border:2.5px solid ' + INK + ';border-radius:14px;background:#f6f9ff;padding:4px 2px 6px;display:flex;flex-direction:column;align-items:center;line-height:1.05;min-width:0}',
+        '.ob-ab canvas{width:72px;height:56px}',
+        '.ob-ab b{font-weight:400;font-size:1.08rem}',
+        '.ob-ab small{font-size:.82rem;color:#5a6690}',
+        '.ob-ab i{font-style:normal;font-size:.92rem;color:' + PURPLE + '}',
+        '.ob-ab.t2{background:#e4effc}.ob-ab.t3{background:#fde6e1}.ob-ab.elite{background:#fff1b8}.ob-ab.boss{background:#eee6fb}',
+        '.ob-ab.unk{background:#eef1f7;border-style:dashed;border-color:#9aa6c4}.ob-ab.unk b{color:#5a6690;font-size:1.3rem}'
       ].join('\n');
       el.appendChild(css);
 
@@ -680,7 +784,7 @@
       }
 
       // ---------- state ----------
-      var state = 'menu';      // menu | run | choose | pause | down | win | over
+      var state = 'menu';      // menu | run | choose | pause | down | win | stay ("Zostań dłużej" card) | over
       var R = null;            // current run
       var clock = 0, idleX = 0;
       var overlay = null, panel = null, opts = null;
@@ -714,6 +818,9 @@
           en: [], shots: [], eshots: [], gems: [], drops: [], fx: [], lobs: [], zones: [], seen: {},
           spawnAcc: 0, swarmT: 40, eliteIdx: 0, boss: null, bossCame: false, pending: [], shake: 0, nextId: 1,
           banner: null, endT: 0, won: false, ended: false, rerolls: REROLLS, evos: 0,
+          ev: null, evT: rnd(EVENT_EVERY[0], EVENT_EVERY[1]), evLast: null, ladies: [], ladyN: 0, freeze: 0, wave: null,
+          long: false, longT0: 0, eliteT: 0, firstWin: false,
+          alb: {}, kc: 0, ec: 0, wonC: false, fresh: [],   // album counts not saved yet; kills / evos already saved; win saved
           spray: 0, sprayA: 0, millA: 0, traba: null, inPond: false,
           dmgMul: 1, cdMul: 1, spd: hero.spd, pick: 50, armor: 0, regen: 0
         };
@@ -762,11 +869,15 @@
         var v = viewHalf(), s = (Math.random() * 4) | 0, u = Math.random() * 2 - 1;
         return s === 0 ? [R.x + u * v[0], R.y - v[1]] : s === 1 ? [R.x + u * v[0], R.y + v[1]] : s === 2 ? [R.x - v[0], R.y + u * v[1]] : [R.x + v[0], R.y + u * v[1]];
       }
-      function hpMul() { return (1 + Math.min(R.t, RUN_T) / RUN_T * 0.9) * R.arena.mul; }
+      function extra() { return R.long ? R.t - R.longT0 : 0; }   // seconds of "Zostań dłużej"
+      function longF(k) { return Math.pow(1 + k, extra() / 60); }   // extra-time growth (1 outside it)
+      function longSpd() { return Math.min(LONG_SPD_MAX, longF(LONG_SPD)); }
+      function hpMul() { return (1 + Math.min(R.t, RUN_T) / RUN_T * 0.9) * R.arena.mul * longF(LONG_HP); }
       // blue from the second minute, red in the second half; more of them in the later lands
       function rollTier() {
         var f = Math.min(R.t, RUN_T) / RUN_T, ai = ARENAS.indexOf(R.arena), q = Math.random();
         var p3 = f > 0.5 ? (f - 0.5) * 0.2 + ai * 0.03 : 0, p2 = f > 0.2 ? (f - 0.2) * 0.375 + ai * 0.06 : 0;
+        if (R.long) { p3 = LONG_RED[0] + (LONG_RED[1] - LONG_RED[0]) * Math.min(1, extra() / 240); p2 = 1 - LONG_PLAIN - p3; }
         var tier = q < p3 ? 3 : q < p3 + p2 ? 2 : 1;
         if (tier > 1 && !R.seen[tier]) { R.seen[tier] = true; banner(tier === 2 ? 'Niebieskie są silniejsze!' : 'Czerwone są najsilniejsze!', 2.2); }
         return tier;
@@ -774,7 +885,7 @@
       function makeEnemy(kind, x, y, tier) {
         var d = EN[kind];
         var e = { id: R.nextId++, kind: kind, d: d, x: x, y: y, r: d.r, hp: d.hp * hpMul(), spd: d.spd * rnd(0.9, 1.1), dmg: d.dmg, xp: d.xp, kb: d.kb,
-          kx: 0, ky: 0, flash: 0, born: 0, face: 1, t: rnd(0, 10), ai: d.ai || null, st: 'go', stT: 0, cd: rnd(1, 2.5), orb: 0, sc: 1 };
+          kx: 0, ky: 0, flash: 0, born: 0, face: 1, t: rnd(0, 10), ai: d.ai || null, st: 'go', stT: 0, cd: rnd(1, 2.5), orb: 0, sc: 1, tier: tier > 1 ? tier : 1 };
         if (tier > 1) { var T = TIERS[tier]; e.c = T.c; e.hp *= T.hp; e.dmg *= T.dmg; e.xp *= T.xp; e.sc = T.sc; e.r *= T.sc; e.spd *= 1.08; }
         e.maxHp = e.hp;
         R.en.push(e);
@@ -788,7 +899,7 @@
         return list[0][0];
       }
       function spawnStep(dt) {
-        var rate = (1.3 + Math.min(R.t, RUN_T) / RUN_T * 5.2) * R.arena.rate * (R.bossCame ? 0.45 : 1);
+        var rate = (1.3 + Math.min(R.t, RUN_T) / RUN_T * 5.2) * R.arena.rate * (R.long ? 1 + extra() / LONG_MORE : R.bossCame ? 0.45 : 1);
         R.spawnAcc += rate * dt;
         while (R.spawnAcc >= 1) {
           R.spawnAcc -= 1;
@@ -796,17 +907,18 @@
           var p = spawnPos(); makeEnemy(pickKind(), p[0], p[1], rollTier());
         }
         // a ring of fast ones from every side
-        if (R.t >= R.swarmT && !R.bossCame) {
+        if (R.t >= R.swarmT && (!R.bossCame || R.long)) {
           R.swarmT += 50;
           var n = Math.min(22, 10 + Math.floor(R.t / 30)), v = viewHalf(), rad = Math.min(Math.max(v[0], v[1]), 330), a0 = Math.random() * TAU;
-          for (var i = 0; i < n && R.en.length < MAX_ENEMIES + 20; i++) makeEnemy(R.arena.swarm, R.x + Math.cos(a0 + i / n * TAU) * rad, R.y + Math.sin(a0 + i / n * TAU) * rad);
+          for (var i = 0; i < n && R.en.length < MAX_ENEMIES + 20; i++) makeEnemy(R.arena.swarm, R.x + Math.cos(a0 + i / n * TAU) * rad, R.y + Math.sin(a0 + i / n * TAU) * rad, R.long ? 2 : 1);
           banner('Uwaga, chmara!', 1.6);
         }
-        // big bugs with a crown
-        if (R.eliteIdx < ELITE_AT.length && R.t >= ELITE_AT[R.eliteIdx]) {
+        // big bugs with a crown: at ELITE_AT, in the extra time every LONG_ELITE seconds
+        if (R.long ? R.t >= R.eliteT : R.eliteIdx < ELITE_AT.length && R.t >= ELITE_AT[R.eliteIdx]) {
           var p2 = spawnPos(), e = makeEnemy(R.arena.elite, p2[0], p2[1]);
-          e.elite = true; e.sc = 1.9; e.r *= 1.9; e.hp = e.maxHp = 170 * R.arena.mul * (1 + R.eliteIdx * 0.8); e.dmg *= 1.4; e.spd *= 1.15; e.xp = 25; e.kb = 0.15;
+          e.elite = true; e.sc = 1.9; e.r *= 1.9; e.hp = e.maxHp = 170 * R.arena.mul * (1 + R.eliteIdx * 0.8) * longF(LONG_HP); e.dmg *= 1.4; e.spd *= 1.15; e.xp = 25; e.kb = 0.15;
           R.eliteIdx++;
+          if (R.long) R.eliteT += LONG_ELITE;
           banner('Idzie ' + R.arena.eliteName + '!', 2);
           sfx('open');
         }
@@ -829,15 +941,15 @@
       function hurt(e, dmg, ux, uy, kb) {
         if (e.invuln || e.born < BORN || e.dead) return;
         e.hp -= dmg * R.dmgMul; e.flash = 0.12;
-        if (kb && e.kb) { e.kx += ux * kb * e.kb; e.ky += uy * kb * e.kb; }
+        if (kb && e.kb) { var kk = kb * e.kb / longSpd(); e.kx += ux * kk; e.ky += uy * kk; }
         if (e.hp <= 0) kill(e);
       }
       function kill(e) {
         if (e.dead) return;
-        e.dead = true; R.kills++;
+        e.dead = true; R.kills++; albumAdd(e);
         fx({ k: 'puff', x: e.x, y: e.y, d: 0.35, r: e.r });
         sfx('pop', 70);
-        if (e.boss) { R.boss = null; R.won = true; state = 'win'; R.endT = 0; sfx('win'); return; }
+        if (e.boss) { R.boss = null; R.won = true; R.firstWin = !save.won[R.arena.id]; state = 'win'; R.endT = 0; sfx('win'); return; }
         dropGem(e.x, e.y, e.xp);
         if (e.elite) R.drops.push({ k: 'gift', x: e.x, y: e.y, t: 0 });
         else {
@@ -846,13 +958,20 @@
           else if (q < 0.017) R.drops.push({ k: 'magnet', x: e.x, y: e.y, t: 0 });
         }
       }
+      // the run's own album counts (saved in commit)
+      function albumAdd(e) {
+        var key = e.boss ? 'boss:' + e.kind : e.elite ? 'elite:' + e.kind : e.kind;
+        if (e.boss || e.elite) { R.alb[key] = (R.alb[key] || 0) + 1; return; }
+        var a = R.alb[key] || (R.alb[key] = []);
+        a[e.tier - 1] = (a[e.tier - 1] || 0) + 1;
+      }
       function dropGem(x, y, v) {
         if (R.gems.length > 220) { R.gems[(Math.random() * R.gems.length) | 0].v += v; return; }
         R.gems.push({ x: x + rnd(-4, 4), y: y + rnd(-4, 4), v: v, pull: false, t: rnd(0, 6) });
       }
       function damageHero(d) {
         if (R.inv > 0 || god || state !== 'run') return;
-        d = Math.max(2, d * R.arena.hurt - R.armor);
+        d = Math.max(2, d * R.arena.hurt * longF(LONG_HURT) - R.armor);
         R.hp -= d; R.inv = 0.9; R.ouch = 0.45; R.shake = 0.25;
         sfx('hit');
         // being hurt shoves the bugs away, so nobody gets stuck in the middle of a crowd
@@ -1141,7 +1260,7 @@
             while (z.wave < 3 && z.t >= z.wave * 0.22) {
               var wr = z.rad * (0.5 + 0.25 * z.wave);
               blast(z.x, z.y, wr, z.dmg, 260);
-              for (j = 0; j < R.en.length; j++) { e = R.en[j]; if (!e.boss && Math.hypot(e.x - z.x, e.y - z.y) < wr + e.r) e.daze = EVO.tup.daze; }
+              for (j = 0; j < R.en.length; j++) { e = R.en[j]; if (!e.boss && Math.hypot(e.x - z.x, e.y - z.y) < wr + e.r) e.daze = EVO.tup.daze / longSpd(); }   // they wake faster in the extra time
               fx({ k: 'ring', x: z.x, y: z.y, d: 0.45, r: wr, col: z.wave === 1 ? GOLD : '#b07f52' });
               R.shake = Math.max(R.shake, 0.12); sfx('land', 80);
               z.wave++;
@@ -1214,16 +1333,18 @@
       }
 
       function enemies(dt) {
-        var i, j, e, v = viewHalf(), far = 280;
+        var i, j, e, v = viewHalf(), far = 280, dec;
         for (i = R.en.length - 1; i >= 0; i--) {
           e = R.en[i];
           if (e.dead) { R.en.splice(i, 1); continue; }
-          e.t += dt;
+          var frozen = R.freeze > 0 && !e.boss;   // the clock: bugs sleep (only knock-backs still move them)
+          if (!frozen) e.t += dt;
           if (e.flash > 0) e.flash -= dt;
           if (e.orb > 0) e.orb -= dt;
           if (e.th > 0) e.th -= dt;
           if (e.mill > 0) e.mill -= dt;
           if (e.born < BORN) { e.born += dt; continue; }
+          if (frozen) { e.x += e.kx * dt; e.y += e.ky * dt; dec = Math.exp(-7 * dt); e.kx *= dec; e.ky *= dec; continue; }
           var dx = R.x - e.x, dy = R.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, vx = 0, vy = 0;
           if (e.boss) { var bv = bossAI(e, dt, ux, uy, d); vx = bv[0]; vy = bv[1]; }
           else if (e.ai === 'dash') {
@@ -1240,10 +1361,11 @@
             vx = ux * e.spd; vy = uy * e.spd;
             if (e.d.wob) { var wb = Math.sin(e.t * 5) * 0.7 * e.d.wob; vx += -uy * e.spd * wb; vy += ux * e.spd * wb; }
           }
+          if (R.long && !e.boss) { var ls = longSpd(); vx *= ls; vy *= ls; }
           if (e.slow > 0) { e.slow -= dt; vx *= 0.45; vy *= 0.45; }
           if (e.daze > 0) { e.daze -= dt; vx = 0; vy = 0; }
           e.x += (vx + e.kx) * dt; e.y += (vy + e.ky) * dt;
-          var dec = Math.exp(-7 * dt); e.kx *= dec; e.ky *= dec;
+          dec = Math.exp(-7 * dt); e.kx *= dec; e.ky *= dec;
           if (Math.abs(dx) > 3) e.face = (e.st === 'charge' || e.st === 'dash' ? e.dx : dx) >= 0 ? 1 : -1;
           // lost far behind: come back from the edge of the screen
           if (!e.boss && (Math.abs(dx) > v[0] + far || Math.abs(dy) > v[1] + far)) { var p = spawnPos(); e.x = p[0]; e.y = p[1]; e.born = 0; }
@@ -1298,7 +1420,7 @@
           s = R.lobs[i]; s.t += dt;
           if (s.t >= s.d) { blast(s.tx, s.ty, s.rad, s.dmg, 150); fx({ k: 'boom', x: s.tx, y: s.ty, d: 0.3, r: s.rad }); sfx('hit', 120); R.lobs.splice(i, 1); }
         }
-        for (i = R.eshots.length - 1; i >= 0; i--) {
+        for (i = R.eshots.length - 1; i >= 0 && !(R.freeze > 0); i--) {   // the clock stops the bugs' shots too
           s = R.eshots[i]; s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt;
           var hx = R.x - s.x, hy = R.y - 10 - s.y;
           if (hx * hx + hy * hy < (s.r + 9) * (s.r + 9) && R.inv <= 0) { damageHero(s.dmg); R.eshots.splice(i, 1); continue; }
@@ -1327,6 +1449,73 @@
           }
         }
       }
+      // ---------- meadow events ----------
+      // kind: a key of EVENTS, or null = a random one (not the last one, no ladybug after LADY max); near: next to the hero
+      function spawnEvent(kind, near) {
+        var keys = Object.keys(EVENTS).filter(function (k) { return !(EVENTS[k].max && R.ladyN >= EVENTS[k].max); });
+        if (kind && keys.indexOf(kind) < 0) return false;
+        if (!kind) {
+          var list = keys.length > 1 ? keys.filter(function (k) { return k !== R.evLast; }) : keys, sum = 0, x, i;
+          if (!list.length) return false;
+          list.forEach(function (k) { sum += EVENTS[k].w; });
+          x = Math.random() * sum;
+          for (i = 0; i < list.length - 1; i++) { x -= EVENTS[list[i]].w; if (x <= 0) break; }
+          kind = list[i];
+        }
+        var a = Math.random() * TAU, d = near ? 70 : rnd(EVENT_DIST[0], EVENT_DIST[1]), E = EVENTS[kind];
+        R.ev = { k: kind, x: R.x + Math.cos(a) * d, y: R.y + Math.sin(a) * d * 0.8, t: 0, prog: 0 };
+        R.evLast = kind; R.evT = R.t + rnd(EVENT_EVERY[0], EVENT_EVERY[1]);
+        banner(E.hello, 2, E.col); sfx('pop');
+        return true;
+      }
+      function useEvent(ev) {
+        var E = EVENTS[ev.k];
+        R.ev = null;
+        banner(E.used, 2, E.col);
+        fx({ k: 'ring', x: ev.x, y: ev.y, d: 0.5, r: 60, col: E.col });
+        if (ev.k === 'dzwonek') { R.wave = { x: R.x, y: R.y, t: 0, d: 0.8, max: Math.hypot(LW / 2, LH / 2) + 30, hit: {} }; R.shake = 0.2; sfx('clear'); }
+        else if (ev.k === 'zegar') { R.freeze = E.freeze; sfx('combo'); }
+        else { R.ladyN++; R.ladies.push({ cd: 0.5 }); sfx('star'); }
+      }
+      function events(dt) {
+        if (R.freeze > 0) R.freeze = Math.max(0, R.freeze - dt);
+        if (R.wave) bellWave(dt);
+        var ev = R.ev;
+        if (!ev) { if (R.t >= R.evT && (!R.bossCame || R.long)) spawnEvent(); return; }
+        var E = EVENTS[ev.k], d = Math.hypot(R.x - ev.x, R.y - 10 - ev.y);
+        ev.t += dt;
+        if (E.hold) {   // stand next to it: the ring fills (and slowly empties when the hero runs off)
+          ev.prog = d < E.touch ? Math.min(1, ev.prog + dt / E.hold) : Math.max(0, ev.prog - dt / E.hold / 2);
+          if (ev.prog >= 1) { useEvent(ev); return; }
+        } else if (d < E.touch) { useEvent(ev); return; }
+        if (ev.t >= EVENT_LIFE && ev.prog <= 0) { R.ev = null; fx({ k: 'puff', x: ev.x, y: ev.y - 12, d: 0.4, r: 16 }); }
+      }
+      // the bell's ring: every ordinary bug on the screen it passes runs away (= chased away, dew as usual);
+      // a crowned bug loses EVENTS.dzwonek.elite of its health, the boss nothing
+      function bellWave(dt) {
+        var w = R.wave, k, rad, i, e, dx, dy, hx = LW / 2 + 10, hy = LH / 2 + 10;
+        w.t += dt; k = Math.min(1, w.t / w.d); rad = w.max * (1 - (1 - k) * (1 - k));
+        for (i = R.en.length - 1; i >= 0; i--) {
+          e = R.en[i]; if (e.dead || e.boss || w.hit[e.id]) continue;
+          dx = e.x - w.x; dy = e.y - w.y;
+          if (Math.abs(dx) > hx || Math.abs(dy) > hy || dx * dx + dy * dy > rad * rad) continue;
+          w.hit[e.id] = 1;
+          if (e.elite) { e.hp -= e.maxHp * EVENTS.dzwonek.elite; e.flash = 0.2; if (e.hp <= 0) kill(e); }
+          else kill(e);
+        }
+        if (w.t >= w.d) R.wave = null;
+      }
+      function ladyPos(i) { var a = R.t * 2.2 + i * TAU / Math.max(2, R.ladies.length); return [R.x + Math.cos(a) * 46, R.y - 26 + Math.sin(a) * 20, -Math.sin(a)]; }
+      function ladies(dt) {
+        for (var i = 0; i < R.ladies.length; i++) {
+          var L = R.ladies[i]; L.cd -= dt; if (L.cd > 0) continue;
+          var p = ladyPos(i), t = nearestTo(p[0], p[1], LADY.range);
+          if (!t) { L.cd = 0.2; continue; }
+          var a = Math.atan2(t.y - p[1], t.x - p[0]);
+          R.shots.push({ k: 'dot', x: p[0], y: p[1], vx: Math.cos(a) * LADY.spd, vy: Math.sin(a) * LADY.spd, r: 4, dmg: LADY.dmg, pierce: 0, life: 1, hit: {} });
+          L.cd = LADY.cd;
+        }
+      }
       function gainXp(v) {
         R.xp += v; sfx('bubble', 60);
         while (R.xp >= R.need) { R.xp -= R.need; R.lvl++; R.need = needFor(R.lvl); R.pending.push('lvl'); }
@@ -1342,9 +1531,9 @@
         if (R.banner) { R.banner.t += dt; if (R.banner.t > R.banner.d) R.banner = null; }
         if (state === 'down' || state === 'win') {
           R.endT += dt;
-          if (state === 'win' && R.en.length) { var e = R.en.pop(); fx({ k: 'puff', x: e.x, y: e.y, d: 0.35, r: e.r }); R.kills += e.boss ? 0 : 1; R.eshots = []; }
+          if (state === 'win' && R.en.length) { var e = R.en.pop(); fx({ k: 'puff', x: e.x, y: e.y, d: 0.35, r: e.r }); if (!e.boss && !e.dead) { R.kills++; albumAdd(e); } R.eshots = []; }
           if (state === 'win') pickups(dt);
-          if (R.endT > (state === 'win' ? 2.2 : 1.4)) finish();
+          if (R.endT > (state === 'win' ? 2.2 : 1.4)) { if (state === 'win') openStay(); else finish(); }
           return;
         }
         if (state !== 'run') return;
@@ -1373,10 +1562,12 @@
         weapons(dt);
         weapons2();
         supers(dt);
+        ladies(dt);
         zones(dt);
         enemies(dt);
         shots(dt);
         pickups(dt);
+        if (state === 'run') events(dt);
         if (state === 'run' && R.pending.length) openChoice();
       }
 
@@ -1437,7 +1628,13 @@
         if (e.st === 'under') drawMound(g, e.t); else e.d.draw(g, e.t, e);
         if (e.elite) crown(g, -e.d.r - 4);
         if (e.flash > 0) { g.globalAlpha = 0.5; ball(g, 0, 0, e.d.r * 1.15, '#fff', 0); g.globalAlpha = 1; }
+        var frozen = R.freeze > 0 && !e.boss;
+        if (frozen) { g.globalAlpha = 0.42; ball(g, 0, 0, e.d.r * 1.25, '#bfe6ff', 0); g.globalAlpha = 1; }
         g.restore();
+        if (frozen && born >= 1) {   // asleep: a little "z" floats up
+          var zk = reduced ? 0.3 : (clock * 0.7 + e.id * 0.37) % 1;
+          g.globalAlpha = 1 - zk * 0.7; text('z', e.x + e.r * 0.7 + zk * 4, e.y - e.r - 6 - zk * 12 - air, 17, '#2a6fc0', 'center', 4); g.globalAlpha = 1;
+        }
         if (e.daze > 0 && !reduced) for (var di = 0; di < 3; di++) { var da = e.t * 6 + di * TAU / 3; star(g, e.x + Math.cos(da) * e.r * 0.8, e.y - e.r - 6 + Math.sin(da) * 3, 3.2, '#ffd23a', 1); }
         if (e.elite && e.hp < e.maxHp) { g.fillStyle = '#fff'; g.fillRect(e.x - 18, e.y + e.r + 6, 36, 5); g.fillStyle = RED; g.fillRect(e.x - 18, e.y + e.r + 6, 36 * clamp(e.hp / e.maxHp, 0, 1), 5); g.lineWidth = 1.2; g.strokeStyle = INK; g.strokeRect(e.x - 18, e.y + e.r + 6, 36, 5); }
       }
@@ -1517,6 +1714,13 @@
           else if (s.k === 'quake') drawCracks(s);
           else { g.save(); g.translate(s.x, s.y); g.globalAlpha = za; g.scale(za * (s.gold ? 1.15 : 1), za * (s.gold ? 1.15 : 1)); drawBush(g, s.gold ? '#f5c542' : null); g.restore(); }
         }
+        // the bell's ring wave
+        if (R.wave) {
+          var wk = R.wave.t / R.wave.d, wr = R.wave.max * (1 - (1 - wk) * (1 - wk));
+          g.globalAlpha = 1 - wk * 0.8; g.lineWidth = 9; g.strokeStyle = GOLD; g.beginPath(); g.arc(R.wave.x, R.wave.y, wr, 0, TAU); g.stroke();
+          g.lineWidth = 4; g.strokeStyle = '#fff6c8'; g.beginPath(); g.arc(R.wave.x, R.wave.y, wr * 0.9, 0, TAU); g.stroke(); g.globalAlpha = 1;
+        }
+        if (R.ev) drawEvent(R.ev);
         // szyszki: where they will land
         for (i = 0; i < R.lobs.length; i++) { s = R.lobs[i]; if (s.t > 0) { g.globalAlpha = 0.25; ball(g, s.tx, s.ty, 8 + s.rad * 0.25 * s.t / s.d, '#8a5a33', 0); g.globalAlpha = 1; } }
         // everybody, the lower on the screen the later
@@ -1528,6 +1732,10 @@
           if (seen(s) || s.boss) drawEnemy(s);
         }
         if (!heroDone) drawHero();
+        for (i = 0; i < R.ladies.length && state !== 'down'; i++) {
+          var lp = ladyPos(i); g.save(); g.translate(lp[0], lp[1]); g.scale(lp[2] >= 0 ? 1.1 : -1.1, 1.1); drawLadybug(g, clock * 1.3 + i, true); g.restore();
+        }
+        if (R.wave) { g.save(); g.translate(R.x, R.y - 52); g.globalAlpha = 1 - R.wave.t / R.wave.d; drawBell(g, clock * 3); g.restore(); }
         // weapons
         if (upLv('zoledzie') && state !== 'down') {
           var n = wv('zoledzie', 'n'), rad = wv('zoledzie', 'rad');
@@ -1542,6 +1750,7 @@
         for (i = 0; i < R.shots.length; i++) {
           s = R.shots[i]; g.save(); g.translate(s.x, s.y);
           if (s.k === 'spike') { g.rotate(Math.atan2(s.vy, s.vx)); if (s.gold) g.scale(1.2, 1.2); drawSpike(g, s.gold ? '#f5c542' : null); }
+          else if (s.k === 'dot') { ball(g, 0, 0, 3.6, '#e2533f', 1.3); ball(g, -0.8, -0.8, 1, '#fff', 0); }
           else {
             if (s.gold) { g.globalAlpha = 0.45; ball(g, 0, 0, s.r * 1.1, '#fff6c8', 0); g.globalAlpha = 1; }
             g.rotate(s.rot); g.scale(s.sc, s.sc); drawCarrot(g);
@@ -1575,6 +1784,20 @@
             g.lineWidth = 3; g.strokeStyle = '#e3c58a'; g.stroke(); g.globalAlpha = 1;
           } else if (s.k === 'text') { g.globalAlpha = 1 - kk * kk; text(s.s, s.x, s.y - kk * 22, 18, s.col, 'center', 4); g.globalAlpha = 1; }
         }
+      }
+      // a meadow event on the ground: bobbing, blinking in its last seconds; the ladybug's web has a progress ring
+      function drawEvent(ev) {
+        var E = EVENTS[ev.k], left = EVENT_LIFE - ev.t;
+        if (left < 4 && ev.prog <= 0 && Math.floor(left * 4) % 2) g.globalAlpha = 0.45;
+        shadow(ev.x, ev.y + 2, 14);
+        g.save(); g.translate(ev.x, ev.y - (reduced ? 0 : Math.abs(Math.sin(clock * 3)) * 3)); g.scale(1.25, 1.25); E.draw(g, clock); g.restore();
+        if (E.hold) {
+          var cy = ev.y - 20;
+          g.lineWidth = 6; g.strokeStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(ev.x, cy, 42, 0, TAU); g.stroke();
+          if (ev.prog > 0) { g.strokeStyle = '#3fae5f'; g.lineCap = 'round'; g.beginPath(); g.arc(ev.x, cy, 42, -Math.PI / 2, -Math.PI / 2 + ev.prog * TAU); g.stroke(); }
+          else text('Stań obok!', ev.x, ev.y + 18, 15, E.col, 'center', 4);
+        }
+        g.globalAlpha = 1;
       }
       // the super-weapons that are drawn around the hero
       function drawSupers() {
@@ -1612,6 +1835,21 @@
       function drawIcon(c, id, size, t) {
         c.save(); c.translate(size / 2, size / 2); c.scale(size / 30, size / 30); ICON[id](c, t); c.restore();
       }
+      // an arrow at the screen edge towards something off the screen (dx, dy from the hero);
+      // ev: a meadow event = a bouncing arrow with a little picture of it
+      function edgeArrow(dx, dy, col, ev) {
+        if (Math.abs(dx) <= LW / 2 - 10 && Math.abs(dy) <= LH / 2 - 10) return;
+        var a = Math.atan2(dy, dx), m = ev ? 30 : 26, k = Math.min((LW / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (LH / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
+        if (ev && !reduced) k -= Math.abs(Math.sin(clock * 6)) * 6;
+        var x = LW / 2 + Math.cos(a) * k, y = LH / 2 + Math.sin(a) * k;
+        if (ev) {
+          var bx = x - Math.cos(a) * 24, by = y - Math.sin(a) * 24;
+          ball(g, bx, by, 15, '#fff', 2);
+          g.save(); g.translate(bx, by + (ev.k === 'biedronka' ? 0 : 9)); g.scale(0.62, 0.62); EVENTS[ev.k].draw(g, clock, true); g.restore();
+        }
+        g.save(); g.translate(x, y); g.rotate(a);
+        g.beginPath(); g.moveTo(12, 0); g.lineTo(-8, -9); g.lineTo(-8, 9); g.closePath(); g.fillStyle = col; g.fill(); outline(g, 2); g.restore();
+      }
       function drawHud() {
         var i;
         // experience across the top
@@ -1634,7 +1872,12 @@
         }
         // time, bugs, pause
         var left = RUN_T - R.t;
-        text(left > 0 ? fmtT(Math.ceil(left)) : 'BOSS', LW / 2, 36, 28, left > 0 && left < 10 ? RED : INK, 'center', 5);
+        if (R.long) text('+' + fmtT(extra()), LW / 2, 36, 28, PURPLE, 'center', 5);   // extra time
+        else text(left > 0 ? fmtT(Math.ceil(left)) : 'BOSS', LW / 2, 36, 28, left > 0 && left < 10 ? RED : INK, 'center', 5);
+        if (R.freeze > 0) {   // the clock: how long the bugs still sleep
+          g.save(); g.translate(LW / 2 - 14, 72); g.scale(0.62, 0.62); drawClock(g, clock); g.restore();
+          text(Math.ceil(R.freeze) + ' s', LW / 2 + 2, 64, 17, '#3f86d8', 'left', 4);
+        }
         g.save(); g.translate(LW - 100, 35); g.scale(0.8, 0.8); drawAnt(g, 0); g.restore();
         text(String(R.kills), LW - 86, 36, 22, INK, 'left', 4);
         rr(LW - 44, 20, 34, 34, 9); g.fillStyle = '#fff'; g.fill(); outline(g, 2);
@@ -1646,14 +1889,9 @@
           g.save(); rr(bx, by, bw, 14, 7); g.clip(); g.fillStyle = PURPLE; g.fillRect(bx, by, bw * clamp(R.boss.hp / R.boss.maxHp, 0, 1), 14); g.restore();
           rr(bx, by, bw, 14, 7); outline(g, 2);
           text(R.boss.d.name, LW / 2, by + 26, 18, PURPLE, 'center', 4);
-          // an arrow when the boss is off the screen
-          var dx = R.boss.x - R.x, dy = R.boss.y - R.y;
-          if (Math.abs(dx) > LW / 2 - 10 || Math.abs(dy) > LH / 2 - 10) {
-            var a = Math.atan2(dy, dx), k = Math.min((LW / 2 - 26) / Math.abs(Math.cos(a) || 1e-6), (LH / 2 - 26) / Math.abs(Math.sin(a) || 1e-6));
-            g.save(); g.translate(LW / 2 + Math.cos(a) * k, LH / 2 + Math.sin(a) * k); g.rotate(a);
-            g.beginPath(); g.moveTo(12, 0); g.lineTo(-8, -9); g.lineTo(-8, 9); g.closePath(); g.fillStyle = PURPLE; g.fill(); outline(g, 2); g.restore();
-          }
+          edgeArrow(R.boss.x - R.x, R.boss.y - R.y, PURPLE);   // an arrow when the boss is off the screen
         }
+        if (R.ev && state === 'run') edgeArrow(R.ev.x - R.x, R.ev.y - 12 - R.y, EVENTS[R.ev.k].col, R.ev);
         if (R.banner) {
           var bk = R.banner.t / R.banner.d;
           g.globalAlpha = clamp(Math.min(bk * 8, (1 - bk) * 4), 0, 1);
@@ -1737,7 +1975,7 @@
           ARENAS.forEach(function (a, i) {
             var open = arenaOpen(i), b = mk('button', 'ob-ar' + (open ? '' : ' lock') + (save.arena === i ? ' sel' : ''), (open ? '' : '🔒 ') + a.name + (save.won[a.id] ? ' ✔' : ''));
             b.type = 'button';
-            b.appendChild(mk('small', '', open ? (save.best[a.id] ? 'najdłużej ' + fmtT(save.best[a.id]) : 'boss: ' + BOSS[a.boss].name) : 'najpierw ' + ARENAS[i - 1].name));
+            b.appendChild(mk('small', '', !open ? 'najpierw ' + ARENAS[i - 1].name : save.long[a.id] ? 'dłużej +' + fmtT(save.long[a.id]) : save.best[a.id] ? 'najdłużej ' + fmtT(save.best[a.id]) : 'boss: ' + BOSS[a.boss].name));
             b.onclick = function () {
               if (!open) { ctx.sfx('error'); ctx.toast('Najpierw obroń krainę ' + ARENAS[i - 1].name + '.'); return; }
               save.arena = i; ctx.save(save); ctx.sfx('tap'); ctx.music(a.music); build(); draw();
@@ -1755,8 +1993,87 @@
             pm.innerHTML = 'Brakuje ' + (PRICE - ctx.balance()) + ' ★. Zdobądź je w <a href="/matma/">Matmie</a>, <a href="/angielski/">Angielskim</a> albo <a href="/polski/">Polskim</a>.';
             card.appendChild(pm);
           }
+          var al = albumList(), row = mk('div', 'ob-row'), ab = mk('button', 'ng-btn sec', '📖 Album (' + al.got + '/' + al.list.length + ')');
+          ab.type = 'button'; ab.onclick = function () { ctx.sfx('open'); showAlbum(); };
+          row.appendChild(ab); card.appendChild(row);
         }
         build();
+      }
+
+      // ---------- the bug album ----------
+      // every entry, built from the tables: each EN kind in every colour (1 + TIERS), each land's crowned bug, each boss.
+      // n: how many were chased away (save.album)
+      function albumList() {
+        var list = [], tiers = [1].concat(Object.keys(TIERS).map(Number)), elites = {}, got = 0;
+        function num(v) { return +v || 0; }
+        Object.keys(EN).forEach(function (kind) {
+          var a = Array.isArray(save.album[kind]) ? save.album[kind] : [];
+          tiers.forEach(function (t) { list.push({ kind: kind, tier: t, d: EN[kind], pl: EN[kind].n, en: EN[kind].en, n: num(a[t - 1]) }); });
+        });
+        ARENAS.forEach(function (ar) {
+          if (elites[ar.elite]) return; elites[ar.elite] = 1;
+          list.push({ kind: ar.elite, elite: true, d: EN[ar.elite], pl: ar.eliteName, en: 'big ' + EN[ar.elite].en, n: num(save.album['elite:' + ar.elite]) });
+        });
+        Object.keys(BOSS).forEach(function (k) { list.push({ kind: k, boss: true, d: BOSS[k], pl: BOSS[k].name, en: BOSS[k].en, n: num(save.album['boss:' + k]) }); });
+        list.forEach(function (x) { if (x.n > 0) got++; });
+        return { list: list, got: got };
+      }
+      // add the run's counts to save.album (the caller saves)
+      function albumMerge() {
+        Object.keys(R.alb).forEach(function (k) {
+          var v = R.alb[k], i;
+          if (Array.isArray(v)) {
+            var s = Array.isArray(save.album[k]) ? save.album[k] : [];
+            for (i = 0; i < v.length; i++) s[i] = (+s[i] || 0) + (v[i] || 0);
+            for (i = 0; i < s.length; i++) s[i] = +s[i] || 0;
+            save.album[k] = s;
+          } else save.album[k] = (+save.album[k] || 0) + v;
+        });
+        R.alb = {};
+      }
+      // fit a drawing into a w x h box: measure what it paints on a scratch canvas first (so new bugs need no numbers)
+      var fits = {};
+      function fitBox(key, paint, w, h) {
+        if (fits[key]) return fits[key];
+        var N = 240, c = document.createElement('canvas'); c.width = c.height = N;
+        var c2 = c.getContext('2d'); c2.translate(N / 2, N / 2); paint(c2);
+        var px = c2.getImageData(0, 0, N, N).data, x0 = N, y0 = N, x1 = -1, y1 = -1, x, y;
+        for (y = 0; y < N; y++) for (x = 0; x < N; x++) if (px[(y * N + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0) { x0 = y0 = N / 2 - 20; x1 = y1 = N / 2 + 20; }
+        var sc = Math.min((w - 6) / (x1 - x0 + 1), (h - 6) / (y1 - y0 + 1), 2.4);
+        return (fits[key] = { sc: sc, cx: (x0 + x1) / 2 - N / 2, cy: (y0 + y1) / 2 - N / 2 });
+      }
+      function albumPaint(x) {
+        var T = TIERS[x.tier], fake = { c: T ? T.c : null, st: 'go', t: 0 };
+        return function (c) {
+          if (x.boss) { x.d.draw(c, 0.4, fake); return; }
+          x.d.draw(c, 0.4, fake);
+          if (x.elite) crown(c, -x.d.r - 4);
+        };
+      }
+      function showAlbum() {
+        state = 'menu';
+        var card = openOverlay(), al = albumList(), sec = null;
+        card.classList.add('ob-wide');
+        card.appendChild(mk('h2', '', 'Album robaczków'));
+        card.appendChild(mk('p', '', 'Odkryte: ' + al.got + ' / ' + al.list.length));
+        card.appendChild(mk('p', 'mut', 'Przegoń robaczka, a trafi do albumu. Liczba mówi, ile ich już przegoniono.'));
+        al.list.forEach(function (x) {
+          var group = x.boss ? 'Bossy' : x.elite ? 'Duże z koroną' : 'Robaczki';
+          if (!sec || sec.group !== group) { card.appendChild(mk('p', 'ob-sec', group)); sec = mk('div', 'ob-alb'); sec.group = group; card.appendChild(sec); }
+          var known = x.n > 0, cell = mk('div', 'ob-ab ' + (x.boss ? 'boss' : x.elite ? 'elite' : 't' + x.tier) + (known ? '' : ' unk'));
+          var paint = albumPaint(x), key = (x.boss ? 'boss:' : x.elite ? 'elite:' : '') + x.kind, f = fitBox(key, paint, 72, 56);
+          cell.appendChild(iconCanvas([72, 56], function (c) {
+            c.save(); c.translate(36, 28); c.scale(f.sc, f.sc); c.translate(-f.cx, -f.cy); paint(c); c.restore();
+            if (!known) { c.globalCompositeOperation = 'source-in'; c.fillStyle = '#4a557a'; c.fillRect(0, 0, 72, 56); c.globalCompositeOperation = 'source-over'; }
+          }));
+          cell.appendChild(mk('b', '', known ? x.pl : '?'));
+          if (known) { cell.appendChild(mk('small', '', x.en)); cell.appendChild(mk('i', '', '× ' + x.n)); }
+          sec.appendChild(cell);
+        });
+        var back = mk('button', 'ng-btn', 'Wróć'); back.type = 'button';
+        back.onclick = function () { ctx.sfx('close'); showMenu(); };
+        card.appendChild(back);
       }
 
       function start() {
@@ -1899,35 +2216,81 @@
         row.appendChild(end); card.appendChild(row);
       }
 
-      function commit() {
+      // save what the run has done so far; it can run twice: at the "Zostań dłużej" card (the win) and at the very end
+      // (final). Kills, super-weapons and album counts are saved as the part not saved before.
+      function commit(final) {
         if (!R || R.ended) return [];
-        R.ended = true;
+        if (final) R.ended = true;
         var sec = Math.floor(Math.min(R.t, 3600)), a = R.arena, before = HEROES.filter(heroOpen).map(function (h) { return h.id; });
+        var ex = Math.floor(Math.min(extra(), 3600));
         if (!save.best[a.id] || sec > save.best[a.id]) save.best[a.id] = sec;
         if (R.won) save.won[a.id] = true;
+        if (ex > (save.long[a.id] || 0)) save.long[a.id] = ex;
+        albumMerge();
         ctx.save(save);
-        if (R.kills) ctx.stat('bugs', R.kills);
+        var dk = R.kills - R.kc; R.kc = R.kills;
+        if (dk > 0) ctx.stat('bugs', dk);
         ctx.stat('best', sec, 'max');
         ctx.stat('mins', Math.floor(sec / 60), 'max');
         ctx.stat('lvl', R.lvl, 'max');
         if (R.lvl >= 15) ctx.sticker('lvl15');
-        if (R.evos) { ctx.stat('evos', R.evos); ctx.sticker('super'); }
-        if (R.won) { ctx.stat('wins', 1); ctx.stat('arenas', wonCount(), 'max'); ctx.sticker(a.boss); }
+        var de = R.evos - R.ec; R.ec = R.evos;
+        if (de > 0) { ctx.stat('evos', de); ctx.sticker('super'); }
+        if (R.won && !R.wonC) { R.wonC = true; ctx.stat('wins', 1); ctx.stat('arenas', wonCount(), 'max'); ctx.sticker(a.boss); }
+        if (ex > 0) ctx.stat('long', ex, 'max');
+        var al = albumList();
+        if (al.got) { ctx.stat('kinds', al.got, 'max'); if (al.got * 2 >= al.list.length) ctx.sticker('album'); }
         var fresh = HEROES.filter(function (h) { return heroOpen(h) && before.indexOf(h.id) < 0; });
         fresh.forEach(function (h) { ctx.sticker(h.id); });
+        R.fresh = R.fresh.concat(fresh);
         return fresh;
       }
+      // after the boss: "Wróć z wyprawy" or "Zostań dłużej!" (free); the win is saved either way
+      function openStay() {
+        state = 'stay'; joy.on = false; keys = {};
+        var card = openOverlay(), rec = save.long[R.arena.id];
+        card.classList.add('ob-small');
+        card.appendChild(mk('h2', '', 'Wygrana!'));
+        card.appendChild(mk('p', '', 'Boss przegoniony. Co teraz?'));
+        var stay = mk('button', 'ng-btn', 'Zostań dłużej!'); stay.type = 'button';
+        stay.onclick = function () { stayLonger(true); };
+        card.appendChild(stay);
+        card.appendChild(mk('p', 'mut', 'Za darmo. Robaczków będzie coraz więcej. Ile wytrzymasz?' + (rec ? ' Rekord: +' + fmtT(rec) : '')));
+        var row = mk('div', 'ob-row'), back = mk('button', 'ng-btn sec', 'Wróć z wyprawy'); back.type = 'button';
+        back.onclick = function () { stayLonger(false); };
+        row.appendChild(back); card.appendChild(row);
+      }
+      function stayLonger(yes) {
+        if (state !== 'stay') return false;
+        closeOverlay();
+        if (!yes) { finish(); return true; }
+        var news = [], idx = ARENAS.indexOf(R.arena);
+        if (R.firstWin && ARENAS[idx + 1]) news.push('Nowa kraina: ' + ARENAS[idx + 1].name + '!');
+        commit().forEach(function (h) { news.push('Nowy obrońca: ' + h.name + '!'); });
+        if (news.length) ctx.toast(news.join(' '));
+        R.long = true; R.longT0 = R.t; R.eliteT = R.t + LONG_ELITE; R.swarmT = R.t + 25;
+        R.evT = Math.max(R.evT, R.t + 15); R.inv = 1;
+        state = 'run';
+        banner('Robaczków będzie więcej!', 2.2, PURPLE);
+        ctx.sfx('open');
+        return true;
+      }
       function finish() {
-        var won = R.won, a = R.arena, idx = ARENAS.indexOf(a), firstWin = won && !save.won[a.id];
-        var fresh = commit();
+        var won = R.won, a = R.arena, idx = ARENAS.indexOf(a), prevLong = save.long[a.id] || 0, ex = Math.floor(extra());
+        commit(true);
         state = 'over';
-        var lines = ['Czas: ' + fmtT(R.t) + ' · poziom ' + R.lvl, 'Przegonione robaczki: ' + R.kills];
-        if (firstWin && ARENAS[idx + 1]) lines.push('Nowa kraina: ' + ARENAS[idx + 1].name + '!');
-        fresh.forEach(function (h) { lines.push('Nowy obrońca: ' + h.name + '!'); });
+        var lines = [];
+        if (R.long) {
+          lines.push('Dłużej o +' + fmtT(ex) + ' · poziom ' + R.lvl);
+          lines.push(ex > prevLong ? 'Nowy rekord!' : 'Rekord tutaj: +' + fmtT(save.long[a.id] || 0));
+        } else lines.push('Czas: ' + fmtT(R.t) + ' · poziom ' + R.lvl);
+        lines.push('Przegonione robaczki: ' + R.kills);
+        if (R.firstWin && ARENAS[idx + 1]) lines.push('Nowa kraina: ' + ARENAS[idx + 1].name + '!');
+        R.fresh.forEach(function (h) { lines.push('Nowy obrońca: ' + h.name + '!'); });
         if (!won) lines.push({ text: R.t >= RUN_T ? 'Boss był już blisko ucieczki. Jeszcze raz!' : 'Do bossa zabrakło ' + fmtT(RUN_T - R.t) + '.', muted: true });
         closeOverlay();
         panel = ctx.panel({
-          big: won ? '🏆' : '💤', title: won ? a.name + ' obroniona!' : heroName(R.hero) + ' musi odpocząć',
+          big: won ? '🏆' : '💤', title: R.long ? 'Wielka wyprawa!' : won ? a.name + ' obroniona!' : heroName(R.hero) + ' musi odpocząć',
           lines: lines, medals: true, price: PRICE, button: 'Jeszcze raz', note: 'wyprawa: ' + a.name,
           onPlay: function () { panel = null; start(); },
           secondary: [{ label: 'Zmień obrońcę', onClick: function () { panel = null; showMenu(); } }, { label: 'Wróć do gier', onClick: function () { panel = null; ctx.exit(); } }]
@@ -1997,7 +2360,18 @@
           recalc(); R.hp = Math.min(R.hp, R.maxHp);
           return true;
         },
-        reroll: reroll, evo: function () { return EVO; }
+        reroll: reroll, evo: function () { return EVO; },
+        // a meadow event next to the hero (false when it cannot come, e.g. a third ladybug)
+        event: function (kind) { return !!R && state === 'run' && !!EVENTS[kind] && spawnEvent(kind, true); },
+        // beat the boss now (it comes first if it is not here yet); false in the extra time
+        winNow: function () {
+          if (!R || state !== 'run' || R.long) return false;
+          if (!R.boss) { R.t = Math.max(R.t, RUN_T); spawnStep(0); }
+          R.boss.born = BORN; kill(R.boss);
+          return true;
+        },
+        stay: function (yes) { return stayLonger(yes !== false); },
+        album: function () { return save.album; }, albumList: function () { return albumList(); }
       };
 
       return {
@@ -2008,7 +2382,7 @@
         destroy: function () {
           alive = false;
           stopLoop();
-          if (R && (state === 'run' || state === 'pause' || state === 'choose' || state === 'down' || state === 'win')) commit();
+          if (R && (state === 'run' || state === 'pause' || state === 'choose' || state === 'down' || state === 'win' || state === 'stay')) commit(true);
           ro.disconnect();
           cv.removeEventListener('pointerdown', onDown);
           cv.removeEventListener('pointermove', onMove);
