@@ -562,39 +562,39 @@
   // id: the new card (and its ICON); n, say: name and card text; the rest are its numbers (see supers())
   var EVO = {
     kolce: { id: 'deszcz', need: 'budzik', n: 'Deszcz kolców', say: 'Złote kolce tryskają na wszystkie strony',
-      aim: 3, cd: 0.42, dmg: 15, pierce: 2, spray: 0.11, turn: 0.32 },
+      aim: 3, cd: 0.42, dmg: 15, pierce: 2, spray: 0.14, turn: 0.32 },
     marchew: { id: 'huragan', need: 'lapki', n: 'Marchewkowy huragan', say: 'Osiem wielkich marchewek kręci się wirem',
       count: 8, dmg: 24, sc: 1.8, curl: 2.4, cd: 1.15 },
     zoledzie: { id: 'karuzela', need: 'magnes', n: 'Żołędziowa karuzela', say: 'Dwa kręgi złotych żołędzi, rosa leci z daleka',
-      inner: 5, outer: 8, r1: 50, r2: 100, breath: 18, spd: 4, dmg: 15, pick: 60 },
+      inner: 5, outer: 8, r1: 50, r2: 100, breath: 18, spd: 4, dmg: 18, pick: 60 },
     tup: { id: 'trzesienie', need: 'skorka', n: 'Trzęsienie ziemi', say: 'Trzy wielkie fale, robaczki stają oszołomione',
-      rad: 175, dmg: 24, cd: 1.7, daze: 0.9 },
+      rad: 175, dmg: 30, cd: 1.7, daze: 0.9 },
     swietlik: { id: 'burza', need: 'sila', n: 'Burza świetlików', say: 'Trzy świetliki, iskra skacze z robaczka na robaczka',
-      flies: 3, chain: 5, jump: 120, dmg: 28, cd: 0.85 },
+      flies: 3, chain: 5, jump: 100, dmg: 40, cd: 0.5 },
     szyszka: { id: 'grad', need: 'serce', n: 'Szyszkowy grad', say: 'Z nieba sypie się grad szyszek',
-      count: 7, rad: 62, dmg: 26, cd: 1.3 },
+      count: 8, rad: 62, dmg: 34, cd: 1.3 },
     wir: { id: 'traba', need: 'budzik', n: 'Trąba piaskowa', say: 'Wielka trąba wciąga robaczki',
-      rad: 56, pull: 150, suck: 110, dmg: 12, tick: 0.25, spd: 150, leash: 190 },
+      rad: 64, pull: 150, suck: 110, dmg: 26, tick: 0.25, spd: 150, leash: 190 },
     ogon: { id: 'wiatrak', need: 'sila', n: 'Ogonowy wiatrak', say: 'Ogon kręci się dookoła jak wiatrak',
-      blades: 3, rad: 108, spin: 4.2, dmg: 22, hit: 0.45 },
+      blades: 3, rad: 108, spin: 4.2, dmg: 28, hit: 0.45 },
     kaluza: { id: 'staw', need: 'jagodki', n: 'Leczniczy staw', say: 'Duży staw moczy robaczki, a ciebie leczy',
-      rad: 92, dmg: 9, dur: 6, cd: 4.5, heal: 4, extra: 2 },
+      rad: 92, dmg: 15, dur: 6, cd: 4, heal: 4, extra: 3 },
     jezyny: { id: 'zywoplot', need: 'skorka', n: 'Żywopłot', say: 'Krąg kolczastych krzaków wokół ciebie',
-      count: 10, ring: 84, dmg: 30, hits: 8, dur: 6, cd: 3.2 }
+      count: 10, ring: 84, dmg: 40, hits: 10, dur: 6, cd: 2.8 }
   };
   // the super-weapons are cards too (w: weapon, evo: the weapon they grow from); options() never draws them at random
   Object.keys(EVO).forEach(function (w) { var E = EVO[w]; UPS[E.id] = { n: E.n, w: true, evo: w, say: [E.say] }; });
   // weapon numbers per level (index = level - 1)
   var W = {
-    kolce: { n: [1, 2, 2, 3, 3], dmg: [7, 7, 11, 11, 14], pierce: [0, 0, 1, 1, 2], cd: [0.6, 0.6, 0.6, 0.6, 0.42] },
-    marchew: { n: [1, 1, 2, 2, 3], dmg: [10, 15, 15, 21, 21], sc: [1.1, 1.1, 1.1, 1.45, 1.45], cd: [1.1, 1.1, 1.1, 1.1, 1.1] },
-    zoledzie: { n: [3, 4, 4, 4, 6], dmg: [7, 7, 11, 11, 13], rad: [46, 46, 46, 60, 60], spd: [3.2, 3.2, 3.2, 4, 4] },
-    tup: { rad: [70, 92, 92, 92, 122], dmg: [9, 10, 16, 16, 22], cd: [1.5, 1.5, 1.5, 1.1, 1.1] },
-    swietlik: { n: [1, 2, 2, 2, 4], dmg: [14, 14, 21, 21, 24], cd: [1.1, 1.1, 1.1, 0.8, 0.8] },
-    wir: { n: [1, 1, 2, 2, 3], rad: [28, 38, 38, 38, 40], dmg: [5, 5, 5, 8, 9], dur: [2.8, 2.8, 2.8, 3.8, 3.8], cd: [3, 3, 3, 3, 3] },
-    ogon: { dmg: [12, 18, 18, 18, 24], rad: [64, 64, 86, 86, 92], cd: [1.2, 1.2, 1.2, 0.85, 0.85], both: [0, 0, 0, 0, 1] },
+    kolce: { n: [1, 2, 2, 3, 3], dmg: [9, 8, 12, 12, 14], pierce: [0, 0, 1, 1, 2], cd: [0.55, 0.55, 0.55, 0.5, 0.42] },
+    marchew: { n: [1, 1, 2, 2, 3], dmg: [8, 10, 13, 18, 21], sc: [1.1, 1.1, 1.1, 1.45, 1.45], cd: [1.1, 1.1, 1.1, 1.1, 1.1] },
+    zoledzie: { n: [3, 4, 4, 4, 6], dmg: [8, 8, 12, 13, 17], rad: [48, 48, 50, 66, 78], spd: [4, 4, 4, 4.8, 4.8] },
+    tup: { rad: [75, 92, 95, 100, 135], dmg: [12, 14, 19, 22, 32], cd: [1.4, 1.4, 1.3, 1.1, 1] },
+    swietlik: { n: [1, 2, 2, 2, 4], dmg: [18, 18, 28, 30, 34], cd: [0.9, 0.8, 0.75, 0.6, 0.55] },
+    wir: { n: [1, 1, 2, 2, 3], rad: [32, 38, 40, 40, 42], dmg: [6, 6, 6, 8, 8], dur: [2.8, 2.8, 2.8, 3.4, 3.4], cd: [3, 3, 3, 3, 3] },
+    ogon: { dmg: [14, 20, 24, 26, 32], rad: [68, 70, 88, 90, 96], cd: [1.2, 1.2, 1.2, 0.85, 0.85], both: [0, 0, 0, 0, 1] },
     kaluza: { n: [1, 1, 2, 2, 3], rad: [42, 56, 56, 56, 60], dmg: [4, 4, 4, 7, 8], cd: [3, 3, 3, 3, 3] },
-    jezyny: { dmg: [14, 22, 22, 22, 30], cd: [1.2, 1.2, 0.85, 0.85, 0.6], hits: [3, 3, 3, 6, 6] },
+    jezyny: { dmg: [20, 26, 28, 30, 34], cd: [0.75, 0.75, 0.55, 0.5, 0.45], hits: [4, 4, 5, 7, 8] },
     szyszka: { n: [1, 1, 2, 2, 3], rad: [48, 64, 64, 64, 68], dmg: [16, 17, 17, 27, 30], cd: [2, 2, 2, 2, 2] }
   };
 
@@ -602,10 +602,10 @@
   // art: drawn here in pet units (the turtle); fem: the name is feminine (Polish past tense / "sama")
   var HEROES = [
     { id: 'jezyk', name: 'Jeżyk', hp: 100, spd: 118, w: 'kolce', info: 'Strzela kolcami', sp: 'jez', draw: drawHog },
-    { id: 'fenek', name: 'Fenek', hp: 90, spd: 134, w: 'wir', info: 'Zwinny, puszcza piaskowe wiry', sp: 'fenek', draw: drawFennec, ps: 1.08, px: 41 },
-    { id: 'krolik', name: 'Królik', hp: 85, spd: 142, w: 'marchew', info: 'Szybki, rzuca marchewką', sp: 'krolik', draw: drawRabbit, ps: 1.15, need: { stat: 'best', at: 120, text: 'Wytrzymaj 2 minuty' } },
-    { id: 'zolw', name: 'Żółw', hp: 150, spd: 98, w: 'tup', info: 'Twardy, tupie aż ziemia drży', art: drawTurtle, geo: TURTLE_GEO, need: { stat: 'bugs', at: 400, text: 'Przegoń 400 robaczków' } },
-    { id: 'wiewiorka', name: 'Wiewiórka', hp: 90, spd: 128, w: 'zoledzie', mag: 1.5, info: 'Kręci żołędziami, zbiera rosę z daleka', sp: 'wiew', fem: true, draw: drawSquirrel, need: { stat: 'arenas', at: 1, text: 'Obroń Łąkę' } }
+    { id: 'fenek', name: 'Fenek', hp: 100, spd: 134, w: 'wir', info: 'Zwinny, puszcza piaskowe wiry', sp: 'fenek', draw: drawFennec, ps: 1.08, px: 41 },
+    { id: 'krolik', name: 'Królik', hp: 95, spd: 142, w: 'marchew', info: 'Szybki, rzuca marchewką', sp: 'krolik', draw: drawRabbit, ps: 1.15, need: { stat: 'best', at: 120, text: 'Wytrzymaj 2 minuty' } },
+    { id: 'zolw', name: 'Żółw', hp: 170, spd: 110, w: 'tup', info: 'Twardy, tupie aż ziemia drży', art: drawTurtle, geo: TURTLE_GEO, need: { stat: 'bugs', at: 400, text: 'Przegoń 400 robaczków' } },
+    { id: 'wiewiorka', name: 'Wiewiórka', hp: 120, spd: 128, w: 'zoledzie', mag: 1.5, info: 'Kręci żołędziami, zbiera rosę z daleka', sp: 'wiew', fem: true, draw: drawSquirrel, need: { stat: 'arenas', at: 1, text: 'Obroń Łąkę' } }
   ];
   // pet units -> world units: the hedgehog keeps its old footprint; other species are scaled by sqrt of Zwierzątko's
   // own size factor (a fennec with its ears and tail is drawn smaller there), so all heroes stay about as big as before
@@ -660,7 +660,7 @@
   };
   // spawn: [kind, from second, weight]; mul: bug health, rate: how many come, hurt: how much they hurt
   var ARENAS = [
-    { id: 'laka', name: 'Łąka', mul: 1, rate: 1, hurt: 1, music: 'meadow', ground: '#93d273', patch: '#86c865', decor: ['tuft', 'daisy', 'clover', 'tulip', 'tuft'],
+    { id: 'laka', name: 'Łąka', mul: 1, rate: 1, hurt: 0.85, music: 'meadow', ground: '#93d273', patch: '#86c865', decor: ['tuft', 'daisy', 'clover', 'tulip', 'tuft'],
       spawn: [['ant', 0, 3], ['fly', 20, 2], ['beetle', 70, 1.1], ['bee', 125, 1.2], ['snail', 190, 0.6]], swarm: 'fly', elite: 'beetle', eliteName: 'Wielki Żuk', boss: 'kret', warn: 'mrówki, muchy, żuki i pszczoły' },
     { id: 'las', name: 'Las', mul: 1.35, rate: 1.1, hurt: 1.1, music: 'play', ground: '#6fae6a', patch: '#63a05f', decor: ['fern', 'shroom', 'leaf', 'tuft', 'fern'],
       spawn: [['ant', 0, 2.5], ['mosq', 10, 2], ['spider', 45, 1.1], ['beetle', 80, 1.2], ['bee', 140, 1.2], ['snail', 180, 0.7]], swarm: 'mosq', elite: 'spider', eliteName: 'Wielki Pająk', boss: 'dzik', warn: 'komary i pająki plujące pajęczyną' },
@@ -822,7 +822,7 @@
           long: false, longT0: 0, eliteT: 0, firstWin: false,
           alb: {}, kc: 0, ec: 0, wonC: false, fresh: [],   // album counts not saved yet; kills / evos already saved; win saved
           spray: 0, sprayA: 0, millA: 0, traba: null, inPond: false,
-          dmgMul: 1, cdMul: 1, spd: hero.spd, pick: 50, armor: 0, regen: 0
+          dmgMul: 1, cdMul: 1, spd: hero.spd, pick: 85, armor: 0, regen: 0
         };
         addUp(hero.w);
       }
@@ -841,7 +841,7 @@
         R.cdMul = 1 - 0.08 * upLv('budzik');
         R.spd = R.hero.spd * (1 + 0.08 * upLv('lapki'));
         R.maxHp = R.hero.hp + 20 * upLv('serce');
-        R.pick = (50 + 26 * upLv('magnes')) * (R.hero.mag || 1);
+        R.pick = (85 + 26 * upLv('magnes')) * (R.hero.mag || 1);
         R.armor = 1.5 * upLv('skorka');
         R.regen = 0.5 * upLv('jagodki');
         if (upLv('karuzela')) R.pick += EVO.zoledzie.pick;
@@ -955,7 +955,7 @@
         else {
           var q = Math.random();
           if (q < 0.012) R.drops.push({ k: 'berry', x: e.x, y: e.y, t: 0 });
-          else if (q < 0.017) R.drops.push({ k: 'magnet', x: e.x, y: e.y, t: 0 });
+          else if (q < 0.022) R.drops.push({ k: 'magnet', x: e.x, y: e.y, t: 0 });
         }
       }
       // the run's own album counts (saved in commit)
@@ -966,7 +966,7 @@
         a[e.tier - 1] = (a[e.tier - 1] || 0) + 1;
       }
       function dropGem(x, y, v) {
-        if (R.gems.length > 220) { R.gems[(Math.random() * R.gems.length) | 0].v += v; return; }
+        if (R.gems.length > 500) { R.gems[(Math.random() * R.gems.length) | 0].v += v; return; }
         R.gems.push({ x: x + rnd(-4, 4), y: y + rnd(-4, 4), v: v, pull: false, t: rnd(0, 6) });
       }
       function damageHero(d) {
@@ -1035,7 +1035,7 @@
             for (var j = R.en.length - 1; j >= 0; j--) {
               var e = R.en[j]; if (e.orb > 0) continue;
               var dx = e.x - ox, dy = e.y - oy;
-              if (dx * dx + dy * dy < (e.r + 8) * (e.r + 8)) { var d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.4; hurt(e, od, (e.x - R.x) / d, (e.y - R.y) / d, 110); }
+              if (dx * dx + dy * dy < (e.r + 8) * (e.r + 8)) { var d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.3; hurt(e, od, (e.x - R.x) / d, (e.y - R.y) / d, 110); }
             }
           }
         }
@@ -1105,7 +1105,7 @@
           } else R.cd.kaluza = 0.25;
         }
         if (upLv('jezyny') && R.cd.jezyny <= 0) {
-          R.zones.push({ k: 'jez', x: R.x - R.ax * 10, y: R.y - R.ay * 10, rad: 13, dmg: wv('jezyny', 'dmg'), hits: wv('jezyny', 'hits'), t: 0, d: 7, tick: 0 });
+          R.zones.push({ k: 'jez', x: R.x - R.ax * 10, y: R.y - R.ay * 10, rad: 18, dmg: wv('jezyny', 'dmg'), hits: wv('jezyny', 'hits'), t: 0, d: 7, tick: 0 });
           R.cd.jezyny = wv('jezyny', 'cd') * R.cdMul;
         }
       }
@@ -1143,7 +1143,7 @@
             } else R.cd.deszcz = 0.15;
           }
           R.spray += dt;
-          while (R.spray >= E.spray * R.cdMul) { R.spray -= E.spray * R.cdMul; R.sprayA += E.turn; goldSpike(R.sprayA, 0.85, E); goldSpike(R.sprayA + Math.PI, 0.85, E); }
+          while (R.spray >= E.spray * R.cdMul) { R.spray -= E.spray * R.cdMul; R.sprayA += E.turn; goldSpike(R.sprayA, 0.65, E); goldSpike(R.sprayA + Math.PI, 0.65, E); }
         }
         if (upLv('huragan') && R.cd.huragan <= 0) {   // big boomerang carrots that curl like a whirlwind
           E = EVO.marchew; t = nearest(280); a = t ? Math.atan2(t.y - R.y, t.x - R.x) - 0.5 : Math.atan2(R.ay, R.ax);
@@ -1161,7 +1161,7 @@
             for (j = R.en.length - 1; j >= 0; j--) {
               e = R.en[j]; if (e.orb > 0) continue;
               dx = e.x - ps[i][0]; dy = e.y - ps[i][1];
-              if (dx * dx + dy * dy < (e.r + 9) * (e.r + 9)) { d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.35; hurt(e, E.dmg, (e.x - R.x) / d, (e.y - R.y) / d, 140); }
+              if (dx * dx + dy * dy < (e.r + 9) * (e.r + 9)) { d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.25; hurt(e, E.dmg, (e.x - R.x) / d, (e.y - R.y) / d, 140); }
             }
           }
         }
@@ -1171,7 +1171,7 @@
           R.cd.trzesienie = E.cd * R.cdMul;
         }
         if (upLv('burza') && R.cd.burza <= 0) {   // chain sparks: each firefly hits one bug, the spark jumps on to the next ones
-          E = EVO.swietlik; list = inRange(250);
+          E = EVO.swietlik; list = inRange(210);
           if (list.length) {
             var seen = {};   // every bug is hit once per storm
             for (i = 0; i < E.flies && list.length; i++) {
@@ -1275,7 +1275,7 @@
             var best = null, bd = 240 * 240;
             for (j = 0; j < R.en.length; j++) { e = R.en[j]; if (e.born < BORN || e.invuln) continue; dx = e.x - z.x; dy = e.y - z.y; var q = dx * dx + dy * dy; if (q < bd) { bd = q; best = e; } }
             if (best) { var bl = Math.sqrt(bd) || 1; z.dx += ((best.x - z.x) / bl - z.dx) * Math.min(1, dt * 5); z.dy += ((best.y - z.y) / bl - z.dy) * Math.min(1, dt * 5); }
-            z.x += z.dx * 85 * dt; z.y += z.dy * 85 * dt;
+            z.x += z.dx * 100 * dt; z.y += z.dy * 100 * dt;
           }
           if (z.k === 'jez') {
             for (j = 0; j < R.en.length && z.hits > 0; j++) {
