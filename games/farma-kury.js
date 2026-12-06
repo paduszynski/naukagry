@@ -9,6 +9,7 @@
  * Economy: grain and eggs keep where they came from: { b: from bought wheat, f: from free wheat }. One bought wheat
  * seed (5 ★) gives 3 grains, so an egg from bought grain is worth 5/3 ★ (see FARM_ITEMS in ogrodek.js).
  * Collected eggs go to the pantry (st.pantry.jajko = { b, f }), like the crops.
+ * Farm props (well, cart, tractor, flowers, butterflies) are drawn here too and reused by the meadow (farma-krowa.js).
  */
 (function () {
   'use strict';
@@ -216,6 +217,114 @@
     g.strokeStyle = '#c99a3a'; g.lineWidth = 1.6; for (var i = -26; i < 30; i += 9) { g.beginPath(); g.moveTo(i, -26); g.lineTo(i + 4, -4); g.stroke(); }
     [-14, 14].forEach(function (x) { g.beginPath(); g.moveTo(x, -30); g.lineTo(x, 0); g.lineWidth = 3; g.strokeStyle = '#a3512f'; g.stroke(); });
   }
+  // ---------- farm props (also used by games/farma-krowa.js); base centre at 0,0, units like the hen ----------
+  // a stone well with a little roof, ~80 wide, ~130 tall
+  function drawWell(g) {
+    rr(g, -36, -42, 72, 42, 8); g.fillStyle = '#b8bccb'; g.fill(); ink(g);
+    g.strokeStyle = 'rgba(29,47,111,.35)'; g.lineWidth = 1.6;
+    [[-28, -32, 16], [-10, -32, 18], [10, -32, 16], [-20, -18, 18], [0, -18, 16], [18, -18, 14], [-30, -18, 8]].forEach(function (s) { rr(g, s[0], s[1], s[2], 11, 4); g.stroke(); });
+    ell(g, 0, -42, 36, 8, 0, '#9aa0b4', 2.5);
+    ell(g, 0, -42, 28, 5, 0, '#3a4466', 0);
+    [-30, 30].forEach(function (x) { rr(g, x - 4, -114, 8, 74, 2); g.fillStyle = '#8a5a33'; g.fill(); ink(g, 2); });
+    g.beginPath(); g.moveTo(-30, -88); g.lineTo(30, -88); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#c98b4f'; g.stroke();
+    g.beginPath(); g.moveTo(30, -88); g.lineTo(40, -88); g.lineTo(40, -78); ink(g, 2.5);
+    g.beginPath(); g.moveTo(0, -88); g.lineTo(0, -66); ink(g, 1.5);
+    rr(g, -8, -66, 16, 13, 3); g.fillStyle = '#9aa4b8'; g.fill(); ink(g, 2);
+    g.beginPath(); g.moveTo(-46, -104); g.lineTo(0, -132); g.lineTo(46, -104); g.lineTo(40, -98); g.lineTo(0, -122); g.lineTo(-40, -98); g.closePath();
+    g.fillStyle = '#cf412d'; g.fill(); ink(g);
+  }
+  // a hay cart, ~130 wide, ~84 tall
+  function drawCart(g) {
+    g.beginPath(); g.moveTo(40, -40); g.lineTo(70, -14); g.moveTo(62, -20); g.lineTo(64, 0); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); g.lineWidth = 3; g.strokeStyle = '#8a5a33'; g.stroke();
+    g.beginPath(); g.moveTo(-54, -58); g.bezierCurveTo(-56, -90, 40, -94, 42, -58); g.closePath(); g.fillStyle = '#efcf6b'; g.fill(); ink(g);
+    g.strokeStyle = '#c99a3a'; g.lineWidth = 1.6; for (var i = -44; i < 36; i += 9) { g.beginPath(); g.moveTo(i, -60); g.quadraticCurveTo(i + 3, -72, i + 6, -80 + Math.abs(i) * 0.15); g.stroke(); }
+    rr(g, -56, -60, 100, 26, 4); g.fillStyle = '#c98b4f'; g.fill(); ink(g);
+    g.strokeStyle = 'rgba(60,30,10,.4)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-52, -47); g.lineTo(40, -47); g.stroke();
+    [-38, 26].forEach(function (x) { g.beginPath(); g.moveTo(x, -58); g.lineTo(x, -36); g.stroke(); });
+    ell(g, -12, -24, 23, 23, 0, '#8a5a33', 3);
+    ell(g, -12, -24, 16, 16, 0, '#e9b97a', 2);
+    g.strokeStyle = '#8a5a33'; g.lineWidth = 3; for (var a = 0; a < 6; a++) { var an = a * Math.PI / 3; g.beginPath(); g.moveTo(-12, -24); g.lineTo(-12 + Math.cos(an) * 16, -24 + Math.sin(an) * 16); g.stroke(); }
+    ell(g, -12, -24, 4, 4, 0, '#5e3b22', 2);
+  }
+  // a small red tractor facing right, ~140 wide, ~112 tall
+  function drawTractor(g) {
+    function wheel(x, y, r) {
+      ell(g, x, y, r, r, 0, '#3b3f58', 3);
+      g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 2; for (var i = 0; i < 10; i++) { var a = i * Math.PI / 5; g.beginPath(); g.moveTo(x + Math.cos(a) * r * 0.78, y + Math.sin(a) * r * 0.78); g.lineTo(x + Math.cos(a) * r * 0.96, y + Math.sin(a) * r * 0.96); g.stroke(); }
+      ell(g, x, y, r * 0.5, r * 0.5, 0, '#f2c94c', 2.5); ell(g, x, y, r * 0.16, r * 0.16, 0, '#8a5a33', 2);
+    }
+    rr(g, -10, -66, 66, 32, 7); g.fillStyle = '#e2533f'; g.fill(); ink(g);
+    g.strokeStyle = 'rgba(120,20,10,.4)'; g.lineWidth = 2; [12, 22, 32].forEach(function (x) { g.beginPath(); g.moveTo(x, -60); g.lineTo(x, -40); g.stroke(); });
+    ell(g, 54, -52, 5, 6, 0, '#ffe27a', 2);
+    rr(g, 32, -92, 7, 28, 3); g.fillStyle = '#8e9bb8'; g.fill(); ink(g, 2);
+    rr(g, -58, -104, 54, 64, 6); g.fillStyle = '#e2533f'; g.fill(); ink(g);
+    rr(g, -50, -96, 38, 30, 4); g.fillStyle = '#bfe1f7'; g.fill(); ink(g, 2);
+    g.beginPath(); g.moveTo(-44, -90); g.lineTo(-34, -74); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.7)'; g.stroke();
+    rr(g, -64, -112, 66, 10, 4); g.fillStyle = '#fff8ea'; g.fill(); ink(g, 2.5);
+    g.beginPath(); g.arc(-30, -34, 38, Math.PI * 1.05, Math.PI * 1.95); g.lineWidth = 9; g.strokeStyle = INK; g.stroke(); g.lineWidth = 5; g.strokeStyle = '#2a8a56'; g.stroke();
+    wheel(-30, -34, 34); wheel(42, -18, 18);
+  }
+  function hayBales(g) { hayBale(g); g.save(); g.translate(14, -30); g.scale(0.7, 0.7); hayBale(g); g.restore(); }
+  // a clump of flowers (n: 0.. picks the colours)
+  var FL_COL = ['#f47fb0', '#ffd84a', '#ffffff', '#9a72d8', '#e2533f', '#8fc3ff'];
+  function drawFlowers(g, n) {
+    [[-10, -16, 0], [0, -24, 1], [10, -14, 2], [-3, -10, 3]].forEach(function (f, i) {
+      g.beginPath(); g.moveTo(f[0] * 0.4, 0); g.quadraticCurveTo(f[0] * 0.6, f[1] * 0.5, f[0], f[1]); g.lineWidth = 2; g.strokeStyle = '#3f9a45'; g.stroke();
+      var c = FL_COL[(n + f[2] + i) % FL_COL.length];
+      for (var p = 0; p < 5; p++) { var a = p * Math.PI * 0.4; g.beginPath(); g.arc(f[0] + Math.cos(a) * 3.6, f[1] + Math.sin(a) * 3.6, 3, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 1.1; g.strokeStyle = INK; g.stroke(); }
+      g.beginPath(); g.arc(f[0], f[1], 2, 0, 7); g.fillStyle = '#f2b51d'; g.fill();
+    });
+    [-1, 1].forEach(function (s) { g.beginPath(); g.ellipse(s * 7, -4, 7, 3, s * -0.5, 0, 7); g.fillStyle = '#5cbc4b'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#2f7a34'; g.stroke(); });
+  }
+  // a small butterfly at x,y (s: scale, t: time for the wings)
+  var BF_COL = ['#f6a5c0', '#ffd84a', '#8fc3ff', '#f08a24'];
+  function drawButterfly(g, x, y, s, t, c) {
+    var o = 0.35 + 0.65 * Math.abs(Math.sin(t * 9)), col = BF_COL[c % BF_COL.length];
+    g.save(); g.translate(x, y); g.scale(s, s);
+    [-1, 1].forEach(function (sd) {
+      g.save(); g.scale(sd * o, 1);
+      ell(g, 6, -4, 7, 6, -0.4, col, 1.6); ell(g, 5, 5, 5, 4, 0.4, col, 1.6);
+      g.restore();
+    });
+    ell(g, 0, 0, 1.8, 7, 0, INK, 0);
+    g.beginPath(); g.moveTo(0, -6); g.lineTo(-3, -11); g.moveTo(0, -6); g.lineTo(3, -11); ink(g, 1.2);
+    g.restore();
+  }
+  // butterflies over a scene: 1 on a phone, up to 4 on a wide screen (still with reduced motion)
+  function butterflies(g, W, sky, H, kk, t, reduced) {
+    var n = W > 1800 ? 4 : W > 1100 ? 3 : W > 600 ? 2 : 1;
+    for (var i = 0; i < n; i++) {
+      var tt = reduced ? 2 + i * 3 : t, fx = (i + 0.5) / n;
+      var x = W * fx + Math.sin(tt * 0.31 + i * 2.1) * W * 0.12 / n * 2, y = sky + (H - sky) * (0.18 + 0.12 * (i % 2)) + Math.sin(tt * 0.83 + i) * 26 * kk;
+      drawButterfly(g, x, y, kk * 1.1, reduced ? 0.1 : tt + i, i);
+    }
+  }
+  // the props spread along a back line (y) of a scene, skipping the busy spans [[x0, x1], ...]; seq: prop kinds
+  var PROP = { well: [84, drawWell], cart: [134, drawCart], tractor: [140, drawTractor], bales: [84, hayBales] };
+  function propsRow(b, seq, y, kk, x0, x1, busy) {
+    var x = x0, gap = 44 * kk, out = [];
+    for (var i = 0; i < seq.length; i++) {
+      var P = PROP[seq[i]], w = P[0] * kk;
+      for (var guard = 0; guard < 8; guard++) {
+        var hit = busy.filter(function (s) { return x < s[1] && x + w > s[0]; })[0];
+        if (!hit) break;
+        x = hit[1] + gap * 0.5;
+      }
+      if (x + w > x1) continue;   // too wide for what is left: try the next (maybe smaller) one
+      b.save(); b.translate(x + w / 2, y); b.scale(kk, kk); P[1](b); b.restore();
+      out.push([x, x + w]);
+      x += w + gap;
+    }
+    return out;
+  }
+  // flowers along the bottom edge, every ~110 units, outside the busy spans
+  function flowerRow(b, y, kk, W, busy, seed) {
+    for (var x = 30 * kk, i = seed || 0; x < W - 20 * kk; x += 110 * kk, i++) {
+      if (busy.some(function (s) { return x > s[0] && x < s[1]; })) continue;
+      b.save(); var s = 0.8 + ((i * 13) % 5) * 0.08; b.translate(x + ((i * 37) % 30) * kk, y - ((i * 7) % 3) * 4 * kk); b.scale(kk * s, kk * s); drawFlowers(b, i); b.restore();
+    }
+  }
+
   // a canvas picture (dataURL) of a hen / an egg / the coop, for the shop and the board
   var picCache = {};
   function pic(key, size, fn) {
@@ -268,15 +377,21 @@
       var seed = 11; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
       for (var i = 0; i < W * H / 4200; i++) { var px = rnd() * W, py = sky + 70 * kk + rnd() * (H - sky - 70 * kk); b.beginPath(); b.moveTo(px - 3, py); b.lineTo(px + 3, py); b.stroke(); }
       b.fillStyle = 'rgba(160,120,60,.35)'; for (i = 0; i < W / 20; i++) { b.beginPath(); b.arc(rnd() * W, sky + 70 * kk + rnd() * (H - sky - 70 * kk), 1.6 + rnd() * 1.5, 0, 7); b.fill(); }
-      // props along the fence: hay bales, spaced across the width so a wide screen is not empty
-      var props = [], step = 300 * kk;
-      for (var px2 = 70 * kk; px2 < W - 60 * kk; px2 += step) props.push(px2);
-      props.forEach(function (x, j) {
-        if (Math.abs(x - L.coopX) < 160 * kk || Math.abs(x - L.troughX) < 90 * kk || Math.abs(x - L.sackX) < 70 * kk) return;
-        b.save(); b.translate(x, sky + 50 * kk); b.scale(kk * 0.9, kk * 0.9);
-        if (j % 2) hayBale(b); else { hayBale(b); b.translate(14, -30); b.scale(0.7, 0.7); hayBale(b); }
-        b.restore();
-      });
+      // props along the back of the yard (behind the walking hens): hay bales, a well, a cart, a tractor, spread over
+      // the whole width so a wide screen is not empty; flowers along the bottom edge
+      var pk = kk * (L.portrait ? 0.68 : 0.9), coopW = 122 * kk;
+      propsRow(b, ['bales', 'well', 'cart', 'tractor', 'bales', 'cart'], sky + (L.portrait ? 112 : 104) * kk, pk, 10 * kk, W - 10 * kk, [[L.coopX - coopW, L.coopX + coopW]]);
+      var low = L.portrait ? [[L.troughX - 70 * kk, L.sackX + 40 * kk]] : [];
+      flowerRow(b, H - 4 * kk, kk * 0.9, W, low, 0);
+      if (!L.portrait && W > 900) {
+        // a few more clumps in the yard itself, away from the trough and the nests
+        var seed2 = 5; function r2() { seed2 = (seed2 * 9301 + 49297) % 233280; return seed2 / 233280; }
+        for (var f = 0; f < W / 260; f++) {
+          var fx = 40 * kk + r2() * (W - 80 * kk), fy = L.yard.y0 + 30 * kk + r2() * Math.max(10, L.yard.y1 - L.yard.y0 - 60 * kk);
+          if (Math.abs(fx - L.troughX) < 130 * kk && Math.abs(fy - L.troughY) < 70 * kk || Math.abs(fx - L.coopX) < 200 * kk && fy < L.nestY + 60 * kk) continue;
+          b.save(); b.translate(fx, fy); b.scale(kk * 0.8, kk * 0.8); drawFlowers(b, f + 2); b.restore();
+        }
+      }
     }
     function petOf(h) {
       var p = pets[h.id];
@@ -361,6 +476,7 @@
         } });
       });
       objs.sort(function (a, b) { return a.y - b.y; }).forEach(function (o) { o.f(); });
+      butterflies(g, L.W, L.sky, L.H, kk, t, env.reduced);
       // a hint when there are hens but no grain at all
       if (F.hens.length && !n2(F.trough) && !n2(F.grain) && !env.reduced && Math.floor(t) % 6 < 3) {
         g.save(); g.translate(L.sackX, L.sackY - 96 * kk + Math.sin(t * 4) * 3); wheatEar(g, 0, 0, kk); g.restore();
@@ -430,6 +546,8 @@
     NEST_CAP: NEST_CAP, TROUGH_CAP: TROUGH_CAP, HEN_COLS: HEN_COLS,
     farmInit: farmInit, coopCap: coopCap, henAdd: henAdd, henTick: henTick, troughFill: troughFill, nestCollect: nestCollect, eggsWaiting: eggsWaiting, n2: n2,
     drawHen: drawHen, drawEgg: drawEgg, wheatEar: wheatEar, henPic: henPic, eggPic: eggPic, coopPic: coopPic, grainPic: grainPic,
+    hayBale: hayBale, drawWell: drawWell, drawCart: drawCart, drawTractor: drawTractor, drawFlowers: drawFlowers, drawButterfly: drawButterfly,
+    butterflies: butterflies, propsRow: propsRow, flowerRow: flowerRow, pic: pic,
     scene: scene
   };
 })();
