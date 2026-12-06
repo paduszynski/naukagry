@@ -35,18 +35,30 @@
  * Album robaczków (menu button): every bug kind in EN x colour (1 + TIERS), every land's crowned bug and every boss,
  *   built from EN / TIERS / ARENAS / BOSS (Polish name n / name, English name en), so new bugs show up on their own.
  * 50 ★ per run, nothing is paid back: stars come from learning.
+ * Nasionka (seeds, SEED): the game's own money, never turned into stars and never bought with stars. A seed drops
+ *   now and then from a bug (it flies in like dew), a crowned bug leaves `elite`, the boss gives `boss`, and the end of
+ *   every run (a loss too) adds `min` per full minute (at most `minMax`). The HUD shows them under the bug count.
+ * Ogród talentów (menu button, TALENTS): permanent upgrades for seeds, a few levels each at rising prices (health,
+ *   damage, speed, a start magnet, more "Inne karty", a start card at level 2, more berries). They are small on purpose
+ *   (all maxed, kite bot in 2.57: Las 65 -> 74%, Nad stawem 74 -> 92%). "Zwróć nasionka" gives every seed back.
+ * Numbers on the cards (made from W, EVO, HELP, HEROES and the trait tables, so they never go stale): a level-up card
+ *   shows what changes ("Obrażenia 8 -> 12"), a new weapon its main numbers, a helper its whole effect now -> next,
+ *   a super-weapon its key numbers (EVO_SHOW); hero cards show health, speed, the first weapon and the trait's number;
+ *   the pause screen lists every weapon's numbers, the totals, the trait in this run and the talents.
  * Save (naukagry.obroncy): hero, arena (last chosen), won { '<arena id>': true }, best { '<arena id>': seconds }, runs,
  *   open { '<hero id>': true } (heroes opened by a Zwierzątko pet),
  *   long { '<arena id>': best extra seconds }, album { '<kind>': [n per colour], 'elite:<kind>': n, 'boss:<kind>': n }
- *   (bugs chased away; added in commit() from the run's own counts R.alb).
+ *   (bugs chased away; added in commit() from the run's own counts R.alb), seeds (the bank), tal { '<talent>': level }.
  * Stats: bugs (chased away, add), best (longest run in seconds, max), mins (same in minutes, for the quest),
  *   wins (add), arenas (lands won, max), lvl (best level in a run, max), evos (super-weapons taken, add),
- *   long (extra time in seconds, max), kinds (album entries discovered, max).
+ *   long (extra time in seconds, max), kinds (album entries discovered, max), seeds (earned, add),
+ *   talents (talent levels bought, max).
  * Test hooks (window.NG_DEBUG = {} before loading): NG_DEBUG.obroncy start, step, move, pick, god, speed,
  *   give(id, lvl) (set a card's level, a super-weapon id evolves its weapon), reroll(), event(kind) (an event next to
  *   the hero), winNow() (beat the boss now), stay(yes) (answer the "Zostań dłużej" card), album() (save.album),
  *   heroes(), heroOpen(id), menu() (show the menu again), trait(fire) ({ hero, trait, n = times it worked, gauge };
- *   fire = make it work now).
+ *   fire = make it work now), seeds() ({ run, end, bank, tal }), garden(), buy(id), refund(), tal(id, lvl) (set a talent),
+ *   addSeeds(n), pause(), cards(ids) (show these cards on the open card screen).
  * World units: 1 unit = S css px; S is picked so that every screen shows about the same area of the meadow.
  */
 (function () {
@@ -112,6 +124,10 @@
     g.beginPath();
     for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
     g.closePath(); g.fillStyle = fill; g.fill(); if (lw !== 0) outline(g, lw || 1.6);
+  }
+
+  function rrPath(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
 
   // ---------- heroes: side view facing right, feet at (0,0) ----------
@@ -479,6 +495,16 @@
     g.rotate(-0.4 + Math.sin(t * 9) * 0.18); g.scale(1.25, 1.25); drawLadybug(g, t, false);
     g.restore();
   }
+  // a seed (nasionko): a plump brown seed with a little green sprout, centre at (0,0), about 22 units tall
+  function drawSeed(g) {
+    g.beginPath(); g.moveTo(-1, -6); g.quadraticCurveTo(-4, -11, -9, -11); g.quadraticCurveTo(-8, -6, -1, -6); g.closePath();
+    g.fillStyle = '#5fb04a'; g.fill(); outline(g, 1.3);
+    g.beginPath(); g.moveTo(1, -6); g.quadraticCurveTo(4, -13, 10, -12); g.quadraticCurveTo(8, -6, 1, -6); g.closePath();
+    g.fillStyle = '#74c35a'; g.fill(); outline(g, 1.3);
+    g.beginPath(); g.moveTo(0, -7); g.bezierCurveTo(7, -6, 8, 4, 0, 10); g.bezierCurveTo(-8, 4, -7, -6, 0, -7); g.closePath();
+    g.fillStyle = '#c98a4a'; g.fill(); outline(g, 1.8);
+    g.beginPath(); g.moveTo(-2.5, -3); g.quadraticCurveTo(-4, 2, -1.5, 6); g.lineWidth = 2; g.strokeStyle = 'rgba(255,240,210,.85)'; g.lineCap = 'round'; g.stroke();
+  }
   var ICON = {
     wir: function (g, t) { g.translate(0, 8); drawWhirl(g, t || 0, 11); },
     kaluza: function (g) { ell(g, 0, 4, 12, 6, '#8fcdf0', 1.6); g.translate(0, -4); drawDrop(g, '#58b6ee', 4.5); },
@@ -552,6 +578,38 @@
       g.beginPath(); g.arc(0, 1, 9, 0, TAU); g.lineWidth = 2; g.strokeStyle = GOLD; g.stroke();
       [[0, -8], [9, 1], [0, 10], [-9, 1]].forEach(function (p) { g.save(); g.translate(p[0], p[1] + 2); g.scale(0.45, 0.45); drawBush(g, '#f5c542'); g.restore(); });
     },
+    // seeds and the talent garden
+    nasionko: function (g) { g.translate(0, 1); g.scale(1.15, 1.15); drawSeed(g); },
+    reroll: function (g) {
+      g.save(); g.rotate(-0.25); g.fillStyle = '#fff'; g.fillRect(-7, -9, 12, 17); g.lineWidth = 1.6; g.strokeStyle = INK; g.strokeRect(-7, -9, 12, 17); g.restore();
+      g.save(); g.rotate(0.2); g.fillStyle = '#ffe9a8'; g.fillRect(-3, -8, 12, 17); g.lineWidth = 1.6; g.strokeStyle = INK; g.strokeRect(-3, -8, 12, 17); g.restore();
+      g.beginPath(); g.arc(0, 1, 12.5, -2.6, -0.5); g.lineWidth = 2.4; g.strokeStyle = '#3f86d8'; g.lineCap = 'round'; g.stroke();
+      g.beginPath(); g.moveTo(10.5, -9); g.lineTo(11.6, -3.6); g.lineTo(6.2, -4.4); g.closePath(); g.fillStyle = '#3f86d8'; g.fill();
+    },
+    karta: function (g) {
+      g.save(); g.rotate(0.12); rrPath(g, -8, -11, 16, 22, 3); g.fillStyle = '#fff'; g.fill(); outline(g, 1.8);
+      star(g, 0, -4, 4.2, '#ffd23a', 1.1);
+      g.font = '11px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = PURPLE; g.fillText('2', 0, 6); g.restore();
+    },
+    // the little number icons (STATN)
+    st_dmg: function (g) {
+      g.beginPath(); for (var i = 0; i < 16; i++) { var a = i * Math.PI / 8, r = i % 2 ? 5 : 11; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      g.closePath(); g.fillStyle = '#f08a24'; g.fill(); outline(g, 1.6); ball(g, 0, 0, 2.6, '#ffe44d', 0);
+    },
+    st_n: function (g) { ball(g, -7, 4, 4.2, '#7a4fc4', 1.4); ball(g, 0, -4, 4.2, '#7a4fc4', 1.4); ball(g, 7, 4, 4.2, '#7a4fc4', 1.4); },
+    st_pierce: function (g) {
+      ell(g, 1, 0, 4.5, 7, '#e6ddd0', 1.4);
+      line(g, [-12, 0, 10, 0], 2.2); g.beginPath(); g.moveTo(13, 0); g.lineTo(7, -4); g.lineTo(7, 4); g.closePath(); g.fillStyle = INK; g.fill();
+    },
+    st_cd: function (g) { ball(g, 0, 1, 10, '#fff', 1.8); line(g, [0, 1, 0, -5], 1.8); line(g, [0, 1, 4.5, 3], 1.8); ball(g, 0, -10.5, 2.2, '#3f86d8', 1.2); },
+    st_rad: function (g) { ball(g, 0, 0, 11, '#e4effc', 1.6); ball(g, 0, 0, 6.5, '#fff', 1.4); ball(g, 0, 0, 2.4, RED, 0); },
+    st_spin: function (g) {
+      g.beginPath(); g.arc(0, 0, 9, 0.3, 5.2); g.lineWidth = 2.4; g.strokeStyle = '#8a5a33'; g.lineCap = 'round'; g.stroke();
+      g.beginPath(); g.moveTo(10, 4); g.lineTo(5, -1); g.lineTo(12, -3); g.closePath(); g.fillStyle = '#8a5a33'; g.fill();
+    },
+    st_big: function (g) { ell(g, -5, 3, 5, 5, '#f0d5a0', 1.4); ell(g, 5, -1, 8, 8, '#f08a24', 1.6); },
+    st_regen: function (g) { heart(g, -1, 1, 8, '#e2533f'); line(g, [8, -8, 8, 0], 2.4, '#3fae5f'); line(g, [4, -4, 12, -4], 2.4, '#3fae5f'); },
+    st_pick: function (g) { g.translate(4, 0); g.scale(1.05, 1.05); drawMagnet(g); g.save(); g.translate(-12, 2); drawDrop(g, '#58b6ee', 3); g.restore(); },
     // hero traits (TRAITS): 'tr_' + the trait id
     tr_kolczasty: function (g) {
       for (var i = 0; i < 8; i++) { g.save(); g.rotate(i * TAU / 8); g.translate(7.5, 0); g.scale(0.75, 0.75); drawSpike(g); g.restore(); }
@@ -659,16 +717,17 @@
   };
 
   // ---------- hero traits: one per hero (n, say: the name and the line under the hero cards; its icon is ICON.tr_<id>) ----------
+  // num(h): the trait's number for the hero card; cnt: what trN counts (the pause screen: "Uniki: 4")
   var TRAITS = {
-    kolczasty: { n: 'Kolczasty', say: 'Gdy coś go ugryzie, kolce lecą dookoła.' },
-    zwinny: { n: 'Zwinny', say: 'Czasem robi unik i nic nie boli.' },
-    szczesciarz: { n: 'Szczęściarz', say: 'Częściej znajduje jagody, magnesy i prezenty.' },
-    skorupa: { n: 'Skorupa', say: 'Gdy zdrowia jest mało, chowa się w skorupie (raz na 30 s).' },
-    zbieraczka: { n: 'Zbieraczka', say: 'Rosa leci do niej z daleka.' },
-    zryw: { n: 'Zryw', say: 'Po każdym poziomie chwilę biega bardzo szybko i zgarnia rosę.' },
-    kopacz: { n: 'Kopacz', say: 'Co chwilę kopie dołek. Robaczek wpada i kręci mu się w głowie.' },
-    policzki: { n: 'Policzki', say: 'Zbiera rosę do policzków. Pełne policzki dają więcej rosy.' },
-    zycia: { n: '9 żyć', say: 'Raz na wyprawę wstaje z połową zdrowia.' }
+    kolczasty: { n: 'Kolczasty', say: 'Gdy coś go ugryzie, kolce lecą dookoła.', num: function () { return SPIKES.n + ' kolców po ' + SPIKES.dmg; }, cnt: 'Kolce poleciały' },
+    zwinny: { n: 'Zwinny', say: 'Czasem robi unik i nic nie boli.', num: function () { return 'Unik ' + pct(DODGE); }, cnt: 'Uniki' },
+    szczesciarz: { n: 'Szczęściarz', say: 'Częściej znajduje jagody, magnesy i prezenty.', num: function () { return 'Jagody ×' + num(LUCK.k); }, cnt: 'Znaleziska' },
+    skorupa: { n: 'Skorupa', say: 'Gdy zdrowia jest mało, chowa się w skorupie (raz na 30 s).', num: function () { return 'Raz na ' + SHELL.cd + ' s'; }, cnt: 'Skorupa' },
+    zbieraczka: { n: 'Zbieraczka', say: 'Rosa leci do niej z daleka.', num: function (h) { return 'Rosa ×' + num(h.mag || 1) + ' dalej'; }, cnt: 'Rosa z daleka' },
+    zryw: { n: 'Zryw', say: 'Po każdym poziomie chwilę biega bardzo szybko i zgarnia rosę.', num: function () { return 'Bieg +' + pct(DASH.k) + ' na ' + num(DASH.dur) + ' s'; }, cnt: 'Zrywy' },
+    kopacz: { n: 'Kopacz', say: 'Co chwilę kopie dołek. Robaczek wpada i kręci mu się w głowie.', num: function () { return 'Dołek co ' + HOLE.every + ' s'; }, cnt: 'Dołki' },
+    policzki: { n: 'Policzki', say: 'Zbiera rosę do policzków. Pełne policzki dają więcej rosy.', num: function () { return '+' + pct(CHEEK.bonus) + ' co ' + CHEEK.n + ' kropli'; }, cnt: 'Pełne policzki' },
+    zycia: { n: '9 żyć', say: 'Raz na wyprawę wstaje z połową zdrowia.', num: function () { return 'Raz na wyprawę'; }, cnt: 'Wstawanie' }
   };
   // their numbers
   var SPIKES = { n: 8, dmg: 8, pierce: 0, life: 0.7 };      // Kolczasty: a ring of n spikes every time the hedgehog is hurt
@@ -679,6 +738,54 @@
   var HOLE = { every: 8, dmg: 30, daze: 2, cap: 3, life: 14, rad: 15, boss: 3 };   // Kopacz: a hole every `every` s (x Budzik), caught bugs (at most cap) take dmg and sit dazed; the boss takes boss x dmg and fills it
   var CHEEK = { n: 12, bonus: 0.2 };                      // Policzki: every n drops of dew give `bonus` of their dew again (a little burst)
   var LIVES = { hp: 0.5, inv: 2 };                        // 9 żyć: once per run, back up with hp of the health and inv s of safety
+  // the helpers' effect per level (recalc() and the numbers on the cards both read this)
+  var HELP = { sila: 0.15, budzik: 0.08, lapki: 0.08, serce: 20, magnes: 26, skorka: 1.5, jagodki: 0.5 };
+  var PICK = 85, BERRY_HP = 30, DROP_BERRY = 0.012, DROP_MAGNET = 0.01;   // dew pickup radius; a berry card heals; drop chances per kill
+
+  // ---------- nasionka (seeds): the game's own money, never stars and never bought with stars ----------
+  // drop: the chance per ordinary bug (a seed on the meadow), elite: seeds from a crowned bug, boss: from the boss,
+  // min: seeds per full minute of the run at its end (also when the hero has to rest), minMax: at most that many per run
+  var SEED = { drop: 0.003, elite: 3, boss: 10, min: 1, minMax: 8 };
+  // Ogród talentów: permanent upgrades bought with seeds (save.tal = { '<id>': level }); cost[i] = the price of level i + 1.
+  // say: what it does; per: the effect of one level; ic: its picture (ICON); fx(L): what L levels give (a short number)
+  var TALENTS = [
+    { id: 'zdrowie', n: 'Zdrowie', say: 'Więcej zdrowia', ic: 'serce', per: 0.02, cost: [20, 40, 70, 110, 160], fx: function (L, t) { return '+' + pct(L * t.per); } },
+    { id: 'sila', n: 'Siła', say: 'Mocniej uderzasz', ic: 'sila', per: 0.02, cost: [20, 40, 70, 110, 160], fx: function (L, t) { return '+' + pct(L * t.per); } },
+    { id: 'bieg', n: 'Szybkie nogi', say: 'Szybciej biegasz', ic: 'lapki', per: 0.02, cost: [30, 60, 100], fx: function (L, t) { return '+' + pct(L * t.per); } },
+    { id: 'magnes', n: 'Magnes na start', say: 'Na początku rosa leci sama', ic: 'magnes', per: 10, cost: [25, 60], fx: function (L, t) { return L * t.per + ' s'; } },
+    { id: 'karty', n: 'Inne karty', say: 'Więcej razy „Inne karty”', ic: 'reroll', per: 1, cost: [50, 120], fx: function (L, t) { return '+' + L * t.per; } },
+    { id: 'start', n: 'Startowa karta', say: 'Start od poziomu 2 z kartą', ic: 'karta', per: 1, cost: [150], fx: function () { return 'poziom 2'; } },
+    { id: 'szczescie', n: 'Szczęście', say: 'Więcej jagód', ic: 'jagoda', per: 0.1, cost: [30, 60, 100], fx: function (L, t) { return '+' + pct(L * t.per); } }
+  ];
+  var TB = {}, TAL_MAX = 0;
+  TALENTS.forEach(function (t) { TB[t.id] = t; TAL_MAX += t.cost.length; });
+  var MAGNET_PULL = 600;   // the start magnet pulls dew from this far (more than a wide screen)
+
+  // ---------- the numbers on the cards (made from the tables above, so they never go stale) ----------
+  // a number the Polish way: 0.55 -> "0,55"; pct(0.15) -> "15%"
+  function num(v) { return String(Math.round(v * 100) / 100).replace('.', ','); }
+  function pct(v) { return Math.round(v * 100) + '%'; }
+  // the weapon numbers (keys of W): label, icon (ICON.st_*), unit
+  var STATN = {
+    dmg: { n: 'Obrażenia', ic: 'st_dmg' }, n: { n: 'Ilość', ic: 'st_n' }, pierce: { n: 'Przebija', ic: 'st_pierce' },
+    cd: { n: 'Co', ic: 'st_cd', u: ' s' }, rad: { n: 'Zasięg', ic: 'st_rad' }, spd: { n: 'Obroty', ic: 'st_spin' },
+    sc: { n: 'Wielkość', ic: 'st_big', x: true }, dur: { n: 'Czas', ic: 'st_cd', u: ' s' }, hits: { n: 'Ukłucia', ic: 'st_pierce' },
+    both: { n: 'W obie strony', ic: 'st_n', yes: true }, heal: { n: 'Leczy', ic: 'st_regen', u: '/s' }, pick: { n: 'Rosa', ic: 'st_pick', plus: true }
+  };
+  var STAT_AS = { wir: { rad: 'Wielkość' }, kaluza: { rad: 'Wielkość' }, szyszka: { rad: 'Wybuch' }, zoledzie: { rad: 'Krąg' } };
+  // the key numbers of a super-weapon card: [STATN key, EVO field or function of the EVO entry]
+  var EVO_SHOW = {
+    kolce: [['dmg', 'dmg'], ['pierce', 'pierce'], ['cd', 'cd']],
+    marchew: [['dmg', 'dmg'], ['n', 'count'], ['cd', 'cd']],
+    zoledzie: [['dmg', 'dmg'], ['n', function (E) { return E.inner + E.outer; }], ['pick', 'pick']],
+    tup: [['dmg', 'dmg'], ['rad', 'rad'], ['cd', 'cd']],
+    swietlik: [['dmg', 'dmg'], ['n', 'flies'], ['cd', 'cd']],
+    szyszka: [['dmg', 'dmg'], ['n', 'count'], ['cd', 'cd']],
+    wir: [['dmg', 'dmg'], ['rad', 'rad'], ['cd', 'tick']],
+    ogon: [['dmg', 'dmg'], ['n', 'blades'], ['rad', 'rad']],
+    kaluza: [['dmg', 'dmg'], ['heal', 'heal'], ['cd', 'cd']],
+    jezyny: [['dmg', 'dmg'], ['n', 'count'], ['cd', 'cd']]
+  };
 
   // sp: the Zwierzątko species drawn by NG.petArt (draw/ps/px: the old drawing, only when NG.petArt is missing);
   // sps: every species that can be this hero (the cat: whichever cat the child has); art: drawn here in pet units
@@ -783,7 +890,9 @@
       { id: 'e10', stat: 'evos', at: 10, tier: 2, text: '10 super-broni' },
       { id: 'all', stat: 'arenas', at: 3, tier: 3, text: 'Wszystkie trzy krainy' },
       { id: 'k27', stat: 'kinds', at: 27, tier: 2, text: '27 robaczków w albumie' },   // every album entry of v2.39
-      { id: 'long3', stat: 'long', at: 180, tier: 3, text: '3 minuty dłużej' }
+      { id: 'long3', stat: 'long', at: 180, tier: 3, text: '3 minuty dłużej' },
+      { id: 'n300', stat: 'seeds', at: 300, tier: 1, text: '300 nasionek' },
+      { id: 'ogrod', stat: 'talents', at: TAL_MAX, tier: 3, text: 'Cały ogród talentów' }
     ],
     quests: [
       { id: 'bugs', stat: 'bugs', n: [100, 200], text: 'Przegoń {n} robaczków w Obrońcach łąki' },
@@ -802,7 +911,8 @@
       { id: 'kot', emoji: '🐱', name: 'Kot w drużynie' },
       { id: 'lvl15', emoji: '💧', name: 'Poziom 15 w jednej wyprawie' },
       { id: 'super', emoji: '✨', name: 'Pierwsza super-broń' },
-      { id: 'album', emoji: '📖', name: 'Pół albumu' }
+      { id: 'album', emoji: '📖', name: 'Pół albumu' },
+      { id: 'talent', emoji: '🌱', name: 'Pierwszy talent z ogrodu' }
     ],
 
     mount: function (el, ctx) {
@@ -813,6 +923,11 @@
       if (!save.album || typeof save.album !== 'object') save.album = {};
       if (!save.open || typeof save.open !== 'object') save.open = {};   // heroes opened by a Zwierzątko pet (they stay open)
       if (!HB[save.hero]) save.hero = 'jezyk';
+      // nasionka (2.57): the bank and the talent levels; an old save has neither
+      save.seeds = Math.max(0, Math.floor(+save.seeds || 0));
+      var tal0 = save.tal && typeof save.tal === 'object' ? save.tal : {};
+      save.tal = {};
+      TALENTS.forEach(function (t) { var L = clamp(Math.floor(+tal0[t.id] || 0), 0, t.cost.length); if (L) save.tal[t.id] = L; });
       save.arena = clamp(save.arena | 0, 0, ARENAS.length - 1);
       var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -856,10 +971,7 @@
         '.ob-opt.evo{background:#fff1b8;border-color:#9a6a00;box-shadow:0 3px 0 #9a6a00,0 0 0 3px #ffd23a}',
         '.ob-opt small{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-top:2px;font-size:.9rem;color:#8a6a10}',
         '.ob-opt small canvas{width:20px;height:20px}',
-        '.ob-opt span{display:block;font-size:1.02rem;color:#5a6690}',
-        '.ob-have{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}',
-        '.ob-have span{display:flex;align-items:center;gap:2px;border:2px solid #c9d3e3;border-radius:10px;padding:0 6px 0 2px;font-size:.95rem}',
-        '.ob-have canvas{width:28px;height:28px}',
+        '.ob-opt span.say{display:block;font-size:1.02rem;color:#5a6690}',
         '.ob-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}',
         '.ob-pairs{display:flex;flex-direction:column;align-items:center;gap:4px}',
         '.ob-pairs span{display:flex;align-items:center;gap:3px;font-size:1rem;border:2px solid #c9d3e3;border-radius:10px;padding:1px 8px 1px 3px}',
@@ -876,7 +988,62 @@
         '.ob-ab small{font-size:.82rem;color:#5a6690}',
         '.ob-ab i{font-style:normal;font-size:.92rem;color:' + PURPLE + '}',
         '.ob-ab.t2{background:#e4effc}.ob-ab.t3{background:#fde6e1}.ob-ab.elite{background:#fff1b8}.ob-ab.boss{background:#eee6fb}',
-        '.ob-ab.unk{background:#eef1f7;border-style:dashed;border-color:#9aa6c4}.ob-ab.unk b{color:#5a6690;font-size:1.3rem}'
+        '.ob-ab.unk{background:#eef1f7;border-style:dashed;border-color:#9aa6c4}.ob-ab.unk b{color:#5a6690;font-size:1.3rem}',
+        // the numbers: small chips with an icon ("Obrażenia 8 -> 12"), the new value in green
+        '.ob-chips{display:flex;flex-wrap:wrap;gap:3px 5px;margin-top:3px}',
+        '.ob-chip{display:inline-flex;align-items:center;gap:2px;font-size:.92rem;line-height:1.3;color:#33406e;background:#eaf0fb;border-radius:9px;padding:0 7px 0 2px;white-space:nowrap}',
+        '.ob-chip canvas{width:17px;height:17px;flex:none}',
+        '.ob-chip strong{font-weight:400;color:#1f7a35}',
+        '.ob-opt.evo .ob-chip{background:#fff8d6}',
+        // hero cards: health, speed and the first weapon; the trait's number
+        '.ob-hero .hst{display:flex;justify-content:center;align-items:center;gap:1px 5px;flex-wrap:wrap;font-size:.84rem;color:#33406e}',
+        '.ob-hero .hst span{display:inline-flex;align-items:center;gap:1px}',
+        '.ob-hero .hst canvas{width:16px;height:16px;flex:none}',
+        '.ob-hero .trn{font-size:.8rem;color:#8a6a10}',
+        '.ob-hero.lock .hst canvas{filter:grayscale(1);opacity:.5}',
+        '@media (min-width:1800px){.ob-menu .ob-hero .hst,.ob-menu .ob-hero .trn{font-size:1rem}.ob-menu .ob-hero .hst canvas{width:20px;height:20px}}',
+        // the pause screen's numbers
+        '.ob-stats{display:flex;flex-direction:column;gap:6px;text-align:left}',
+        '.ob-st{display:grid;grid-template-columns:30px 1fr;gap:6px;align-items:center;border:2px solid #c9d3e3;border-radius:12px;padding:3px 8px 4px 4px}',
+        '.ob-st canvas.big{width:30px;height:30px}',
+        '.ob-st b{font-weight:400;font-size:1.08rem}',
+        '.ob-st small{color:#5a6690;font-size:.9rem;margin-left:4px}',
+        '.ob-st.gold{border-color:' + GOLD + ';background:#fffaf0}',
+        '.ob-st .ob-chips{margin-top:1px}',
+        '.ob-st .sub2{color:#5a6690;font-size:.9rem;line-height:1.1}',
+        '@media (max-width:560px){.ob-hero .hst span.w{display:none}}',
+        '@media (min-width:900px){.ob-stats{display:grid;grid-template-columns:1fr 1fr}.ob-stats .wide{grid-column:1 / -1}}',
+        '.ob-card.ob-pause{max-width:780px}',
+        '@media (min-width:1500px){.ob-card.ob-pause{max-width:1100px}.ob-stats{grid-template-columns:1fr 1fr 1fr}}',
+        '@media (min-width:1800px){.ob-card.ob-pause{max-width:1500px}.ob-pause h2{font-size:2.5rem}.ob-pause .ob-chip{font-size:1.12rem}.ob-pause .ob-chip canvas{width:22px;height:22px}' +
+          '.ob-st{grid-template-columns:40px 1fr}.ob-st canvas.big{width:40px;height:40px}.ob-st b{font-size:1.35rem}.ob-st small,.ob-st .sub2{font-size:1.05rem}.ob-pause .ob-sec{font-size:1.5rem!important}}',
+        // the seeds and the talent garden
+        '.ob-seedline{display:flex;align-items:center;justify-content:center;gap:6px;font-size:1.25rem!important}',
+        '.ob-seedline canvas{width:30px;height:30px}',
+        '.ob-gbtn{display:inline-flex;align-items:center;gap:4px}',
+        '.ob-gbtn canvas{width:24px;height:24px}',
+        '.ob-gbtn i{font-style:normal;font-size:.85rem;background:' + RED + ';color:#fff;border-radius:8px;padding:0 6px;margin-left:2px}',
+        '@media (min-width:1800px){.ob-menu .ob-chip{font-size:1.1rem}.ob-menu .ob-chip canvas{width:22px;height:22px}.ob-menu .ob-gbtn canvas{width:30px;height:30px}}',
+        '.ob-tal{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}',
+        '@media (min-width:640px){.ob-tal{grid-template-columns:repeat(4,1fr)}}',
+        '.ob-card.ob-garden{max-width:820px}',
+        '@media (min-width:1180px){.ob-card.ob-garden{max-width:1240px}.ob-tal{grid-template-columns:repeat(7,1fr)}}',
+        '.ob-tc{border:2.5px solid ' + INK + ';border-radius:16px;background:#f3faee;padding:6px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.1;min-width:0}',
+        '.ob-tc.max{background:#fff1b8}',
+        '.ob-tc canvas.pic{width:100%;max-width:96px;height:auto}',
+        '.ob-tc b{font-weight:400;font-size:1.15rem}',
+        '.ob-tc .fx{font-size:.9rem;color:#33406e}.ob-tc .fx strong{font-weight:400;color:#1f7a35}',
+        '.ob-tc .per{font-size:.8rem;color:#5a6690}',
+        '.ob-pips{display:flex;gap:3px}.ob-pips i{width:11px;height:11px;border-radius:50%;border:2px solid ' + INK + ';background:#fff}.ob-pips i.on{background:#5fb04a}',
+        '.ob-tc button{display:inline-flex;align-items:center;gap:3px;font-size:1.05rem;padding:3px 10px;border-radius:12px;border:2.5px solid ' + INK + ';background:#ffd23a;color:#2a1d00;box-shadow:0 3px 0 ' + INK + ';margin-top:2px}',
+        '.ob-tc button canvas{width:20px;height:20px}',
+        '.ob-tc button[disabled]{background:#e6e9f2;color:#5a6690;box-shadow:none}',
+        '.ob-tc button.poor{background:#fff;color:#5a6690}',
+        '.ob-garden > .ng-btn{align-self:center;min-width:220px}',
+        // a wide screen: bigger pots and letters (after the rules above, so they win)
+        '@media (min-width:1800px){.ob-card.ob-garden{max-width:1720px;padding:22px 26px 26px}.ob-garden h2{font-size:2.6rem}.ob-garden p{font-size:1.35rem}.ob-garden .mut{font-size:1.15rem}' +
+          '.ob-tc{padding:10px 8px 12px;gap:5px}.ob-tc canvas.pic{max-width:160px}.ob-tc b{font-size:1.55rem}.ob-tc .fx{font-size:1.25rem}.ob-tc .per{font-size:1.05rem}' +
+          '.ob-pips i{width:15px;height:15px}.ob-tc button{font-size:1.35rem;padding:5px 14px}.ob-tc button canvas{width:26px;height:26px}.ob-seedline{font-size:1.6rem!important}.ob-seedline canvas{width:40px!important;height:40px!important}}'
       ].join('\n');
       el.appendChild(css);
 
@@ -946,29 +1113,38 @@
           // the hero's trait: trN = how many times it worked; shell / dash = seconds left, shellCd = the shell's wait,
           // holeT = seconds to the next hole, cheekN / cheekXp = drops and dew in the cheeks, lifeUsed = 9 żyć spent
           tr: hero.tr, trN: 0, trC: 0, shell: 0, shellCd: 0, dash: 0, dashQ: false, holeT: HOLE.every, cheekN: 0, cheekXp: 0, lifeUsed: false, dodgeNext: false, why: null,
-          dmgMul: 1, cdMul: 1, spd: hero.spd, pick: 85, pick0: 85, armor: 0, regen: 0
+          dmgMul: 1, cdMul: 1, spd: hero.spd, pick: PICK, pick0: PICK, armor: 0, regen: 0,
+          // talents (copied from the save, so buying in the menu never changes a run), seeds picked up (sc: already saved),
+          // magT: the start magnet pulls dew until this second
+          tal: JSON.parse(JSON.stringify(save.tal)), seeds: 0, sc: 0, seedsEnd: 0, magT: 0
         };
+        R.rerolls += talLv('karty') * TB.karty.per;
+        R.magT = talLv('magnes') * TB.magnes.per;
         addUp(hero.w);
+        R.hp = R.maxHp;
+        if (talLv('start')) { R.lvl = 2; R.need = needFor(2); R.pending.push('lvl'); }   // Startowa karta: a card before the first step
       }
+      function talLv(id) { return (R && R.tal[id]) || 0; }
       function upLv(id) { return R.ups[id] || 0; }
       function addUp(id) {
-        if (id === 'jagoda') { R.hp = Math.min(R.maxHp, R.hp + 30); return; }
+        if (id === 'jagoda') { R.hp = Math.min(R.maxHp, R.hp + BERRY_HP); return; }
         if (UPS[id].evo) { evolve(id); return; }
         if (!R.ups[id]) { R.ups[id] = 0; R.order.push(id); R.cd[id] = 0.3; }
         R.ups[id]++;
-        if (id === 'serce') R.hp += 20;
+        if (id === 'serce') R.hp += HELP.serce;
         recalc();
         R.hp = Math.min(R.hp, R.maxHp);
       }
+      // the helpers (HELP per level) and the talents (TALENTS per level, on top)
       function recalc() {
-        R.dmgMul = 1 + 0.15 * upLv('sila');
-        R.cdMul = 1 - 0.08 * upLv('budzik');
-        R.spd = R.hero.spd * (1 + 0.08 * upLv('lapki'));
-        R.maxHp = R.hero.hp + 20 * upLv('serce');
-        R.pick0 = 85 + 26 * upLv('magnes');   // without the hero's own bonus (Zbieraczka counts the dew past it)
+        R.dmgMul = (1 + HELP.sila * upLv('sila')) * (1 + TB.sila.per * talLv('sila'));
+        R.cdMul = 1 - HELP.budzik * upLv('budzik');
+        R.spd = R.hero.spd * (1 + HELP.lapki * upLv('lapki')) * (1 + TB.bieg.per * talLv('bieg'));
+        R.maxHp = Math.round((R.hero.hp + HELP.serce * upLv('serce')) * (1 + TB.zdrowie.per * talLv('zdrowie')));
+        R.pick0 = PICK + HELP.magnes * upLv('magnes');   // without the hero's own bonus (Zbieraczka counts the dew past it)
         R.pick = R.pick0 * (R.hero.mag || 1);
-        R.armor = 1.5 * upLv('skorka');
-        R.regen = 0.5 * upLv('jagodki');
+        R.armor = HELP.skorka * upLv('skorka');
+        R.regen = HELP.jagodki * upLv('jagodki');
         if (upLv('karuzela')) { R.pick += EVO.zoledzie.pick; R.pick0 += EVO.zoledzie.pick; }
       }
       // the super-weapon takes the weapon's place in R.order (and on the HUD)
@@ -1074,16 +1250,29 @@
         e.dead = true; R.kills++; albumAdd(e);
         fx({ k: 'puff', x: e.x, y: e.y, d: 0.35, r: e.r });
         sfx('pop', 70);
-        if (e.boss) { R.boss = null; R.won = true; R.firstWin = !save.won[R.arena.id]; state = 'win'; R.endT = 0; sfx('win'); return; }
-        dropGem(e.x, e.y, e.xp);
-        if (e.elite) R.drops.push({ k: 'gift', x: e.x, y: e.y, t: 0 });
-        else {
-          // Szczęściarz: berries and magnets LUCK.k times as often (the extra ones count for the trait), and presents
-          var lk = R.tr === 'szczesciarz' ? LUCK.k : 1, q = Math.random(), qb = 0.012 * lk, qm = qb + 0.01 * lk;
-          if (q < qb) { if (q < 0.012) R.drops.push({ k: 'berry', x: e.x, y: e.y, t: 0 }); else luckyDrop('berry', e.x, e.y); }
-          else if (q < qm) { if (q < qb + 0.01) R.drops.push({ k: 'magnet', x: e.x, y: e.y, t: 0 }); else luckyDrop('magnet', e.x, e.y); }
-          else if (lk > 1 && Math.random() < LUCK.gift) luckyDrop('gift', e.x, e.y);
+        if (e.boss) {
+          R.boss = null; R.won = true; R.firstWin = !save.won[R.arena.id]; state = 'win'; R.endT = 0; sfx('win');
+          R.seeds += SEED.boss; seedBurst(e.x, e.y, SEED.boss);   // the boss's seeds count at once (the run stops here)
+          return;
         }
+        dropGem(e.x, e.y, e.xp);
+        if (e.elite) {
+          R.drops.push({ k: 'gift', x: e.x, y: e.y, t: 0 });
+          for (var si = 0; si < SEED.elite; si++) { var sa = si * TAU / SEED.elite + Math.random(); R.drops.push({ k: 'seed', x: e.x + Math.cos(sa) * 22, y: e.y + Math.sin(sa) * 16, t: rnd(0, 2) }); }
+        } else {
+          // Szczęściarz: berries and magnets LUCK.k times as often (the extra ones count for the trait), and presents;
+          // the Szczęście talent: berries more often for everybody (not counted for the trait)
+          var lk = R.tr === 'szczesciarz' ? LUCK.k : 1, q = Math.random(), qb0 = DROP_BERRY * (1 + TB.szczescie.per * talLv('szczescie')), qb = qb0 * lk, qm = qb + DROP_MAGNET * lk;
+          if (q < qb) { if (q < qb0) R.drops.push({ k: 'berry', x: e.x, y: e.y, t: 0 }); else luckyDrop('berry', e.x, e.y); }
+          else if (q < qm) { if (q < qb + DROP_MAGNET) R.drops.push({ k: 'magnet', x: e.x, y: e.y, t: 0 }); else luckyDrop('magnet', e.x, e.y); }
+          else if (lk > 1 && Math.random() < LUCK.gift) luckyDrop('gift', e.x, e.y);
+          if (Math.random() < SEED.drop) R.drops.push({ k: 'seed', x: e.x, y: e.y, t: 0 });
+        }
+      }
+      // seeds that fly to the hero only to show them (already counted)
+      function seedBurst(x, y, n) {
+        for (var i = 0; i < n; i++) { var a = i * TAU / n; R.drops.push({ k: 'seed', deco: true, x: x + Math.cos(a) * 26, y: y + Math.sin(a) * 20, t: 0, pull: true, sp: -200 - i * 25 }); }
+        fx({ k: 'text', x: x, y: y - 50, d: 1.6, s: '+' + n + ' nasionek', col: '#8a5a1e' });
       }
       // the run's own album counts (saved in commit)
       function albumAdd(e) {
@@ -1638,7 +1827,9 @@
       }
 
       function pickups(dt) {
-        var pk = R.pick * (R.dash > 0 ? DASH.pick : 1), i, p2 = pk * pk;   // Zryw: dashing collects from further
+        var pk = R.pick * (R.dash > 0 ? DASH.pick : 1), i;   // Zryw: dashing collects from further
+        if (R.t < R.magT) pk = Math.max(pk, MAGNET_PULL);   // the start magnet (talent)
+        var p2 = pk * pk;
         for (i = R.gems.length - 1; i >= 0; i--) {
           var gm = R.gems[i], dx = R.x - gm.x, dy = R.y - 8 - gm.y, d2 = dx * dx + dy * dy;
           if (!gm.pull && d2 < p2) { gm.pull = true; gm.sp = 60; if (R.tr === 'zbieraczka' && d2 > R.pick0 * R.pick0) R.trN++; }
@@ -1653,10 +1844,24 @@
         }
         for (i = R.drops.length - 1; i >= 0; i--) {
           var dr = R.drops[i]; dr.t += dt;
+          if (dr.k === 'seed') {   // seeds fly in like dew (the pickup radius, a magnet)
+            var sx = R.x - dr.x, sy = R.y - 8 - dr.y, sd = Math.hypot(sx, sy) || 1;
+            if (!dr.pull && sd < pk) { dr.pull = true; dr.sp = 60; }
+            if (dr.pull) { dr.sp = Math.min(520, dr.sp + 900 * dt); dr.x += sx / sd * dr.sp * dt; dr.y += sy / sd * dr.sp * dt; }
+            if (sd < 16 && dr.pull && dr.sp > 0) {
+              R.drops.splice(i, 1);
+              if (!dr.deco) { R.seeds++; fx({ k: 'text', x: R.x, y: R.y - 44, d: 0.8, s: '+1', col: '#8a5a1e' }); sfx('coin'); }
+            }
+            continue;
+          }
           if (Math.hypot(R.x - dr.x, R.y - 8 - dr.y) < 24) {
             R.drops.splice(i, 1);
             if (dr.k === 'berry') { R.hp = Math.min(R.maxHp, R.hp + 25); fx({ k: 'text', x: R.x, y: R.y - 40, d: 0.9, s: '+zdrowie', col: RED }); sfx('harvest'); }
-            else if (dr.k === 'magnet') { R.gems.forEach(function (q) { if (!q.pull) { q.pull = true; q.sp = 200; } }); sfx('combo'); }
+            else if (dr.k === 'magnet') {
+              R.gems.forEach(function (q) { if (!q.pull) { q.pull = true; q.sp = 200; } });
+              R.drops.forEach(function (q) { if (q.k === 'seed' && !q.pull) { q.pull = true; q.sp = 200; } });
+              sfx('combo');
+            }
             else { R.pending.push('gift'); sfx('open'); }
           }
         }
@@ -1931,7 +2136,7 @@
           s = R.drops[i]; if (!seen(s)) continue;
           shadow(s.x, s.y + 8, 9);
           g.save(); g.translate(s.x, s.y - Math.abs(Math.sin(s.t * 4)) * 4);
-          if (s.k === 'berry') drawBerry(g); else if (s.k === 'magnet') drawMagnet(g); else drawGift(g);
+          if (s.k === 'berry') drawBerry(g); else if (s.k === 'magnet') drawMagnet(g); else if (s.k === 'seed') { g.scale(0.85, 0.85); drawSeed(g); } else drawGift(g);
           g.restore();
         }
         // rings on the ground
@@ -2140,6 +2345,13 @@
         }
         g.save(); g.translate(LW - 100, 35); g.scale(0.8, 0.8); drawAnt(g, 0); g.restore();
         text(String(R.kills), LW - 86, 36, 22, INK, 'left', 4);
+        g.save(); g.translate(LW - 100, 64); g.scale(0.78, 0.78); drawSeed(g); g.restore();   // seeds picked up in this run
+        text(String(R.seeds), LW - 86, 66, 20, '#8a5a1e', 'left', 4);
+        if (R.t < R.magT && state === 'run') {   // the start magnet (talent): seconds left
+          var my = R.freeze > 0 ? 96 : 70;
+          g.save(); g.translate(LW / 2 - 12, my); g.scale(0.85, 0.85); drawMagnet(g); g.restore();
+          text(Math.ceil(R.magT - R.t) + ' s', LW / 2 + 2, my - 1, 17, RED, 'left', 4);
+        }
         rr(LW - 44, 20, 34, 34, 9); g.fillStyle = '#fff'; g.fill(); outline(g, 2);
         g.fillStyle = INK; g.fillRect(LW - 33, 29, 4.5, 16); g.fillRect(LW - 24.5, 29, 4.5, 16);
         // boss
@@ -2225,10 +2437,20 @@
             b.appendChild(iconCanvas([76, 62], function (c) { heroIcon(c, h, 76, 62); }, 100 / 76));
             b.appendChild(mk('b', '', open ? heroName(h) : h.name));
             b.appendChild(mk('small', '', open ? h.info : '🔒 ' + h.need.text));
-            var tl = mk('span', 'tr');   // the trait: one short line with its icon
+            // health, speed and the first weapon
+            var hst = mk('div', 'hst');
+            [['serce', String(h.hp)], ['lapki', String(h.spd)], [h.w, '']].forEach(function (q) {
+              var sp = mk('span', q[1] ? '' : 'w'); sp.appendChild(iconCanvas([16, 16], function (c) { drawIcon(c, q[0], 16, 0); }));
+              if (q[1]) sp.appendChild(document.createTextNode(q[1]));
+              hst.appendChild(sp);
+            });
+            hst.title = 'Zdrowie ' + h.hp + ', szybkość ' + h.spd + ', broń: ' + UPS[h.w].n;
+            b.appendChild(hst);
+            var tl = mk('span', 'tr');   // the trait: one short line with its icon, and its number
             tl.appendChild(iconCanvas([18, 18], function (c) { drawIcon(c, 'tr_' + h.tr, 18, 0); }));
             tl.appendChild(document.createTextNode(TRAITS[h.tr].n));
             b.appendChild(tl);
+            b.appendChild(mk('span', 'trn', TRAITS[h.tr].num(h)));
             b.onclick = function () {
               if (!open) {
                 ctx.sfx('error');
@@ -2246,8 +2468,11 @@
           var sel = HB[save.hero], T = TRAITS[sel.tr], tp = mk('p', 'ob-trait');   // what the chosen hero's trait does
           tp.appendChild(iconCanvas([30, 30], function (c) { drawIcon(c, 'tr_' + sel.tr, 30, 0); }));
           var tt = mk('span'); tt.appendChild(mk('b', '', T.n + ': ')); tt.lastChild.style.fontWeight = '400'; tt.lastChild.style.color = '#8a6a10';
-          tt.appendChild(document.createTextNode(T.say)); tp.appendChild(tt);
+          tt.appendChild(document.createTextNode(T.say + ' (' + T.num(sel) + ')')); tp.appendChild(tt);
           card.appendChild(tp);
+          // the chosen hero in numbers
+          card.appendChild(chips([chip('serce', 'Zdrowie', String(sel.hp)), chip('lapki', 'Szybkość', String(sel.spd)), chip(sel.w, 'Broń:', UPS[sel.w].n)]));
+          card.lastChild.style.justifyContent = 'center';
           var ars = mk('div', 'ob-ars');
           ARENAS.forEach(function (a, i) {
             var open = arenaOpen(i), b = mk('button', 'ob-ar' + (open ? '' : ' lock') + (save.arena === i ? ' sel' : ''), (open ? '' : '🔒 ') + a.name + (save.won[a.id] ? ' ✔' : ''));
@@ -2272,7 +2497,12 @@
           }
           var al = albumList(), row = mk('div', 'ob-row'), ab = mk('button', 'ng-btn sec', '📖 Album (' + al.got + '/' + al.list.length + ')');
           ab.type = 'button'; ab.onclick = function () { ctx.sfx('open'); showAlbum(); };
-          row.appendChild(ab); card.appendChild(row);
+          // the talent garden, with the seeds we have
+          var gb = mk('button', 'ng-btn sec ob-gbtn'); gb.type = 'button';
+          gb.appendChild(seedIcon(24)); gb.appendChild(document.createTextNode(save.seeds + ' · Ogród talentów'));
+          if (talentNext()) gb.appendChild(mk('i', '', 'kup!'));   // something can be bought
+          gb.onclick = function () { ctx.sfx('open'); showGarden(); };
+          row.appendChild(gb); row.appendChild(ab); card.appendChild(row);
         }
         build();
       }
@@ -2351,6 +2581,166 @@
         var back = mk('button', 'ng-btn', 'Wróć'); back.type = 'button';
         back.onclick = function () { ctx.sfx('close'); showMenu(); };
         card.appendChild(back);
+      }
+
+      // ---------- the numbers (chips with an icon) ----------
+      // one chip: icon, label, the value (and with b: "a -> b", b in green)
+      function chip(ic, label, a, b) {
+        var c = mk('span', 'ob-chip');
+        c.appendChild(iconCanvas([17, 17], function (c2) { drawIcon(c2, ic, 17, 0); }));
+        c.appendChild(document.createTextNode((label ? label + ' ' : '') + a + (b != null ? ' → ' : '')));
+        if (b != null) c.appendChild(mk('strong', '', b));
+        return c;
+      }
+      function chips(list) { var d = mk('div', 'ob-chips'); list.forEach(function (c) { d.appendChild(c); }); return d; }
+      function fmtStat(k, v) {
+        var F = STATN[k];
+        return F.yes ? (v ? 'tak' : 'nie') : F.x ? '×' + num(v) : F.plus ? '+' + num(v) : num(v) + (F.u || '');
+      }
+      function statLabel(id, k) { return (STAT_AS[id] && STAT_AS[id][k]) || STATN[k].n; }
+      var STAT_ORDER = ['dmg', 'n', 'pierce', 'hits', 'cd', 'rad', 'sc', 'spd', 'dur', 'both'];
+      // a weapon's numbers at level L (all of them), or what changes from level L to L + 1 (from: true)
+      function weaponChips(id, L, from) {
+        var T = W[id], out = [];
+        STAT_ORDER.forEach(function (k) {
+          if (!T[k]) return;
+          if (from) { var a = T[k][L - 1], b = T[k][L]; if (a !== b) out.push(chip(STATN[k].ic, statLabel(id, k), fmtStat(k, a), fmtStat(k, b))); }
+          else out.push(chip(STATN[k].ic, statLabel(id, k), fmtStat(k, T[k][L - 1])));
+        });
+        return out;
+      }
+      // a new weapon: its main numbers at level 1
+      function weaponMain(id) {
+        var T = W[id], out = [];
+        ['dmg', 'n', 'cd', 'rad'].forEach(function (k) { if (T[k] && out.length < 3) out.push(chip(STATN[k].ic, statLabel(id, k), fmtStat(k, T[k][0]))); });
+        return out;
+      }
+      function evoChips(w) {
+        var E = EVO[w];
+        return EVO_SHOW[w].map(function (p) { var v = typeof p[1] === 'function' ? p[1](E) : E[p[1]]; return chip(STATN[p[0]].ic, statLabel(w, p[0]), fmtStat(p[0], v)); });
+      }
+      // a helper: its whole effect at L levels [icon, label, value]
+      function helperFx(id, L) {
+        var mag = R ? R.hero.mag || 1 : 1, kar = R && upLv('karuzela') ? EVO.zoledzie.pick : 0;
+        switch (id) {
+          case 'sila': return ['st_dmg', 'Wszystko', '+' + pct(HELP.sila * L)];
+          case 'budzik': return ['st_cd', 'Przerwy', '−' + pct(HELP.budzik * L)];
+          case 'lapki': return ['lapki', 'Bieg', '+' + pct(HELP.lapki * L)];
+          case 'serce': return ['serce', 'Zdrowie', '+' + HELP.serce * L];
+          case 'magnes': return ['st_pick', 'Zasięg rosy', String(Math.round((PICK + HELP.magnes * L) * mag + kar))];
+          case 'skorka': return ['skorka', 'Ugryzienie', '−' + num(HELP.skorka * L)];
+          case 'jagodki': return ['st_regen', 'Leczenie', num(HELP.jagodki * L) + '/s'];
+        }
+        return null;
+      }
+      // the chips under a card: L = the level we have now
+      function cardChips(id, L) {
+        if (id === 'jagoda') return chips([chip('serce', 'Zdrowie', '+' + BERRY_HP)]);
+        var U = UPS[id];
+        if (U.evo) return chips(evoChips(U.evo));
+        if (U.w) return chips(L ? weaponChips(id, L, true) : weaponMain(id));
+        var a = helperFx(id, L), b = helperFx(id, L + 1);
+        if (!b) return chips([]);
+        return chips([L || id === 'magnes' ? chip(b[0], b[1], a[2], b[2]) : chip(b[0], b[1], b[2])]);
+      }
+
+      // ---------- seeds ----------
+      function seedIcon(size) {
+        var c = iconCanvas([size, size], function (c2) { drawIcon(c2, 'nasionko', size, 0); });
+        c.style.width = c.style.height = size + 'px';
+        return c;
+      }
+      // 1 nasionko, 2 nasionka, 5 nasionek
+      function seedWord(n) { var d = n % 10, h = n % 100; return n === 1 ? 'nasionko' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'nasionka' : 'nasionek'; }
+      function talentPrice(t) { var L = save.tal[t.id] || 0; return L < t.cost.length ? t.cost[L] : 0; }
+      // something in the garden can be bought now
+      function talentNext() { return TALENTS.some(function (t) { var p = talentPrice(t); return p && p <= save.seeds; }); }
+      function talentLevels() { var n = 0; TALENTS.forEach(function (t) { n += save.tal[t.id] || 0; }); return n; }
+      function talentSpent() { var n = 0; TALENTS.forEach(function (t) { for (var i = 0; i < (save.tal[t.id] || 0); i++) n += t.cost[i]; }); return n; }
+      function buyTalent(id) {
+        var t = TB[id], p = t && talentPrice(t);
+        if (!p) return false;
+        if (save.seeds < p) { ctx.sfx('error'); ctx.toast('Brakuje ' + (p - save.seeds) + ' ' + seedWord(p - save.seeds) + '. Zbieraj je w wyprawach!'); return false; }
+        save.seeds -= p; save.tal[id] = (save.tal[id] || 0) + 1;
+        ctx.save(save); ctx.sfx('buy');
+        ctx.sticker('talent');
+        ctx.stat('talents', talentLevels(), 'max');
+        return true;
+      }
+      // "Zwróć nasionka": every talent back to seeds (never stars), so the child can try another set
+      function refundTalents() {
+        var n = talentSpent();
+        if (!n) return 0;
+        save.seeds += n; save.tal = {}; ctx.save(save); ctx.sfx('close');
+        return n;
+      }
+      // the picture of a talent: a flower pot; the plant grows with the level and its flower is the talent's icon
+      function potPaint(c, t, L, w, h) {
+        var k = L / t.cost.length, cx = w / 2, base = h - 20, top = base - 12 - 20 * k, i;
+        c.lineCap = 'round';
+        c.beginPath(); c.moveTo(cx, base); c.quadraticCurveTo(cx - 4, (base + top) / 2, cx, top + 6); c.lineWidth = 5; c.strokeStyle = INK; c.stroke(); c.lineWidth = 2.6; c.strokeStyle = '#4f9a3c'; c.stroke();
+        for (i = 0; i < 1 + Math.round(k * 2); i++) {
+          c.save(); c.translate(cx, base - 6 - i * 8); c.scale(i % 2 ? -1 : 1, 1); ell(c, 7, -2, 7, 3.6, '#74c35a', 1.4, -0.45); c.restore();
+        }
+        // the pot
+        c.beginPath(); c.moveTo(cx - 17, base - 2); c.lineTo(cx + 17, base - 2); c.lineTo(cx + 13, h - 3); c.lineTo(cx - 13, h - 3); c.closePath(); c.fillStyle = '#d9774a'; c.fill(); outline(c, 2);
+        rrPath(c, cx - 20, base - 6, 40, 7, 3); c.fillStyle = '#e8946a'; c.fill(); outline(c, 2);
+        // the flower = the talent's icon (pale before the first level)
+        var s = 1 + 0.3 * k;
+        c.save(); c.translate(cx, top - 6); c.scale(s, s);
+        if (!L) c.globalAlpha = 0.45;
+        ICON[t.ic](c, 0);
+        c.restore();
+      }
+      function showGarden() {
+        state = 'menu';
+        var card = openOverlay(), sure = false;
+        card.classList.add('ob-garden');
+        function build() {
+          card.innerHTML = '';
+          card.appendChild(mk('h2', '', 'Ogród talentów'));
+          var sl = mk('p', 'ob-seedline'); sl.appendChild(seedIcon(30)); sl.appendChild(document.createTextNode('Masz ' + save.seeds + ' ' + seedWord(save.seeds)));
+          card.appendChild(sl);
+          card.appendChild(mk('p', 'mut', 'Nasionka dają robaczki, duże z koroną, boss i każda minuta wyprawy. Talent pomaga w każdej wyprawie.'));
+          var grid = mk('div', 'ob-tal');
+          TALENTS.forEach(function (t) {
+            var L = save.tal[t.id] || 0, max = L >= t.cost.length, p = talentPrice(t), tc = mk('div', 'ob-tc' + (max ? ' max' : ''));
+            var pic = iconCanvas([96, 84], function (c) { potPaint(c, t, L, 96, 84); }); pic.className = 'pic'; tc.appendChild(pic);
+            tc.appendChild(mk('b', '', t.n));
+            var pips = mk('div', 'ob-pips');
+            for (var i = 0; i < t.cost.length; i++) pips.appendChild(mk('i', i < L ? 'on' : ''));
+            tc.appendChild(pips);
+            // the exact effect: now -> after the next level
+            tc.appendChild(mk('div', 'per', t.say));
+            var fx = mk('div', 'fx');
+            if (!L) { fx.appendChild(document.createTextNode('Kup: ')); fx.appendChild(mk('strong', '', t.fx(1, t))); }
+            else if (max) fx.appendChild(document.createTextNode('Masz: ' + t.fx(L, t)));
+            else { fx.appendChild(document.createTextNode('Masz: ' + t.fx(L, t) + ' → ')); fx.appendChild(mk('strong', '', t.fx(L + 1, t))); }
+            tc.appendChild(fx);
+            if (t.cost.length > 1) tc.appendChild(mk('div', 'per', 'Każdy poziom: ' + t.fx(1, t)));
+            var b = mk('button', p > save.seeds ? 'poor' : ''); b.type = 'button';
+            if (max) { b.textContent = 'Gotowe ✔'; b.disabled = true; }
+            else { b.appendChild(document.createTextNode('Kup ')); b.appendChild(iconCanvas([20, 20], function (c) { drawIcon(c, 'nasionko', 20, 0); })); b.appendChild(document.createTextNode(String(p))); }
+            b.onclick = function () { if (buyTalent(t.id)) { sure = false; build(); } };
+            tc.appendChild(b);
+            grid.appendChild(tc);
+          });
+          card.appendChild(grid);
+          var back = mk('button', 'ng-btn', 'Wróć'); back.type = 'button';
+          back.onclick = function () { ctx.sfx('close'); showMenu(); };
+          card.appendChild(back);
+          var spent = talentSpent();
+          if (spent) {
+            var row = mk('div', 'ob-row'), rb = mk('button', 'ng-btn sec', sure ? 'Na pewno? Oddaj talenty za ' + spent + ' ' + seedWord(spent) : 'Zwróć nasionka'); rb.type = 'button';
+            rb.onclick = function () {
+              if (!sure) { sure = true; ctx.sfx('tap'); build(); return; }
+              var n = refundTalents(); sure = false; ctx.toast('Wróciło ' + n + ' ' + seedWord(n) + '. Wybierz talenty jeszcze raz!'); build();
+            };
+            row.appendChild(rb); card.appendChild(row);
+            card.appendChild(mk('p', 'mut', 'Talenty można oddać: wrócą wszystkie nasionka.'));
+          }
+        }
+        build();
       }
 
       function start() {
@@ -2435,7 +2825,8 @@
           if (E) nm.insertBefore(mk('i', 'gold', 'SUPER!'), nm.firstChild);
           else if (id !== 'jagoda') nm.appendChild(mk('i', L ? '' : 'new', L ? 'poziom ' + (L + 1) : 'nowe'));
           tx.appendChild(nm);
-          tx.appendChild(mk('span', '', id === 'jagoda' ? 'Przywraca trochę zdrowia' : U.w ? U.say[E ? 0 : L] : U.say));
+          tx.appendChild(mk('span', 'say', id === 'jagoda' ? 'Przywraca trochę zdrowia' : U.w ? U.say[E ? 0 : L] : U.say));
+          tx.appendChild(cardChips(id, L));   // the numbers: what changes from this level to the next
           // hints, so the pairs can be found: weapon -> its helper, helper -> the weapons we have that it grows
           if (E) tx.appendChild(hint('', [U.evo, E.need], ' +'));
           else if (U && U.w && EVO[id]) tx.appendChild(hint('łączy się z:', [EVO[id].need]));
@@ -2459,23 +2850,49 @@
         else { state = 'run'; R.inv = Math.max(R.inv, 0.5); if (R.dashQ) { R.dashQ = false; dashUp(); } }
       }
 
+      // the pause screen's numbers: every weapon now, the helpers together, the trait in this run, the talents
+      function pauseStats() {
+        var box = mk('div', 'ob-stats');
+        var sub2 = '';
+        function row(ic, title, sub, list, cls) {
+          var r = mk('div', 'ob-st' + (cls ? ' ' + cls : '')), cv2 = iconCanvas([30, 30], function (c) { drawIcon(c, ic, 30, 0); });
+          cv2.className = 'big'; r.appendChild(cv2);
+          var d = mk('div'), h = mk('b', '', title); if (sub) h.appendChild(mk('small', '', sub));
+          d.appendChild(h); if (cls === 'wide' && sub2) d.appendChild(mk('div', 'sub2', sub2));
+          d.appendChild(chips(list)); r.appendChild(d); box.appendChild(r);
+          return r;
+        }
+        R.order.forEach(function (id) {
+          var U = UPS[id];
+          if (U.evo) row(id, U.n, 'super!', evoChips(U.evo), 'gold');
+          else if (U.w) row(id, U.n, 'poziom ' + upLv(id), weaponChips(id, upLv(id)));
+        });
+        // everything together (helpers, talents and the hero)
+        var all = [chip('serce', 'Zdrowie', Math.ceil(R.hp) + ' / ' + R.maxHp), chip('lapki', 'Bieg', String(Math.round(R.spd))),
+          chip('st_dmg', 'Obrażenia', '×' + num(R.dmgMul)), chip('st_cd', 'Częstość', '×' + num(1 / R.cdMul)), chip('st_pick', 'Zasięg rosy', String(Math.round(R.pick)))];
+        if (R.armor) all.push(chip('skorka', 'Ugryzienie', '−' + num(R.armor)));
+        if (R.regen) all.push(chip('st_regen', 'Leczenie', num(R.regen) + '/s'));
+        var helpers = R.order.filter(function (id) { return !UPS[id].w; }).map(function (id) { return UPS[id].n + ' ' + R.ups[id]; });
+        var sub2 = helpers.join(', ');
+        row('sila', 'Razem', '', all, 'wide');
+        var T = TRAITS[R.tr], tl = [chip('tr_' + R.tr, T.cnt + ':', R.tr === 'zycia' ? (R.lifeUsed ? '1 / 1' : '0 / 1') : String(R.trN))];
+        if (R.tr === 'kopacz') tl.push(chip('st_n', 'Wpadło:', String(R.trC)));
+        row('tr_' + R.tr, T.n, T.num(R.hero), tl);
+        var tal = TALENTS.filter(function (t) { return talLv(t.id); });
+        if (tal.length) row('nasionko', 'Talenty', 'z ogrodu', tal.map(function (t) { return chip(t.ic, t.n, t.fx(talLv(t.id), t)); }));
+        return box;
+      }
       function openPause() {
         if (state !== 'run') return;
         state = 'pause'; joy.on = false; keys = {};
         var card = openOverlay();
+        card.classList.add('ob-pause');
         card.appendChild(mk('h2', '', 'Przerwa'));
-        var T = TRAITS[R.tr], tp = mk('p', 'ob-trait');   // the hero's trait
-        tp.appendChild(iconCanvas([30, 30], function (c) { drawIcon(c, 'tr_' + R.tr, 30, 0); }));
-        tp.appendChild(document.createTextNode(T.n + ': ' + T.say));
-        card.appendChild(tp);
-        var have = mk('div', 'ob-have');
-        R.order.forEach(function (id) {
-          var sp = mk('span');
-          sp.appendChild(iconCanvas([28, 28], function (c) { drawIcon(c, id, 28, 0); }));
-          sp.appendChild(document.createTextNode(UPS[id].n + (UPS[id].evo ? ' ✨' : ' ' + R.ups[id])));
-          have.appendChild(sp);
-        });
-        card.appendChild(have);
+        var go = mk('button', 'ng-btn', 'Graj dalej'); go.type = 'button';   // first, so a long list never hides it
+        go.onclick = function () { closeOverlay(); state = 'run'; };
+        card.appendChild(go);
+        card.appendChild(mk('p', 'ob-sec', 'Statystyki'));
+        card.appendChild(pauseStats());
         // the super-weapon pairs of the weapons we have: weapon (level/5) + helper = super-weapon
         var pairs = R.order.filter(function (id) { return EVO[id]; });
         if (pairs.length) {
@@ -2491,9 +2908,6 @@
           });
           card.appendChild(pb);
         }
-        var go = mk('button', 'ng-btn', 'Graj dalej'); go.type = 'button';
-        go.onclick = function () { closeOverlay(); state = 'run'; };
-        card.appendChild(go);
         var row = mk('div', 'ob-row'), end = mk('button', 'ng-btn sec', 'Zakończ wyprawę'); end.type = 'button';
         end.onclick = function () { closeOverlay(); state = 'down'; R.endT = 9; };
         row.appendChild(end); card.appendChild(row);
@@ -2509,8 +2923,13 @@
         if (!save.best[a.id] || sec > save.best[a.id]) save.best[a.id] = sec;
         if (R.won) save.won[a.id] = true;
         if (ex > (save.long[a.id] || 0)) save.long[a.id] = ex;
+        // seeds: the ones picked up and not saved yet, and at the very end one per full minute
+        var ds = R.seeds - R.sc; R.sc = R.seeds;
+        if (final) { R.seedsEnd = Math.min(SEED.minMax, Math.floor(R.t / 60)) * SEED.min; ds += R.seedsEnd; }
+        if (ds > 0) save.seeds += ds;
         albumMerge();
         ctx.save(save);
+        if (ds > 0) ctx.stat('seeds', ds);
         var dk = R.kills - R.kc; R.kc = R.kills;
         if (dk > 0) ctx.stat('bugs', dk);
         ctx.stat('best', sec, 'max');
@@ -2568,6 +2987,9 @@
           lines.push(ex > prevLong ? 'Nowy rekord!' : 'Rekord tutaj: +' + fmtT(save.long[a.id] || 0));
         } else lines.push('Czas: ' + fmtT(R.t) + ' · poziom ' + R.lvl);
         lines.push('Przegonione robaczki: ' + R.kills);
+        var got = R.seeds + R.seedsEnd;
+        lines.push({ text: 'Nasionka: +' + got + ' (masz ' + save.seeds + ')', icon: function () { return seedIcon(26); } });
+        if (talentNext()) lines.push({ text: 'W Ogrodzie talentów możesz coś kupić!', muted: true });
         if (R.firstWin && ARENAS[idx + 1]) lines.push('Nowa kraina: ' + ARENAS[idx + 1].name + '!');
         R.fresh.forEach(function (h) { lines.push('Nowy obrońca: ' + h.name + '!'); });
         if (!won) lines.push({ text: R.t >= RUN_T ? 'Boss był już blisko ucieczki. Jeszcze raz!' : 'Do bossa zabrakło ' + fmtT(RUN_T - R.t) + '.', muted: true });
@@ -2674,7 +3096,16 @@
           }
           return { hero: R.hero.id, trait: T, n: R.trN, caught: R.trC, gauge: traitGauge(), shell: R.shell, dash: R.dash, lifeUsed: R.lifeUsed, cheek: R.cheekN };
         },
-        album: function () { return save.album; }, albumList: function () { return albumList(); }
+        album: function () { return save.album; }, albumList: function () { return albumList(); },
+        // seeds: { run: picked up in this run, end: the minute seeds it would get now, bank: save.seeds }
+        seeds: function () { return { run: R ? R.seeds : 0, end: R ? Math.min(SEED.minMax, Math.floor(R.t / 60)) * SEED.min : 0, bank: save.seeds, tal: save.tal }; },
+        garden: function () { closeOverlay(); closePanel(); showGarden(); }, buy: buyTalent, refund: refundTalents,
+        // set a talent's level in the save (the next run uses it); give seeds
+        tal: function (id, lvl) { if (!TB[id]) return false; lvl = clamp(lvl | 0, 0, TB[id].cost.length); if (lvl) save.tal[id] = lvl; else delete save.tal[id]; ctx.save(save); return true; },
+        addSeeds: function (n) { save.seeds = Math.max(0, save.seeds + (n | 0)); ctx.save(save); return save.seeds; },
+        pause: openPause, talents: function () { return TALENTS; },
+        // show these cards on the open card screen (screenshots of the numbers)
+        cards: function (ids) { if (state !== 'choose' || !ids || !ids.length) return false; opts = ids.slice(0, 3); fillChoice(); return true; }
       };
 
       return {

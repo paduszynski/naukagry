@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Gry za gwiazdki</title>
-<meta name="version" content="2.56">
+<meta name="version" content="2.57">
 <meta name="description" content="Gry dla dzieci za gwiazdki zdobyte w Matmie, Angielskim i Polskim.">
 <meta name="theme-color" content="#3f86d8">
 <link rel="manifest" href="manifest.webmanifest">
@@ -158,7 +158,7 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
 <div id="hub">
   <div class="wrap hub-top">
     <div class="title-row">
-      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.56">2.56</span></h1>
+      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.57">2.57</span></h1>
       <span class="snd" id="snd-hub"></span>
     </div>
     <div class="wallet" id="wallet" aria-live="polite">
@@ -375,7 +375,7 @@ GAMES.forEach(function (g) { g.pic = HUB_TILES.art(g.id, g.sec) || g.pic; g.bg =
       getStat: function (key) { return NG.meta.getStat(g.id, key); },
       sticker: function (id) { NG.meta.sticker(g.id, id, gameToast); },
       medals: function () { return NG.meta.medals(g.id); },
-      // panel({ title, big, lines: [..], price, button, onPlay, secondary: [{label, onClick}], closable })
+      // panel({ title, big, lines: [text | { text, muted, icon() }], price, button, onPlay, secondary: [{label, onClick}], closable })
       // Shows a start/end card over the stage. With `price`, the main button charges that many stars first.
       // Returns { close() }.
       panel: function (o) {
@@ -390,7 +390,15 @@ GAMES.forEach(function (g) { g.pic = HUB_TILES.art(g.id, g.sec) || g.pic; g.bg =
           if (o.big) { var bg = document.createElement('div'); bg.className = 'big'; bg.textContent = o.big; card.appendChild(bg); }
           if (o.title) { var h = document.createElement('h2'); h.textContent = o.title; card.appendChild(h); }
           if (o.medals) card.appendChild(medalRow(g.id, typeof o.medals === 'string' ? o.medals : null));
-          (o.lines || []).forEach(function (l) { var pp = document.createElement('p'); if (typeof l === 'object') { pp.textContent = l.text; if (l.muted) pp.className = 'muted'; } else pp.textContent = l; card.appendChild(pp); });
+          // a line: text, or { text, muted, icon: function () { return a small element shown before the text } }
+          (o.lines || []).forEach(function (l) {
+            var pp = document.createElement('p');
+            if (typeof l === 'object') {
+              pp.textContent = l.text; if (l.muted) pp.className = 'muted';
+              if (l.icon) { var ic = l.icon(); ic.style.cssText += ';display:inline-block;vertical-align:middle;margin-right:4px'; pp.insertBefore(ic, pp.firstChild); }
+            } else pp.textContent = l;
+            card.appendChild(pp);
+          });
           if (o.button !== false) {
             var b = document.createElement('button');
             b.type = 'button'; b.className = 'ng-btn';
