@@ -1572,7 +1572,7 @@
   // (the old fixed window, heart picture, plant and rug). Built-ins are sized from the layout exactly as before
   // and sit on their old spots until the child moves them (x/y null = automatic spot).
   // L: 0 flat on the floor, 1 on the wall, 2 standing (sorted with the pets by depth); at: where it may stand.
-  var DECO_MAX = 40, DECO_LW = 2.2;
+  var DECO_MAX = 80, DECO_LW = 2.2;
   var DECO_REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function decoWin(g, ww, night) {
     var wh = ww * 1.05, wx = -ww / 2, wy = -(wh + 8);
