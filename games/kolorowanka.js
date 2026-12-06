@@ -6,7 +6,8 @@
  * shading, waves), draw with the brush (mirror: off / 2 / 4 copies), put stamps; eraser, undo, pinch zoom.
  *
  * Content: picture packs (PACKS), each picture 40 ★ once (a few are free), procedural mandalas (seeded, so a
- * gallery entry rebuilds them from the id) and "Obrazek dnia", a new free mandala every day.
+ * gallery entry rebuilds them from the id), fractals (FRACTALS, built from rules) and "Obrazek dnia", a new free
+ * mandala every day (every 3rd day a fractal in new colours).
  * Modes: free coloring; "Numery" (color by number: every region of the new packs has a reference colour,
  * `Q(key, path)`; optional tiny sums instead of numbers); "Połącz kropki" (pictures with `dots`: connect the
  * numbers, then color); "Rysuj" (blank pages for drawing and stamps). "Gotowe" puts the picture into the
@@ -1293,6 +1294,184 @@
     PICS.push({ id: m[0], name: m[1], pack: 'mandale', md: true, free: i === 0, build: function () { return mandalaItems(4099 + i * 7919, m[2]); } });
   });
 
+  // ---------- fractals: the same shape again and again, smaller each time. Only a few levels, so the smallest
+  // field is still about 30 units across (a fingertip on a phone). Every builder takes colour keys c (KEYS),
+  // c[0] first; "Obrazek dnia" on fractal days shifts the other keys, so the same shape gets new colours. ----------
+  function poly(a) { var o = []; a.forEach(function (p) { o.push(p[0], p[1]); }); return P(o); }
+  function mid(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+  function pad(p, u, v, i, j) { return [p[0] + u[0] * i + v[0] * j, p[1] + u[1] * i + v[1] * j]; }
+  function sector(cx, cy, r, a0, a1) { var p = polar(cx, cy, r, a0), q = polar(cx, cy, r, a1); return 'M' + cx + ' ' + cy + 'L' + f(p[0]) + ' ' + f(p[1]) + 'A' + r + ' ' + r + ' 0 0 1 ' + f(q[0]) + ' ' + f(q[1]) + 'Z'; }
+  // Sierpiński: every triangle has a hole in the middle and three smaller triangles around it (3 levels)
+  function fSie(c) {
+    var out = [Q(c[0], P([0, 0, 200, 0, 0, 400])), Q(c[0], P([200, 0, 400, 0, 400, 400])), A('spin', L(rays(54, 62, 38, 52, 10)), Q('y', ci(54, 62, 28)))];
+    function sie(t, l, r, d, pos, g) {
+      if (!d) { g.push(Q(c[4 + pos], poly([t, l, r]))); return; }
+      var tl = mid(t, l, 0.5), tr = mid(t, r, 0.5), lr = mid(l, r, 0.5);
+      g.push(Q(c[4 - d], poly([tl, tr, lr])));
+      sie(t, tl, tr, d - 1, 0, g); sie(tl, l, lr, d - 1, 1, g); sie(tr, lr, r, d - 1, 2, g);
+    }
+    var T = [200, 0], Lb = [0, 400], Rb = [400, 400], tl = mid(T, Lb, 0.5), tr = mid(T, Rb, 0.5), lr = mid(Lb, Rb, 0.5);
+    out.push(Q(c[1], poly([tl, tr, lr])));
+    [[T, tl, tr], [tl, Lb, lr], [tr, lr, Rb]].forEach(function (s) { var g = []; sie(s[0], s[1], s[2], 2, 0, g); out.push(A('pulse', g)); });
+    return out;
+  }
+  // Sierpiński carpet: a square of 9, the middle one is a hole; the 8 around it are carpets again (as pinwheels)
+  function fDyw(c) {
+    var u = 400 / 9, out = [], holes = [];
+    for (var by = 0; by < 3; by++) for (var bx = 0; bx < 3; bx++) {
+      if (bx === 1 && by === 1) continue;
+      var x = bx * 3 * u, y = by * 3 * u;
+      out.push(Q(c[1], rc(x, y, 2 * u, u)), Q(c[2], rc(x + 2 * u, y, u, 2 * u)), Q(c[3], rc(x + u, y + 2 * u, 2 * u, u)), Q(c[4], rc(x, y + u, u, 2 * u)));
+      holes.push(Q(c[5], rc(x + u, y + u, u, u)));
+    }
+    var h = Math.PI / 2;
+    return out.concat(A('twinkle', holes), [Q(c[0], rc(3 * u, 3 * u, 3 * u, 3 * u))],
+      A('spin', [0, 1, 2, 3].map(function (i) { return Q(i % 2 ? c[6] : c[5], sector(200, 200, 54, i * h, i * h + h)); })));
+  }
+  // Koch snowflake, 2 levels, cut along its own triangle grid: no field is smaller than a diamond of two triangles
+  function fKoc(c) {
+    var R = 198, a = R * Math.sqrt(3) / 9, O = [200, 200], fl = [], hex = [];
+    function at(r, deg) { return polar(200, 200, r, deg * Math.PI / 180); }
+    for (var k = 0; k < 6; k++) {
+      var phi = -90 + 60 * k, lb = at(3 * a, phi - 30), rb = at(3 * a, phi + 30), tp = at(R, phi);
+      var u = mid(lb, rb, 1 / 3), v = mid(lb, tp, 1 / 3);
+      u = [u[0] - lb[0], u[1] - lb[1]]; v = [v[0] - lb[0], v[1] - lb[1]];
+      var p01 = pad(lb, u, v, 0, 1), p11 = pad(lb, u, v, 1, 1), p02 = pad(lb, u, v, 0, 2), p21 = pad(lb, u, v, 2, 1), p12 = pad(lb, u, v, 1, 2);
+      var X = [p01[0] + p02[0] - p11[0], p01[1] + p02[1] - p11[1]], Y = [p21[0] + p12[0] - p11[0], p21[1] + p12[1] - p11[1]];
+      var w1 = mid(O, lb, 1 / 3), w2 = mid(O, rb, 1 / 3), w3 = mid(O, rb, 2 / 3), w4 = mid(O, lb, 2 / 3);
+      hex.push(w1);
+      fl.push(Q(c[2], poly([w1, w2, w3, w4])), Q(c[3], poly([w4, w3, rb, lb])),
+        Q(c[4], poly([lb, pad(lb, u, v, 3, 0), p21, p11, p01])), Q(c[5], poly([p11, p12, pad(lb, u, v, 0, 3), p02])),
+        Q(c[6], poly([p01, p11, p02, X])), Q(c[6], poly([p11, p21, Y, p12])));
+    }
+    return [Q(c[0], rc(0, 0, 400, 400)), A('twinkle', [[34, 34], [366, 34], [366, 366], [34, 366]].map(function (p) { return Q(c[6], ci(p[0], p[1], 20)); })),
+      A('spinr', Q(c[1], poly(hex)), fl)];
+  }
+  // Pythagoras tree: on every square a roof, on both sides of the roof a smaller square (3 levels), apples on top
+  function fPit(c) {
+    var houses = [], leaves = [], fruit = [];
+    function go(p0, p1, d) {
+      var n = [p1[1] - p0[1], p0[0] - p1[0]], p2 = [p1[0] + n[0], p1[1] + n[1]], p3 = [p0[0] + n[0], p0[1] + n[1]], s = Math.hypot(n[0], n[1]);
+      if (d === 3) {
+        leaves.push(Q(c[4], poly([p0, p1, p2, p3])));
+        fruit.push(Q(c[5], ci(f((p2[0] + p3[0]) / 2 + n[0] * 0.51), f((p2[1] + p3[1]) / 2 + n[1] * 0.51), f(s * 0.55))));
+        return;
+      }
+      var ap = [(p2[0] + p3[0]) / 2 + n[0] / 2, (p2[1] + p3[1]) / 2 + n[1] / 2];
+      houses.push(Q(c[1 + d], poly([p0, p1, p2, ap, p3])));
+      go(p3, ap, d + 1); go(ap, p2, d + 1);
+    }
+    go([155, 382], [245, 382], 0);
+    return [Q(c[0], rc(0, 0, 400, 400)), A('spin', L(rays(58, 56, 36, 50, 10)), Q('y', ci(58, 56, 27))), A('drift', Q('w', cloud(270, 82, 100))),
+      Q(c[6], 'M0 366Q200 340 400 366V400H0Z'), A('sway', houses, leaves, fruit)];
+  }
+  // Heighway dragon: fold a strip of paper in half 5 times and open it; every piece of the strip is a field
+  function fSmo(c) {
+    var x = 0, y = 0, dx = 1, dy = 0, cs = [], i, n = 32;
+    for (i = 1; i <= n; i++) {
+      cs.push([x + dx / 2, y + dy / 2]);
+      x += dx; y += dy;
+      var t = dx;
+      if ((((i & -i) << 1) & i) !== 0) { dx = -dy; dy = t; } else { dx = dy; dy = -t; }
+    }
+    var b = [1e9, 1e9, -1e9, -1e9], h = 0.5;
+    cs.forEach(function (p) { b = [Math.min(b[0], p[0] - h), Math.min(b[1], p[1] - h), Math.max(b[2], p[0] + h), Math.max(b[3], p[1] + h)]; });
+    var k = Math.min(380 / (b[2] - b[0]), 380 / (b[3] - b[1])), ox = 200 - (b[0] + b[2]) / 2 * k, oy = 200 - (b[1] + b[3]) / 2 * k, s = k / 2;
+    var body = cs.map(function (p, j) { var x = ox + p[0] * k, y = oy + p[1] * k; return Q(c[1 + Math.floor(j * 5 / n)], P([x - s, y, x, y - s, x + s, y, x, y + s])); });
+    // a head where the strip starts, looking away from the body
+    var h0 = [ox + cs[0][0] * k, oy + cs[0][1] * k], dir = [cs[0][0] - cs[1][0], cs[0][1] - cs[1][1]], hx = h0[0] + dir[0] * k * 1.1, hy = h0[1] + dir[1] * k * 1.1;
+    var head = [Q(c[1], ci(f(hx), f(hy), f(s * 1.25)))].concat(eye(f(hx + dir[0] * s * 0.5 - dir[1] * s * 0.45), f(hy + dir[1] * s * 0.5 + dir[0] * s * 0.45), 5));
+    return [Q(c[0], rc(0, 0, 400, 400)), A('drift', Q('w', cloud(16, 120, 96)), Q('w', cloud(290, 330, 96))), A('fly', head, body)];
+  }
+  // H-tree: at both ends of every bar a bar across it, half as long every second level (4 levels), lamps at the 16 ends
+  function fHdr(c) {
+    var out = [Q(c[0], rc(0, 0, 200, 200)), Q(c[5], rc(200, 0, 200, 200)), Q(c[5], rc(0, 200, 200, 200)), Q(c[0], rc(200, 200, 200, 200))], lamps = [[], [], [], []];
+    var lv = [[[200, 200]]], T = [38, 36, 34, 32], len = [216, 216, 108, 108];
+    for (var d = 0; d < 4; d++) {
+      var nx = [], hor = d % 2 === 0;
+      lv[d].forEach(function (p) {
+        var l = len[d], t = T[d];
+        out.push(Q(c[1 + d], hor ? rc(f(p[0] - l / 2), f(p[1] - t / 2), l, t, t / 2) : rc(f(p[0] - t / 2), f(p[1] - l / 2), t, l, t / 2)));
+        nx.push(hor ? [p[0] - l / 2, p[1]] : [p[0], p[1] - l / 2], hor ? [p[0] + l / 2, p[1]] : [p[0], p[1] + l / 2]);
+      });
+      lv.push(nx);
+    }
+    lv[4].forEach(function (p, i) { lamps[(p[0] > 200 ? 1 : 0) + (p[1] > 200 ? 2 : 0)].push(Q(c[6 + i % 2], ci(f(p[0]), f(p[1]), 17))); });
+    return out.concat(lamps.map(function (g) { return A('twinkle', g); }));
+  }
+  // circles in circles: every circle holds two half-size circles, turned a quarter each level (3 levels)
+  function fKol(c) {
+    var g = [];
+    function arc(r, sw, x, y) { return 'A' + f(r) + ' ' + f(r) + ' 0 0 ' + sw + ' ' + f(x) + ' ' + f(y); }
+    function go(cx, cy, r, side, d) {
+      if (d === 3) { g.push(Q(c[7], ci(cx, cy, r))); return; }
+      var h = r / 2;
+      if (side) {
+        g.push(Q(c[1 + d * 2], 'M' + f(cx - r) + ' ' + cy + arc(r, 1, cx + r, cy) + arc(h, 0, cx, cy) + arc(h, 0, cx - r, cy) + 'Z'),
+          Q(c[2 + d * 2], 'M' + f(cx - r) + ' ' + cy + arc(r, 0, cx + r, cy) + arc(h, 1, cx, cy) + arc(h, 1, cx - r, cy) + 'Z'));
+        go(cx - h, cy, h, 0, d + 1); go(cx + h, cy, h, 0, d + 1);
+      } else {
+        g.push(Q(c[1 + d * 2], 'M' + cx + ' ' + f(cy - r) + arc(r, 0, cx, cy + r) + arc(h, 1, cx, cy) + arc(h, 1, cx, cy - r) + 'Z'),
+          Q(c[2 + d * 2], 'M' + cx + ' ' + f(cy - r) + arc(r, 1, cx, cy + r) + arc(h, 0, cx, cy) + arc(h, 0, cx, cy - r) + 'Z'));
+        go(cx, cy - h, h, 1, d + 1); go(cx, cy + h, h, 1, d + 1);
+      }
+    }
+    go(200, 200, 200, 1, 0);
+    return [Q(c[0], 'M0 0H200A200 200 0 0 0 0 200Z'), Q(c[0], 'M400 0V200A200 200 0 0 0 200 0Z'), Q(c[0], 'M400 400H200A200 200 0 0 0 400 200Z'), Q(c[0], 'M0 400V200A200 200 0 0 0 200 400Z'),
+      A('spin', g)];
+  }
+  // a whirl: every square holds a smaller square, turned a little (5 levels); the corners make four spiral arms
+  function fWir(c) {
+    var sq = [[0, 0], [400, 0], [400, 400], [0, 400]], out = [];
+    for (var d = 0; d < 5; d++) {
+      var nx = sq.map(function (p, i) { return mid(p, sq[(i + 1) % 4], 0.2); });
+      for (var i = 0; i < 4; i++) out.push(Q(c[1 + i], poly([nx[i], sq[(i + 1) % 4], nx[(i + 1) % 4]])));
+      sq = nx;
+    }
+    var t = Math.PI * 2 / 3;
+    return out.concat([Q(c[0], poly(sq))], A('spin', [0, 1, 2].map(function (i) { return Q(c[5 + i], sector(200, 200, 56, i * t - Math.PI / 2, i * t + t - Math.PI / 2)); })));
+  }
+  // a flower of flowers: six small flowers sit on the tips of the big one
+  function fKwf(c) {
+    var out = [Q(c[0], rc(0, 0, 400, 400))], big = [];
+    for (var i = 0; i < 6; i++) {
+      var a = -Math.PI / 2 + i * Math.PI / 3, l0 = polar(200, 200, 112, a + Math.PI / 6), l1 = polar(200, 200, 194, a + Math.PI / 6);
+      out.push(Q(c[1], leaf(l0[0], l0[1], l1[0], l1[1], 24)));
+      var p0 = polar(200, 200, 30, a), p1 = polar(200, 200, 120, a);
+      big.push(Q(c[2], leaf(p0[0], p0[1], p1[0], p1[1], 31)));
+    }
+    out.push(A('pulse', big, Q(c[3], ci(200, 200, 42))));
+    for (i = 0; i < 6; i++) {
+      var q = polar(200, 200, 142, -Math.PI / 2 + i * Math.PI / 3);
+      out.push(A('spin', Q(c[4], flower(f(q[0]), f(q[1]), 16, 55, 5)), Q(c[5], ci(f(q[0]), f(q[1]), 16))));
+    }
+    return out;
+  }
+  // Vicsek: a cross of five squares, every square a cross again (2 levels)
+  function fVic(c) {
+    var u = 42, cells = [], plus = [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]];
+    plus.forEach(function (B) {
+      plus.forEach(function (C) {
+        var mid1 = B[0] === 1 && B[1] === 1, mid2 = C[0] === 1 && C[1] === 1;
+        cells.push(Q(c[mid1 ? (mid2 ? 1 : 2) : (mid2 ? 3 : 4)], rc(11 + (B[0] * 3 + C[0]) * u, 11 + (B[1] * 3 + C[1]) * u, u, u)));
+      });
+    });
+    return [Q(c[0], rc(0, 0, 400, 400)), A('twinkle', [[34, 34], [366, 34], [366, 366], [34, 366]].map(function (p) { return Q(c[5], ci(p[0], p[1], 30)); })), A('spin', cells)];
+  }
+  // id, name, builder, colour keys (c[0], c[1], ...)
+  var FRACTALS = [['fsie', 'Trójkąt Sierpińskiego', fSie, 'sbtwryo'], ['fkoc', 'Płatek Kocha', fKoc, 'nwsbtvl'], ['fpit', 'Drzewo Pitagorasa', fPit, 'sBuGgrd'],
+    ['fsmo', 'Smok', fSmo, 'sGgyor'], ['fdyw', 'Dywan Sierpińskiego', fDyw, 'nrybGwk'], ['fkol', 'Koła w kołach', fKol, 'nbsmkoyt'],
+    ['fhdr', 'H-drzewo', fHdr, 'lnbtgsyr'], ['fwir', 'Wir kwadratów', fWir, 'wrybGkyt'], ['fkwf', 'Kwiat fraktalny', fKwf, 'lGkovy'], ['fvic', 'Krzyż Vicseka', fVic, 'cmkvsy']];
+  // shift > 0 turns the keys after c[0] round (never back to the original order)
+  function fractalItems(i, shift) {
+    var fr = FRACTALS[i], k = fr[3].split(''), c = [k[0]], m = k.length - 1, sh = shift ? 1 + (shift - 1) % (m - 1) : 0;
+    for (var j = 1; j <= m; j++) c.push(k[1 + (j - 1 + sh) % m]);
+    return fr[2](c);
+  }
+  FRACTALS.forEach(function (fr, i) {
+    PICS.push({ id: fr[0], name: fr[1], pack: 'fraktale', fr: true, free: i === 0, build: function () { return fractalItems(i, 0); } });
+  });
+
   // ---------- "Rysuj": pages for drawing (free, never finished by colouring alone) ----------
   var DRAW = [
     { id: 'rk1', name: 'Czysta kartka', build: function () { return [Q('w', rc(0, 0, 400, 400))]; } },
@@ -1326,6 +1505,7 @@
     { id: 'slodkie', name: 'Słodkości', fresh: true },
     { id: 'kropki', name: 'Połącz kropki', fresh: true },
     { id: 'mandale', name: 'Mandale', fresh: true },
+    { id: 'fraktale', name: 'Fraktale', fresh: true },
     { id: 'zwierzeta', name: 'Zwierzęta', ids: 'jez kot mot sow din pie zol bie wie lew pin slo zab psz osm kur jed akw' },
     { id: 'pojazdy', name: 'Pojazdy', ids: 'aut poc sml bln sta rak tra lat' },
     { id: 'dom', name: 'Dom i ogród', ids: 'dom ogr kwi zam grz jab owo lod tor bal cho dyn' }
@@ -1337,10 +1517,18 @@
   PB.jez.free = PB.kot.free = true;   // the two free pictures from the start
   PACKS.forEach(function (pk) { if (pk.ids) pk.ids.split(' ').forEach(function (id) { PB[id].pack = pk.id; }); });
   function packPics(id) { return PICS.filter(function (p) { return p.pack === id; }); }
-  // "Obrazek dnia": a mandala from the date (id dzYYYYMMDD), free on its day; gallery copies rebuild from the id
+  // "Obrazek dnia": a mandala from the date (id dzYYYYMMDD), free on its day; gallery copies rebuild from the id.
+  // Every 3rd day it is a fractal in new colours instead (id dfYYYYMMDD), so the older dz days never change.
+  function dayNum(y, m, d) { return Math.round(Date.UTC(+y, m - 1, +d) / 864e5); }
+  function dayId(day) { var d = day.split('-'); return (dayNum(d[0], d[1], d[2]) % 3 ? 'dz' : 'df') + day.replace(/-/g, ''); }
   function picById(id) {
     if (PB[id]) return PB[id];
     if (/^dz\d{8}$/.test(id)) return (PB[id] = { id: id, name: 'Obrazek dnia', daily: true, md: true, build: function () { return mandalaItems(hashStr(id)); } });
+    if (/^df\d{8}$/.test(id)) {
+      // fractal days take the fractals in turn, in new colours each round
+      var k = Math.floor(dayNum(id.slice(2, 6), id.slice(6, 8), id.slice(8)) / 3), n = FRACTALS.length;
+      return (PB[id] = { id: id, name: 'Obrazek dnia', daily: true, fr: true, build: function () { return fractalItems(k % n, 1 + Math.floor(k / n)); } });
+    }
     return null;
   }
   function items(p) {
@@ -1818,7 +2006,8 @@
       { id: 'k6', stat: 'dots', at: 6, tier: 2, text: '6 obrazków z kropek' },
       { id: 'd3', stat: 'daily', at: 3, tier: 1, text: '3 obrazki dnia' },
       { id: 'd14', stat: 'daily', at: 14, tier: 3, text: '14 obrazków dnia' },
-      { id: 'r5', stat: 'draw', at: 5, tier: 1, text: '5 rysunków' }
+      { id: 'r5', stat: 'draw', at: 5, tier: 1, text: '5 rysunków' },
+      { id: 'fr', stat: 'frac', at: FRACTALS.length, tier: 3, text: 'Wszystkie fraktale' }
     ],
     quests: [
       { id: 'pic', stat: 'done', n: [1, 2], text: 'Pokoloruj {n} {obrazek} w Kolorowance', forms: ['obrazek', 'obrazki', 'obrazków'] },
@@ -1842,7 +2031,7 @@
       { id: 'draw', emoji: '🎨', name: 'Mój rysunek' },
       { id: 'pack', emoji: '📦', name: 'Cała paczka' }
     ],
-    _test: { PICS: PICS, DRAW: DRAW, PACKS: PACKS, items: items, nRegions: nRegions, encStroke: encStroke, decStroke: decStroke, encStamp: encStamp, decStamp: decStamp, codeChar: codeChar, decode: decode, picById: picById, mandalaItems: mandalaItems },
+    _test: { PICS: PICS, DRAW: DRAW, PACKS: PACKS, items: items, nRegions: nRegions, encStroke: encStroke, decStroke: decStroke, encStamp: encStamp, decStamp: decStamp, codeChar: codeChar, decode: decode, picById: picById, mandalaItems: mandalaItems, FRACTALS: FRACTALS, fractalItems: fractalItems, dayId: dayId, raster: raster },
 
     mount: function (el, ctx) {
       var state = ctx.load({ own: [], work: {}, gal: [], fin: {} });
@@ -1857,9 +2046,9 @@
         state.cnt = {};
         state.gal.forEach(function (g) { if (state.fin[g.p] && typeof g.c === 'string') state.cnt[g.p] = g.c; });
       }
-      var TODAY = today(), DAYID = 'dz' + TODAY.replace(/-/g, ''), dayPic = picById(DAYID);
+      var TODAY = today(), DAYID = dayId(TODAY), dayPic = picById(DAYID);
       // the work on an older "Obrazek dnia" is dropped (its gallery copies stay)
-      ['work', 'num'].forEach(function (k) { Object.keys(state[k]).forEach(function (id) { if (/^dz\d{8}$/.test(id) && id !== DAYID) delete state[k][id]; }); });
+      ['work', 'num'].forEach(function (k) { Object.keys(state[k]).forEach(function (id) { if (/^d[zf]\d{8}$/.test(id) && id !== DAYID) delete state[k][id]; }); });
       var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       var root = document.createElement('div');
@@ -1932,6 +2121,11 @@
         var list = packPics(p.pack);
         if (list.length && list.every(finished)) ctx.sticker('pack');
       }
+      // medal for colouring every fractal (free colouring or Numery)
+      function fracStat(p) {
+        if (p.pack !== 'fraktale') return;
+        ctx.stat('frac', packPics('fraktale').filter(function (q) { return state.fin[q.id] || state.nd[q.id]; }).length, 'max');
+      }
       function btnEl(cls, html, fn) { var b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html; if (fn) b.onclick = fn; return b; }
       function div(cls, parent) { var d = document.createElement('div'); d.className = cls; if (parent) parent.appendChild(d); return d; }
 
@@ -1962,7 +2156,7 @@
       }
       function dayBanner(inner, mode) {
         var p = dayPic, w = mode === 'num' ? { c: numOf(p), s: [], t: [] } : workOf(p), done = state.dd === TODAY;
-        var b = btnEl('kol-day', svgHTML(p, w.c, w.s, 'aria-hidden="true"', null, w.t) + '<div class="kol-dt"><b>Obrazek dnia</b><span' + (done ? ' class="ok">✓ Dziś już gotowy. Jutro nowy!' : '>Nowa mandala co dzień, za darmo.') + '</span></div><i>' + ICON.next + '</i>',
+        var b = btnEl('kol-day', svgHTML(p, w.c, w.s, 'aria-hidden="true"', null, w.t) + '<div class="kol-dt"><b>Obrazek dnia</b><span' + (done ? ' class="ok">✓ Dziś już gotowy. Jutro nowy!' : (p.fr ? '>Dziś fraktal, za darmo.' : '>Nowa mandala co dzień, za darmo.')) + '</span></div><i>' + ICON.next + '</i>',
           function () { ctx.sfx('open'); if (mode === 'num') openEditor(p, { mode: 'num' }); else openEditor(p); });
         b.setAttribute('data-pic', p.id);
         inner.appendChild(b);
@@ -2064,7 +2258,7 @@
         ctx.sfx('tap');
         showPanel({
           title: p.name,
-          lines: [p.dots ? 'Połącz kropki i pokoloruj ten obrazek.' : 'Kup ten obrazek do kolorowania.', { text: 'Będzie twój na zawsze' + (hasRef(p) ? ', też w Numerach.' : '.'), muted: true }],
+          lines: [p.dots ? 'Połącz kropki i pokoloruj ten obrazek.' : p.fr ? 'Fraktal: ten sam kształt powtarza się, coraz mniejszy.' : 'Kup ten obrazek do kolorowania.', { text: 'Będzie twój na zawsze' + (hasRef(p) ? ', też w Numerach.' : '.'), muted: true }],
           price: PRICE, button: 'Kup', note: 'obrazek ' + p.name,
           onPlay: function () {
             panel = null;
@@ -2775,6 +2969,7 @@
         ctx.sticker('num');
         if (state.opt.math) ctx.sticker('math');
         markDaily(p);
+        fracStat(p);
         persist();
         var lines = ['Obrazek ożył i jest w galerii.'];
         if (dropped) lines.push({ text: 'Najstarszy obrazek zrobił miejsce (galeria mieści ' + MAXGAL + ').', muted: true });
@@ -2826,6 +3021,7 @@
           ctx.sticker('first');
           markDaily(ed.p);
           checkPack(ed.p);
+          fracStat(ed.p);
           persist();
           lines = ['Obrazek ożył i jest w galerii.'];
           if (dropped) lines.push({ text: 'Najstarszy obrazek zrobił miejsce (galeria mieści ' + MAXGAL + ').', muted: true });
@@ -2889,7 +3085,7 @@
       showMenu('pics');
       showPanel({
         title: 'Kolorowanka', medals: true,
-        lines: ['Wybierz obrazek. Dotknij pole, żeby je pomalować.', { text: 'Obrazek dnia jest za darmo, inne po ' + PRICE + ' ★ (kupiony zostaje na zawsze). Nowe: Numery, kropki, mandale, pieczątki i lustro!', muted: true }],
+        lines: ['Wybierz obrazek. Dotknij pole, żeby je pomalować.', { text: 'Obrazek dnia jest za darmo, inne po ' + PRICE + ' ★ (kupiony zostaje na zawsze). Nowe: fraktale!', muted: true }],
         button: 'Zaczynamy', onPlay: function () { panel = null; }
       });
 
