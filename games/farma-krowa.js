@@ -131,55 +131,167 @@
   function ink(g, w) { g.lineWidth = w || 2.5; g.strokeStyle = INK; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
   function ell(g, x, y, rx, ry, rot, fill, w) { g.beginPath(); g.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); if (fill) { g.fillStyle = fill; g.fill(); } if (w !== 0) ink(g, w); }
   function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-  // the cow, side view facing right, feet at 0,0: ~180 wide (tail -76 .. muzzle 102), ~124 tall
+  // the cow, side view facing right, feet at 0,0: ~170 wide (tail tuft -70 .. muzzle 100), ~128 tall, udder at x -14.
+  // Drawn like the Zwierzątko pets (NG.petArt): one thick ink silhouette (body + neck + head + muzzle) under the fills,
+  // legs = an ink stroke under a colour stroke, far legs darker, the pets' eye with a highlight, blush and a small smile.
   // o: { graze 0..1 (head down), tail (phase), chew, blink, udder 0..1, happy }
+  var COW = { WHITE: '#fffdf8', FAR: '#ddd7ce', SHADE: '#f1ebe0', SPOT: '#3b3f58', FARSPOT: '#30344a', PINK: '#f6b5bd', PINK2: '#ec97a3',
+    HOOF: '#5a4640', HORN: '#f6e7c1', BELL: '#f2c94c', STRAP: '#e2533f' };
+  // the body: a rounded barrel (a superellipse) with a soft dip in the back and a little sag in the belly
+  function cowBody(g) {
+    var cx = -6, cy = -62, rx = 56, ry = 30, n = 2.6, N = 48;
+    for (var i = 0; i <= N; i++) {
+      var a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      var x = cx + rx * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), 2 / n), y = cy + ry * (s < 0 ? -1 : 1) * Math.pow(Math.abs(s), 2 / n);
+      var u = clamp((x - cx + rx) / (2 * rx), 0, 1);
+      if (s < 0) y += 3.2 * Math.pow(Math.sin(Math.PI * (u * 0.9 + 0.05)), 2) * -s;   // the back dips a little between hips and shoulders
+      else y += 2.6 * Math.sin(Math.PI * u) * s;                                     // the belly hangs a little
+      if (i) g.lineTo(x, y); else g.moveTo(x, y);
+    }
+    g.closePath();
+  }
+  // where the head is: graze 0 = up, 1 = muzzle in the grass; the head swings down along an arc, the neck follows
+  function cowPose(gr) {
+    var e = gr * gr * (3 - 2 * gr);
+    return { nx: 30 + 4 * e, ny: -72 + 4 * e, hx: 70 + 6 * e + Math.sin(Math.PI * e) * 10, hy: -98 + 68 * e, rot: 0.08 + e * 1.07, ear: e * 0.75 };   // the ears stay sideways as the head turns down
+  }
+  // the neck from the shoulders (nx, ny) to the head (hx, hy): its top line leaves the back smoothly (tangent at the
+  // withers), the throat line runs down into the chest; wound like the body so the union fills without holes
+  function cowNeck(g, P) {
+    var dx = P.hx - P.nx, dy = P.hy - P.ny, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, px = -uy, py = ux, r1 = 18, r2 = 13.5;
+    var tx = P.hx - px * r2, ty = P.hy - py * r2;
+    g.moveTo(4, -87.5); g.bezierCurveTo(46, -90, tx - ux * 14, ty - uy * 14, tx, ty);
+    g.lineTo(P.hx + px * r2, P.hy + py * r2);
+    g.quadraticCurveTo((P.nx + P.hx) / 2 + px * (r1 + r2) * 0.47, (P.ny + P.hy) / 2 + py * (r1 + r2) * 0.47, P.nx + px * r1, P.ny + py * r1);
+    g.closePath();
+  }
+  // the head in its own frame (centre 0,0, facing right): the skull and the muzzle
+  function cowSkull(g) { g.moveTo(19, 0); g.ellipse(0, 0, 19, 16.5, 0.22, 0, Math.PI * 2); }
+  function cowMuzzle(g, ch) { g.moveTo(30, 10 + ch * 0.4); g.ellipse(17, 10 + ch * 0.4, 13, 10.5, 0.12, 0, Math.PI * 2); }
+  // a leaf-shaped ear pointing back (its own frame: base at 0,0, tip at 0,-h); only the outer edge is inked
+  function cowEar(g, x, y, ang, w, h, col, inner) {
+    g.save(); g.translate(x, y); g.rotate(ang);
+    function leaf(k) { g.beginPath(); g.moveTo(-w / 2 * k, 2); g.bezierCurveTo(-w * 0.62 * k, -h * 0.35, -w * 0.18 * k, -h * 0.92, 0, -h * k); g.bezierCurveTo(w * 0.18 * k, -h * 0.92, w * 0.62 * k, -h * 0.35, w / 2 * k, 2); }
+    leaf(1); g.fillStyle = col; g.fill(); ink(g, 2.2);
+    g.save(); g.translate(0, -h * 0.2); leaf(0.6); g.fillStyle = inner; g.fill(); g.restore();
+    g.restore();
+  }
+  // a small stubby horn growing up from x,y, its round tip curving forward
+  function cowHorn(g, x, y, col) {
+    g.beginPath(); g.moveTo(x - 4.4, y + 2.5); g.quadraticCurveTo(x - 4.6, y - 6, x + 1, y - 9.6); g.quadraticCurveTo(x + 3.8, y - 10.8, x + 3.4, y - 7.4); g.quadraticCurveTo(x + 2, y - 3, x + 4.4, y + 2); g.closePath();
+    g.fillStyle = col; g.fill(); ink(g, 2.2);
+  }
+  // a pet-style leg with a hoof: an ink stroke under a colour stroke, bowed by bend (a hind leg's hock bows backwards)
+  function cowLeg(g, x0, y0, x1, bend, col, lift) {
+    var w = 13, y1 = -7 - (lift || 0), mx = (x0 + x1) / 2 + bend, my = (y0 + y1) / 2;
+    g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(mx, my, x1, y1);
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = w + 4.2; g.strokeStyle = INK; g.stroke(); g.lineWidth = w; g.strokeStyle = col; g.stroke();
+    // the hoof: a little rounded block, slightly wider at the ground
+    var hy = -(lift || 0), hw = w / 2 + 1;
+    g.beginPath(); g.moveTo(x1 - hw, hy - 9); g.lineTo(x1 + hw, hy - 9); g.quadraticCurveTo(x1 + hw + 1.6, hy - 2, x1 + hw + 1.2, hy);
+    g.lineTo(x1 - hw - 0.6, hy); g.quadraticCurveTo(x1 - hw - 1, hy - 2, x1 - hw, hy - 9); g.closePath();
+    g.fillStyle = col === COW.WHITE ? COW.HOOF : '#4a3934'; g.fill(); ink(g, 2.4);
+    g.beginPath(); g.moveTo(x1 - hw + 2.5, hy - 6.5); g.lineTo(x1 - hw + 2.5, hy - 3); g.lineWidth = 1.6; g.strokeStyle = 'rgba(255,255,255,.35)'; g.stroke();
+  }
+  function cowSpot(g, x, y, r, a) {
+    // a soft blob: three overlapping circles
+    g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2);
+    var x2 = x + Math.cos(a) * r * 0.8, y2 = y + Math.sin(a) * r * 0.55, x3 = x - Math.cos(a + 0.7) * r * 0.75, y3 = y - Math.sin(a + 0.7) * r * 0.5;
+    g.moveTo(x2 + r * 0.72, y2); g.arc(x2, y2, r * 0.72, 0, Math.PI * 2);
+    g.moveTo(x3 + r * 0.6, y3); g.arc(x3, y3, r * 0.6, 0, Math.PI * 2);
+  }
   function drawCow(g, o) {
     o = o || {};
-    var gr = o.graze || 0, tl = o.tail || 0, ch = o.chew || 0, ud = o.udder == null ? 0.4 : o.udder;
-    var WHITE = '#fffdf8', SPOT = '#3b3f58', PINK = '#f4b3b8', HOOF = '#4a3b35';
-    var rot = gr * 0.55, dyo = gr * 34, c0 = Math.cos(rot), s0 = Math.sin(rot);
-    function H(x, y) { var dx = x - 52, dy = y + 86; return [52 + dx * c0 - dy * s0, -86 + dx * s0 + dy * c0 + dyo]; }
-    function leg(x, col) {
-      rr(g, x - 6.5, -54, 13, 50, 5); g.fillStyle = col; g.fill(); ink(g, 2.5);
-      rr(g, x - 7, -10, 14, 10, 3); g.fillStyle = HOOF; g.fill(); ink(g, 2);
-    }
-    // far legs, tail
-    leg(-28, '#e4dfd6'); leg(50, '#e4dfd6');
-    var tx = -72 + Math.sin(tl) * 7, ty = -44;
-    g.beginPath(); g.moveTo(-58, -86); g.quadraticCurveTo(-74, -72, tx, ty); g.lineWidth = 6.5; g.strokeStyle = INK; g.lineCap = 'round'; g.stroke(); g.lineWidth = 3; g.strokeStyle = WHITE; g.stroke();
-    ell(g, tx, ty + 5, 5, 8.5, Math.sin(tl) * 0.3, SPOT, 2);
-    // neck (the head lowers while grazing)
-    var a = H(58, -106), b = H(66, -72);
-    g.beginPath(); g.moveTo(26, -94); g.lineTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(42, -48); g.closePath(); g.fillStyle = WHITE; g.fill(); ink(g);
-    // near legs, body with spots, udder
-    leg(-44, WHITE); leg(34, WHITE);
-    function body() { g.beginPath(); g.moveTo(-62, -78); g.quadraticCurveTo(-64, -98, -40, -97); g.lineTo(34, -97); g.quadraticCurveTo(56, -97, 56, -76); g.lineTo(56, -54); g.quadraticCurveTo(54, -38, 36, -38); g.lineTo(-42, -38); g.quadraticCurveTo(-64, -38, -64, -58); g.closePath(); }
-    body(); g.fillStyle = WHITE; g.fill();
-    g.save(); body(); g.clip();
-    g.fillStyle = SPOT;
-    [[-32, -84, 17, 11, 0.2], [8, -60, 14, 10, -0.3], [40, -88, 11, 8, 0.4], [-54, -50, 10, 9, 0], [-6, -94, 9, 5, 0]].forEach(function (s) { g.beginPath(); g.ellipse(s[0], s[1], s[2], s[3], s[4], 0, 7); g.fill(); });
+    var gr = o.graze || 0, tl = o.tail || 0, ch = o.chew || 0, ud = o.udder == null ? 0.4 : o.udder, C = COW;
+    var P = cowPose(gr);
+    function HT() { g.translate(P.hx, P.hy); g.rotate(P.rot); g.scale(1.12, 1.12); }
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    // far legs (darker, a step behind)
+    cowLeg(g, -26, -44, -27, -5, C.FAR, 1); cowLeg(g, 40, -44, 41, 1.5, C.FAR, 1);
+    // the tail hangs from the rump and swings; a dark tuft at the end
+    var sw = Math.sin(tl), bx = -55, by = -82, tx = -66 + sw * 7, ty = -40 + Math.abs(sw) * 1.5;
+    g.beginPath(); g.moveTo(bx, by); g.bezierCurveTo(-66, -80, -70 + sw * 2, -61, tx, ty);
+    g.lineWidth = 8.2; g.strokeStyle = INK; g.stroke(); g.lineWidth = 4; g.strokeStyle = C.WHITE; g.stroke();
+    g.save(); g.translate(tx, ty); g.rotate(sw * 0.25 - 0.08);
+    g.beginPath(); g.moveTo(-4.5, -3); g.bezierCurveTo(-8, 4, -6, 10, -3, 13.5); g.quadraticCurveTo(-1, 11, 0, 14.5); g.quadraticCurveTo(1.6, 11, 3.6, 13.5); g.bezierCurveTo(7, 9, 7, 3, 4.5, -3); g.quadraticCurveTo(0, -6, -4.5, -3); g.closePath();
+    g.fillStyle = C.SPOT; g.fill(); ink(g, 2.2);
     g.restore();
-    body(); ink(g);
-    var ur = 6 + 4 * ud;
-    ell(g, -14, -36, 13, ur * 0.8, 0, PINK, 2.2);
-    [-21, -14, -7].forEach(function (x) { g.beginPath(); g.moveTo(x, -36 + ur * 0.6); g.lineTo(x, -36 + ur * 0.6 + 5); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.6; g.strokeStyle = PINK; g.stroke(); });
-    // a bell on the neck
-    var bx = (42 + b[0]) / 2, by = (-48 + b[1]) / 2 + 4;
-    g.beginPath(); g.moveTo(bx - 7, by - 8); g.quadraticCurveTo(bx, by - 4, bx + 8, by - 9); ink(g, 2);
-    g.beginPath(); g.moveTo(bx - 6, by + 5); g.quadraticCurveTo(bx - 6, by - 6, bx, by - 6); g.quadraticCurveTo(bx + 6, by - 6, bx + 6, by + 5); g.closePath(); g.fillStyle = '#f2c94c'; g.fill(); ink(g, 2);
-    // head
-    g.save(); g.translate(0, dyo); g.translate(52, -86); g.rotate(rot); g.translate(-52, 86);
-    ell(g, 58, -108, 11, 5.5, -0.5, WHITE, 2.2); ell(g, 59, -108, 6, 2.6, -0.5, PINK, 0);
-    g.beginPath(); g.moveTo(66, -112); g.quadraticCurveTo(62, -122, 68, -126); g.quadraticCurveTo(70, -118, 72, -113); g.closePath(); g.fillStyle = '#f6e7c1'; g.fill(); ink(g, 2);
-    function head() { g.beginPath(); g.ellipse(76, -96, 17, 20, -0.55, 0, 7); }
-    head(); g.fillStyle = WHITE; g.fill();
-    g.save(); head(); g.clip(); g.fillStyle = SPOT; g.beginPath(); g.ellipse(68, -108, 9, 8, 0.3, 0, 7); g.fill(); g.restore();
-    head(); ink(g);
-    ell(g, 90, -79 + ch, 13, 10, -0.45, PINK, 2.5);
-    g.fillStyle = INK; [[94, -82], [88, -76]].forEach(function (n) { g.beginPath(); g.ellipse(n[0], n[1] + ch, 1.8, 2.6, -0.4, 0, 7); g.fill(); });
-    if (o.blink) { g.beginPath(); g.moveTo(77, -99); g.quadraticCurveTo(80, -97, 83, -99); ink(g, 1.8); }
-    else { g.beginPath(); g.arc(80, -99, 3, 0, 7); g.fillStyle = INK; g.fill(); g.beginPath(); g.arc(81, -100, 1, 0, 7); g.fillStyle = '#fff'; g.fill(); }
-    if (o.happy) { g.fillStyle = 'rgba(240,110,130,.5)'; g.beginPath(); g.arc(76, -88, 3.2, 0, 7); g.fill(); }
+    // behind the head: the far ear and the far horn
+    g.save(); HT();
+    cowEar(g, -6, -9.5, -1.12 - P.ear, 10, 17, C.FARSPOT, '#d68f9a');
+    cowHorn(g, 6, -15, '#e3cf9f');
+    cowHorn(g, -1, -14.5, C.HORN);
+    g.restore();
+    // the udder, attached under the belly (the body covers its top)
+    var ur = 5.5 + 4 * ud;
+    g.beginPath(); g.ellipse(-14, -34, 13, ur + 2, 0, 0, Math.PI * 2); g.fillStyle = C.PINK; g.fill(); ink(g, 2.4);
+    [-21, -14, -7].forEach(function (x, i) {
+      var t0 = -34 + ur + 0.5 - (i === 1 ? 0 : 1);
+      g.beginPath(); g.moveTo(x, t0 - 2); g.lineTo(x, t0 + 5); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); g.lineWidth = 3; g.strokeStyle = C.PINK; g.stroke();
+    });
+    g.beginPath(); g.ellipse(-14, -34, 11.5, ur + 0.8, 0, 0.15, Math.PI - 0.15); g.fillStyle = C.PINK; g.fill();
+    // near legs
+    cowLeg(g, -38, -44, -39, -6, C.WHITE, 0); cowLeg(g, 28, -44, 29, 1.5, C.WHITE, 0);
+    // one silhouette: stroke the union of body + neck + head + muzzle thick, then fill the parts
+    g.beginPath(); cowBody(g); cowNeck(g, P);
+    g.save(); HT(); cowSkull(g); cowMuzzle(g, ch); g.restore();
+    g.lineWidth = 4.6; g.strokeStyle = INK; g.stroke();
+    g.beginPath(); cowBody(g); cowNeck(g, P); g.fillStyle = C.WHITE; g.fill();
+    // a soft shade under the belly and black spots, clipped to the body and the neck
+    g.save(); g.beginPath(); cowBody(g); cowNeck(g, P); g.clip();
+    g.beginPath(); g.ellipse(-4, -26, 60, 14, 0, 0, Math.PI * 2); g.fillStyle = C.SHADE; g.fill();
+    // the haunch and the shoulder, like the pets' haunch line
+    g.beginPath(); g.arc(-37, -42, 16, Math.PI * 1.12, Math.PI * 1.62); g.moveTo(22, -58); g.quadraticCurveTo(33, -56, 35, -42);
+    g.strokeStyle = 'rgba(29,47,111,.25)'; g.lineWidth = 1.6; g.stroke();
+    g.beginPath();
+    cowSpot(g, -30, -82, 14, 0.4); cowSpot(g, 6, -54, 10.5, -0.6); cowSpot(g, 34, -90, 9, 0.9); cowSpot(g, -58, -50, 9, 0.2); cowSpot(g, -6, -96, 6.5, 0);
+    g.fillStyle = C.SPOT; g.fill();
+    g.restore();
+    // the collar around the neck, the bell hangs straight down from its lower side
+    var dx = P.hx - P.nx, dy = P.hy - P.ny, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, px = -uy, py = ux, f = 0.58;
+    var cx = P.nx + dx * f, cy = P.ny + dy * f, cr = 18 + (13.5 - 18) * f + 1.2;
+    g.beginPath(); g.moveTo(cx - px * cr - ux * 2.6, cy - py * cr - uy * 2.6); g.quadraticCurveTo(cx - ux * 6, cy - uy * 6, cx + px * cr - ux * 2.6, cy + py * cr - uy * 2.6);
+    g.lineTo(cx + px * cr + ux * 2.6, cy + py * cr + uy * 2.6); g.quadraticCurveTo(cx, cy, cx - px * cr + ux * 2.6, cy - py * cr + uy * 2.6); g.closePath();
+    g.fillStyle = C.STRAP; g.fill(); ink(g, 2);
+    var bx2 = cx + px * (cr - 1), by2 = cy + py * (cr - 1);
+    g.save(); g.translate(bx2, by2); g.rotate(Math.sin(tl * 1.7) * 0.18);
+    g.beginPath(); g.arc(0, 2.5, 2.6, 0, Math.PI * 2); ink(g, 2);
+    g.beginPath(); g.moveTo(-5.5, 15); g.quadraticCurveTo(-6, 5, 0, 4.5); g.quadraticCurveTo(6, 5, 5.5, 15); g.quadraticCurveTo(0, 16.5, -5.5, 15); g.closePath();
+    g.fillStyle = C.BELL; g.fill(); ink(g, 2.2);
+    g.beginPath(); g.arc(0, 16.4, 1.8, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
+    g.beginPath(); g.moveTo(-2.6, 7.5); g.quadraticCurveTo(-3.3, 10, -3, 12.5); g.lineWidth = 1.4; g.strokeStyle = 'rgba(255,255,255,.7)'; g.stroke();
+    g.restore();
+    // the head
+    g.save(); HT();
+    g.beginPath(); cowSkull(g); g.fillStyle = C.WHITE; g.fill();
+    g.save(); g.beginPath(); cowSkull(g); g.clip();
+    g.beginPath(); g.ellipse(-12, -3, 11, 14, 0.3, 0, Math.PI * 2); g.fillStyle = C.SPOT; g.fill();
+    g.restore();
+    // forelock: a fluffy tuft between the horns (only its outer edge is inked)
+    g.beginPath(); g.moveTo(-3, -14); g.quadraticCurveTo(-2, -20, 2.5, -18.5); g.quadraticCurveTo(5.5, -21.5, 8, -17.5); g.quadraticCurveTo(11.5, -17.5, 10.5, -12.5);
+    g.fillStyle = C.WHITE; g.fill(); ink(g, 2);
+    // the near ear, sticking out sideways and back
+    cowEar(g, -7, -5.5, -1.45 - P.ear, 11, 19, C.SPOT, C.PINK);
+    // the pink muzzle with nostrils and a little smile
+    g.beginPath(); cowMuzzle(g, ch); g.fillStyle = C.PINK; g.fill();
+    g.beginPath(); g.ellipse(17, 10 + ch * 0.4, 13, 10.5, 0.12, Math.PI * 0.62, Math.PI * 1.5); ink(g, 2);
+    g.fillStyle = C.PINK2; g.beginPath(); g.ellipse(18, 15.5 + ch * 0.4, 8, 3, 0.12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = INK;
+    g.beginPath(); g.ellipse(24.5, 6 + ch * 0.4, 2, 3, 0.35, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(28.8, 7.6 + ch * 0.4, 1.1, 2, 0.35, 0, Math.PI * 2); g.fill();
+    var my = 14.5 + ch;
+    if (o.happy) { g.beginPath(); g.moveTo(16, my - 1); g.quadraticCurveTo(20.5, my + 4.5, 25, my - 1); ink(g, 1.8); }
+    else { g.beginPath(); g.moveTo(17, my - 0.4); g.quadraticCurveTo(20.5, my + 2.4, 24, my - 0.4); ink(g, 1.7); }
+    // blush, eye with a highlight
+    g.beginPath(); g.arc(-1, 5.5, 3.7, 0, Math.PI * 2); g.fillStyle = 'rgba(255,120,140,' + (o.happy ? 0.6 : 0.38) + ')'; g.fill();
+    var ex = 5, ey = -3.5, er = 4.3;
+    if (o.happy && !o.blink) { g.beginPath(); g.moveTo(ex - er * 0.95, ey + er * 0.35); g.quadraticCurveTo(ex, ey - er * 1.25, ex + er * 0.95, ey + er * 0.35); ink(g, 2.4); }
+    else if (o.blink) { g.beginPath(); g.moveTo(ex - er * 0.95, ey); g.quadraticCurveTo(ex, ey + er * 0.6, ex + er * 0.95, ey); ink(g, 2.4); }
+    else {
+      g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
+      g.beginPath(); g.arc(ex + er * 0.3, ey - er * 0.35, er * 0.36, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+      g.beginPath(); g.arc(ex - er * 0.32, ey + er * 0.35, er * 0.15, 0, Math.PI * 2); g.fill();
+    }
     g.restore();
   }
   // a haystack holding n of cap, base centre at 0,0, ~120 wide
@@ -318,7 +430,7 @@
       var gy0 = cowY + 44 * kk, gy1 = H - 10 * kk;
       var by = clamp(sky + (H - sky) * 0.74, gy0 + 30 * kk, H - 40 * kk);
       L = { W: W, H: H, sky: sky, k: kk, portrait: portrait, sx: sx, sw: sw, fx0: fx0, fx1: fx1, cowX: cowX, cowY: cowY, stackX: stackX, stackY: stackY,
-        gauge: { x: cowX - 112 * kk, y: cowY - 18 * kk }, pailX: cowX - 14 * kk, pailY: cowY + 10 * kk,
+        gauge: { x: cowX - 112 * kk, y: cowY - 18 * kk }, pailX: cowX - 14 * kk, pailY: cowY + 16 * kk,
         grass: { x0: fx0 + 6 * kk, x1: fx1 - (portrait ? 46 : 70) * kk, y0: gy0, y1: gy1 }, by: by, blen: sw + 44 * kk };
       L.signX = sx - L.blen / 2 - (portrait ? 34 : 44) * kk; L.signY = by - 22 * kk;   // the sign stands clear of the bridge's end
       // the jug stands left of the cow, on a phone right of her (the haystack is on the left there)
@@ -449,7 +561,7 @@
         if (milk && milk.hold && !env.reduced) {
           [-21, -14, -7].forEach(function (x, i) {
             if (Math.sin(pt / 60 + i * 2) < -0.2) return;
-            g.beginPath(); g.moveTo(L.cowX + x * kk, L.cowY - 22 * kk); g.lineTo(L.pailX + (x + 14) * 0.4 * kk, L.pailY - 18 * kk);
+            g.beginPath(); g.moveTo(L.cowX + x * kk, L.cowY - 21 * kk); g.lineTo(L.pailX + (x + 14) * 0.4 * kk, L.pailY - 18 * kk);
             g.lineCap = 'round'; g.lineWidth = 4.6 * kk; g.strokeStyle = '#9fb7d6'; g.stroke(); g.lineWidth = 2.6 * kk; g.strokeStyle = '#fffefa'; g.stroke();
           });
         }
@@ -457,11 +569,11 @@
         // the jug with the frame (while milking)
         if (milk) drawGauge(g, pt);
         else if (c.m > 0) {
-          var bob2 = env.reduced ? 0 : Math.sin(t * 2.4) * 3 * kk, hx = L.cowX + 70 * kk, hy = L.cowY - 150 * kk + bob2;
+          var bob2 = env.reduced ? 0 : Math.sin(t * 2.4) * 3 * kk, hx = L.cowX + 76 * kk, hy = L.cowY - 160 * kk + bob2;
           bubble(g, hx, hy, 22 * kk, function (g2) { g2.scale(kk * 0.8, kk * 0.8); drawMilk(g2); });
           badge(hx + 26 * kk, hy - 18 * kk, String(c.m), '#2a8a56');
         } else if (!F.hay) {
-          var hx2 = L.cowX + 70 * kk, hy2 = L.cowY - 150 * kk;
+          var hx2 = L.cowX + 76 * kk, hy2 = L.cowY - 160 * kk;
           bubble(g, hx2, hy2, 20 * kk, function (g2) { g2.translate(0, 9 * kk); g2.scale(kk * 0.3, kk * 0.3); drawStack(g2, 4, 6); });
         }
       } else {
@@ -575,7 +687,7 @@
         var c = F.cow;
         cow.hop = 0; cow.happy = 1.5; cow.want = 0; env.sfx('moo');
         var msg = c.m ? 'Przytrzymaj mnie!' : !F.hay ? 'Jestem głodna: daj siana!' : 'Mleko za ' + env.hours(Math.max(60000, c.t + MILK_EVERY - now));
-        env.labels.push({ x: L.cowX + 30 * kk, y: L.cowY - 140 * kk, text: c.name + ': ' + msg, life: 1.8 });
+        env.labels.push({ x: L.cowX + 30 * kk, y: L.cowY - 148 * kk, text: c.name + ': ' + msg, life: 1.8 });
         return true;
       }
       if (Math.abs(x - L.stackX) < 60 * kk && y > L.stackY - 110 * kk && y < L.stackY + 10 * kk) {
