@@ -849,8 +849,9 @@
 
   // ---------- nasionka (seeds): the game's own money, never stars and never bought with stars ----------
   // drop: the chance per ordinary bug (a seed on the meadow), elite: seeds from a crowned bug, boss: from the boss,
-  // min: seeds per full minute of the run at its end (also when the hero has to rest), minMax: at most that many per run
-  var SEED = { drop: 0.003, elite: 3, boss: 10, min: 1, minMax: 8 };
+  // min: seeds per full minute of the run at its end (also when the hero has to rest), minMax: at most that many per run,
+  // maxed: seeds for a level when every card is at its top already (instead of the old healing berry card)
+  var SEED = { drop: 0.003, elite: 3, boss: 10, min: 1, minMax: 8, maxed: 2 };
   // Ogród talentów: permanent upgrades bought with seeds (save.tal = { '<id>': level }); cost[i] = the price of level i + 1.
   // say: what it does; per: the effect of one level; ic: its picture (ICON); fx(L): what L levels give (a short number)
   var TALENTS = [
@@ -1435,7 +1436,7 @@
       // seeds that fly to the hero only to show them (already counted)
       function seedBurst(x, y, n) {
         for (var i = 0; i < n; i++) { var a = i * TAU / n; R.drops.push({ k: 'seed', deco: true, x: x + Math.cos(a) * 26, y: y + Math.sin(a) * 20, t: 0, pull: true, sp: -200 - i * 25 }); }
-        fx({ k: 'text', x: x, y: y - 50, d: 1.6, s: '+' + n + ' nasionek', col: '#8a5a1e' });
+        fx({ k: 'text', x: x, y: y - 50, d: 1.6, s: '+' + n + ' ' + seedWord(n), col: '#8a5a1e' });
       }
       // the run's own album counts (saved in commit)
       function albumAdd(e) {
@@ -3099,6 +3100,13 @@
       var choiceBox = null, rerollBtn = null;
       function openChoice() {
         var why = R.why = R.pending.shift();
+        // every card is at its top: a level gives SEED.maxed seeds at once, no card to pick (a gift keeps the berry card)
+        if (why === 'lvl' && !evoReady().length && !drawPool().length) {
+          R.seeds += SEED.maxed;
+          seedBurst(R.x, R.y - 26, SEED.maxed); sfx('coin');   // a bit higher: Lis's "Zryw!" shows at R.y - 50
+          if (R.tr === 'zryw' && R.pending.indexOf('lvl') < 0) dashUp();   // Zryw: after the last level, as after a card
+          return;   // state stays 'run'; the next frame opens what is still pending
+        }
         state = 'choose'; joy.on = false; keys = {};
         ctx.sfx(why === 'gift' ? 'win' : 'star');
         var card = openOverlay();
