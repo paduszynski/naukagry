@@ -10,7 +10,15 @@
  *   for every super-weapon the hero carries (up to BOSS_EVO_MAX), so a strong build still has a fight
  *   (about 20-60 s in simulated runs).
  * A run lasts 5 minutes: three big bugs with a crown on the way (ELITE_AT; they leave a present = a free card),
- * then the boss of the land (mole / boar / toad). Beating the boss wins the land and opens the next one.
+ * then the boss of the land (mole / boar / toad / giant caterpillar / scorpion). Beating the boss wins the land and
+ *   opens the next one (Łąka, Las, Nad stawem, Ogródek, Pustynia).
+ * Ogródek (2.64): garden beds, crates and fences stand on the ground (OBST, made per square of the ground, never at the
+ *   start, open paths between them); the hero and walking bugs go round them, flying bugs and all shots fly over.
+ *   Boss Wielka Gąsienica: a head with body segments that follow its path (hitting any part hurts it); it rears up and
+ *   lunges (a red lane) or spits sticky silk (slows the hero, SILK).
+ * Pustynia (2.64): antlions dig sand funnels (FUNNEL) that slow the hero and pull it to the middle (never more than
+ *   DRIFT of its own speed, so walking out always works; chasing the antlion away fills the funnel). Boss Skorpion:
+ *   a tail strike at a red ring (it follows the hero, then stops: SCORP) and a dig under the sand.
  * Heroes (hedgehog, fennec, rabbit, turtle, squirrel, fox, badger, hamster, cat) differ in health, speed, the first
  *   weapon and a trait (TRAITS, one short line with an icon on the hero card, a badge next to "Poziom" in a run):
  *   Kolczasty (hurt: a ring of SPIKES), Zwinny (DODGE of the hits), Szczęściarz (LUCK: more berries, magnets, presents),
@@ -71,8 +79,10 @@
  *   fire = make it work now), seeds() ({ run, end, bank, tal }), garden(), buy(id), refund(), tal(id, lvl) (set a talent),
  *   addSeeds(n), pause(), cards(ids) (show these cards on the open card screen), start(hero, arena, crown),
  *   crowns() ({ best, sel, rec }), crownPick(arena, n) (the menu toggle, locks included), setCrowns(arena, n),
- *   hazard() (a crown-3 twist next to the hero), bossLog() (how often each new boss attack happened),
- *   crownLand(id, m) (set CROWN_LAND while tuning).
+ *   hazard() (a crown-3 twist next to the hero, the sandstorm at once), bossLog() (how often each new boss attack
+ *   happened), crownLand(id, m) (set CROWN_LAND while tuning), obstAt(x, y, r) (a garden thing there?), obst() (the
+ *   garden things around the hero), obstSalt(n) (another garden), funnels(), dig(dx, dy) (an antlion digs a funnel
+ *   next to the hero), storm() (the sandstorm now or null), arenaTune(i, o) / bossTune(k, o) (tuning only).
  * World units: 1 unit = S css px; S is picked so that every screen shows about the same area of the meadow.
  */
 (function () {
@@ -115,8 +125,10 @@
   var CROWN0 = { rate: 1, hp: 1, hurt: 1, t2: 0, t3: 0, elite: [], bossHp: 1, boss: 0, bossSpd: 1, bossWait: 1, twist: false, seeds: 0, tint: 0 };
   // the lands are not equally hard (kite bot without talents: Łąka ~98%, Las ~65%, Nad stawem ~74% won), so a crown
   // pushes each land by its own share: rate, hp and hurt above 1 and t2 / t3 are multiplied by CROWN_LAND (keep each
-  // crown's numbers at least those of the crown before, so the menu line never goes down; balance is in the README)
-  var CROWN_LAND = { laka: [3.4, 1.8, 1.28], las: [0.4, 0.38, 0.35], staw: [0.35, 0.35, 0.3] };
+  // crown's numbers at least those of the crown before, so the menu line never goes down; balance is in the README).
+  // Ogródek and Pustynia are hard already without a crown, so there a crown is mostly the stronger boss, its new
+  // attack, the extra crowned bug and the twist
+  var CROWN_LAND = { laka: [3.4, 1.8, 1.28], las: [0.4, 0.38, 0.35], staw: [0.35, 0.35, 0.3], ogrod: [0.05, 0.12, 0.15], pustynia: [0.05, 0.05, 0.1] };
   // the numbers of crown c (1..3) in a land, or CROWN0
   function crownK(c, a) {
     if (!c) return CROWN0;
@@ -135,8 +147,30 @@
   var TWISTS = {
     laka: { k: 'nettle', n: 'Pokrzywy', say: 'parzą', warn: 'Pokrzywy parzą!', rad: 30, sting: 4, tick: 0.5, every: 5, from: 15, max: 6, life: 24, warm: 1, dist: [110, 240] },
     las: { k: 'web', n: 'Pajęczyny', say: 'kleją łapki', warn: 'Pajęczyny kleją łapki!', rad: 34, slow: 0.5, every: 4, from: 15, max: 7, life: 24, warm: 1, dist: [110, 240] },
-    staw: { k: 'puddle', n: 'Kałuże', say: 'wylatują z nich komary', warn: 'Z kałuż lecą komary!', rad: 38, slow: 0.7, hatch: 6, every: 6, from: 15, max: 5, life: 26, warm: 1, dist: [110, 240] }
+    staw: { k: 'puddle', n: 'Kałuże', say: 'wylatują z nich komary', warn: 'Z kałuż lecą komary!', rad: 38, slow: 0.7, hatch: 6, every: 6, from: 15, max: 5, life: 26, warm: 1, dist: [110, 240] },
+    ogrod: { k: 'sprinkler', n: 'Zraszacze', say: 'moczą łapki', warn: 'Zraszacze moczą łapki!', rad: 40, slow: 0.6, every: 5, from: 15, max: 6, life: 24, warm: 1, dist: [110, 240] },
+    // the sandstorm is not lying on the ground: a storm every `every` s from `from` s lasts `dur` s (fading in and out
+    // for `fade` s); the hero sees only `view` units around (the rest is sand) and the wind pushes `push` units/s
+    pustynia: { k: 'storm', storm: true, n: 'Burza piaskowa', say: 'zasłania i pcha', warn: 'Burza piaskowa!', every: 26, from: 18, dur: 9, fade: 1.5, view: 150, push: 30 }
   };
+  // Ogródek: garden beds, crates and fences stand on the ground (ARENAS obst). The ground is cut into OBST.cell squares;
+  // a square holds one thing (chance p) at least `edge` units from its sides, so the lines between the squares stay
+  // open paths 2 x edge wide (nothing can close the hero in), and nothing stands within `clear` units of the start.
+  // The hero and the walking bugs go round them (a bug that runs into one slides towards its nearer end); flying bugs,
+  // every shot and the bugs' spit fly over them. Same garden all run long (per-run salt, deterministic per square).
+  var OBST = { cell: 250, edge: 40, p: 0.82, clear: 190 };
+  var HERO_R = 11;           // the hero's footprint against the garden things
+  // Pustynia: an antlion (mrówkolew) near the hero digs a sand funnel where it stands (dig s: it grows, harmless),
+  // then sits in it for `life` s. Inside the hero is slowed (slow) and pulled to the middle (pull units/s, stronger
+  // in the middle), at most `max` funnels at once, a new dig every cd s, only near[0]..near[1] units from the hero.
+  // Chasing the antlion away fills its funnel. Pull and wind together are never more than DRIFT of the hero's own
+  // (slowed) speed, so walking out always works.
+  var FUNNEL = { rad: 58, pull: 42, slow: 0.72, life: 9, dig: 0.9, cd: 6, near: [70, 200], max: 4 };
+  var DRIFT = 0.7;
+  var SILK = { slow: 0.6, dur: 1.6 };   // Wielka Gąsienica's silk: the hero runs slower for dur s
+  // Skorpion: the tail strike (a red ring that follows the hero until `lock` s before the sting, then stays),
+  // reach: how far from the scorpion, rad: the ring; aim2: the faster 2nd and 3rd strike (korony)
+  var SCORP = { reach: 125, rad: 44, aim: 1, aim2: 0.6, lock: 0.35 };
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -387,6 +421,79 @@
     ball(g, 0, 0, 9, e && e.c ? e.c[0] : '#5a4a8a', 2);
     eye(g, 2, -2, 2.2); eye(g, 6.5, -1, 1.8);
   }
+  // Ogródek: a little green aphid
+  function drawAphid(g, t, e) {
+    var w = Math.sin(t * 18) * 2, c = e && e.c ? e.c : ['#8fcf5a', '#b0e07a'];
+    line(g, [-4, 3, -6 - w, 8], 1.3); line(g, [0, 4, w, 9], 1.3); line(g, [4, 3, 6 - w, 8], 1.3);
+    ell(g, -1, 0, 7.5, 5.8, c[0], 1.6);
+    ell(g, -3, -2.5, 2.6, 1.4, 'rgba(255,255,255,.55)', 0, -0.3);
+    ball(g, 6.5, -0.5, 3.4, c[1], 1.4);
+    line(g, [7.5, -3.5, 11, -9], 1.1); line(g, [5.5, -3.5, 6.5, -9.5], 1.1);
+    eye(g, 8, -1, 1.5);
+  }
+  // a small caterpillar: four round segments with a wave, the head on the right
+  function drawCaterp(g, t, e) {
+    var c = e && e.c ? e.c : ['#8cc63f', '#a8d860'], i, x, y;
+    for (i = 0; i < 4; i++) {
+      x = -16 + i * 7; y = Math.sin(t * 6 - i * 0.9) * 2;
+      ell(g, x, 5, 2, 1.5, INK, 0);
+      ball(g, x, y, 5.6, i % 2 ? c[1] : c[0], 1.5);
+      ball(g, x - 1, y - 2.6, 1.3, '#f2c21d', 0);
+    }
+    y = Math.sin(t * 6 + 0.9) * 1.6;
+    line(g, [12, -6 + y, 10, -12 + y], 1.3); line(g, [15, -5 + y, 17, -11 + y], 1.3);
+    ball(g, 12.5, -1 + y, 6.6, c[0], 1.6);
+    eye(g, 14.5, -2.5 + y, 1.9); ball(g, 15.5, 2 + y, 1.4, '#f08aa0', 0);
+  }
+  // a cockchafer (flies): brown wing cases, a black head with fan antennae, white triangles on its side
+  function drawChafer(g, t, e) {
+    wings(g, t, -3, -4, 8, 32);
+    ell(g, -2, 0, 10.5, 7.5, e && e.c ? e.c[0] : '#b5703a', 1.8);
+    line(g, [-12.5, 0, 6, 0], 1.2, 'rgba(29,47,111,.4)');
+    for (var i = 0; i < 3; i++) { g.beginPath(); g.moveTo(-9 + i * 5, 7.2); g.lineTo(-7 + i * 5, 4.4); g.lineTo(-5 + i * 5, 7.2); g.closePath(); g.fillStyle = '#fff'; g.fill(); }
+    ball(g, 9, -1, 5, '#3a2c1a', 1.6);
+    line(g, [12, -4, 14, -8], 1.2);
+    for (var k = 0; k < 3; k++) line(g, [14, -8, 13 + k * 2.4, -12.5], 1.6, '#8a5a33');
+    eye(g, 11, -1.5, 1.6);
+  }
+  // Pustynia: an antlion larva: a fat body and two big sickle jaws (snapping while it sits in its funnel)
+  function drawAntlion(g, t, e) {
+    var w = Math.sin(t * 12) * 2, jaw = e && (e.st === 'pit' || e.st === 'dig') ? 0.15 + Math.abs(Math.sin(t * 6)) * 0.35 : 0.15;
+    var c = e && e.c ? e.c : ['#a5845e', '#86684a'];
+    line(g, [-7, 4, -10 - w, 10], 1.5); line(g, [-1, 5, -1 + w, 11], 1.5); line(g, [4, 4, 7 - w, 10], 1.5);
+    ell(g, -4, 0, 11.5, 8.5, c[0], 1.8);
+    line(g, [-12, -3, -15, -6], 1.2); line(g, [-8, -7, -10, -10], 1.2); line(g, [-3, -8, -3, -11], 1.2);
+    ball(g, -7, 2, 1.5, c[1], 0); ball(g, -1, -3, 1.5, c[1], 0); ball(g, -9, -3, 1.2, c[1], 0);
+    ball(g, 8, -1, 5.5, c[1], 1.6);
+    [-1, 1].forEach(function (s) {
+      g.save(); g.translate(12, -1 + s * 1.5); g.rotate(s * jaw);
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(7, s * -0.5, 9.5, s * 4); g.lineTo(7.4, s * 3.6); g.quadraticCurveTo(5, s * 1.4, 0, s * 1.8); g.closePath();
+      g.fillStyle = '#5a3f28'; g.fill(); outline(g, 1.2); g.restore();
+    });
+    eye(g, 9.5, -3.2, 1.6);
+  }
+  // a scarab beetle: shiny blue-green with a little rake on its head
+  function drawScarab(g, t, e) {
+    var w = Math.sin(t * (e && e.st === 'dash' ? 30 : 10)) * 2, c = e && e.c ? e.c[0] : '#2f8a8f';
+    line(g, [-7, 6, -9 - w, 12], 1.8); line(g, [0, 7, w, 13], 1.8); line(g, [7, 6, 9 - w, 12], 1.8);
+    ell(g, -2, 0, 12, 10, c, 2);
+    line(g, [-14, 0, 9, 0], 1.4, 'rgba(29,47,111,.4)');
+    ell(g, -6, -4.5, 5, 2.2, 'rgba(255,255,255,.45)', 0, -0.35); ell(g, -6, 4, 4, 1.6, 'rgba(255,240,170,.4)', 0, 0.3);
+    ball(g, 10, 1, 6, shade(c, 0.72), 1.8);
+    line(g, [15, -2, 19, -5], 1.5); line(g, [16, 1, 20, 0], 1.5); line(g, [15, 4, 19, 5], 1.5);
+    eye(g, 12, -1, 1.8);
+  }
+  // a locust (flies in swarms): a long yellow-green body and a big jumping leg
+  function drawLocust(g, t, e) {
+    var c = e && e.c ? e.c : ['#b8c24a', '#d3d968'];
+    wings(g, t, -3, -4, 8, 46);
+    line(g, [-1, 2, -9, -5, -15, 5], 3.6); line(g, [-1, 2, -9, -5, -15, 5], 1.8, '#8a9a2c');
+    ell(g, -2, 0, 11, 4.6, c[0], 1.6, -0.05);
+    line(g, [-10, -1, -4, -1], 1, 'rgba(29,47,111,.35)');
+    ball(g, 9, -1.5, 4.2, c[1], 1.5);
+    line(g, [10.5, -5, 16, -10], 1.1); line(g, [9, -5, 12, -11], 1.1);
+    eye(g, 10.5, -2.5, 1.5);
+  }
   function crown(g, y) {
     g.beginPath(); g.moveTo(-7, y); g.lineTo(-8, y - 8); g.lineTo(-3.5, y - 4); g.lineTo(0, y - 10); g.lineTo(3.5, y - 4); g.lineTo(8, y - 8); g.lineTo(7, y); g.closePath();
     g.fillStyle = '#ffd23a'; g.fill(); outline(g, 1.4);
@@ -432,6 +539,84 @@
     ball(g, -13, -20, 5, '#fff', 1.4); ball(g, 15, -20, 5, '#fff', 1.4); ball(g, -12, -19.5, 2.2, INK, 0); ball(g, 16, -19.5, 2.2, INK, 0);
     g.beginPath(); g.moveTo(-20, -1); g.quadraticCurveTo(0, 9, 20, -1); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
     ball(g, -24, -4, 2.4, '#5a8a3c', 0); ball(g, 25, 2, 2, '#5a8a3c', 0); ball(g, -6, -9, 1.8, '#5a8a3c', 0);
+  }
+  // Wielka Gąsienica: the head (the boss itself); the body segments follow its path (drawCatSeg)
+  var CAT_C = ['#9bd04a', '#86bf38', '#c9e889', '#f2c21d', '#4f7d2a'];
+  function drawCatHead(g, t, e) {
+    var st = e && e.st, spit = st === 'spitaim', open = spit || st === 'lunge' || st === 'rear', w = Math.sin(t * 8) * 1.5;
+    ell(g, -8, 21, 5.5, 3.6, CAT_C[4], 1.6); ell(g, 9, 21 + w * 0.4, 5.5, 3.6, CAT_C[4], 1.6);
+    line(g, [-4, -20, -11, -36], 2.4); line(g, [7, -21, 12, -37], 2.4);
+    ball(g, -11, -37, 4.2, CAT_C[3], 1.7); ball(g, 12, -38, 4.2, CAT_C[3], 1.7);
+    ball(g, 0, 0, 24, CAT_C[0], 2.6);
+    g.save(); g.beginPath(); g.arc(0, 0, 24, 0, TAU); g.clip();
+    ell(g, 6, 12, 18, 11, CAT_C[2], 0); ell(g, -12, -12, 8, 5, 'rgba(255,255,255,.3)', 0, -0.5); g.restore();
+    ball(g, 5, -7, 7.4, '#fff', 1.8); ball(g, 17, -5, 6.2, '#fff', 1.8);
+    ball(g, 7, -6.5, 3.4, INK, 0); ball(g, 18.6, -4.4, 3, INK, 0); ball(g, 8, -8, 1.1, '#fff', 0); ball(g, 19.4, -5.8, 1, '#fff', 0);
+    if (st === 'rest') { line(g, [1, -16, 9, -14], 2); line(g, [13, -13, 21, -12], 2); }   // a satisfied frown after the lunge
+    ball(g, 2, 7, 4, 'rgba(255,120,140,.5)', 0);
+    if (open) { ell(g, 15, 9, spit ? 6 : 5, spit ? 5 : 4, '#b8352a', 1.6); ell(g, 15, 10.5, 3, 1.6, '#ff8ca0', 0); }
+    else { g.beginPath(); g.moveTo(10, 8); g.quadraticCurveTo(15, 12, 20, 7); outline(g, 1.8); }
+    if (spit) { ball(g, 4, 10, 6, CAT_C[0], 1.6); ball(g, 24, 6, 5, CAT_C[0], 1.6); }   // puffed cheeks
+  }
+  // one body segment; e.rr its radius, e.i its place (from the head); e.head.bristle: the hairs stand up (korony)
+  function drawCatSeg(g, t, e) {
+    var r = e.rr || 20, i = e.i || 0, b = Math.sin(t * 6 - i * 0.8) * 1.5, br = e.head && e.head.bristle > 0;
+    ell(g, -r * 0.4, r * 0.86, 4.6, 3, CAT_C[4], 1.5); ell(g, r * 0.4, r * 0.86 - b * 0.3, 4.6, 3, CAT_C[4], 1.5);
+    if (br) for (var k = 0; k < 7; k++) { var a = -Math.PI * 0.95 + k * Math.PI * 0.32; line(g, [Math.cos(a) * r * 0.8, b + Math.sin(a) * r * 0.8, Math.cos(a) * (r + 9), b + Math.sin(a) * (r + 9)], 2, '#e8f5c0'); }
+    ball(g, 0, b, r, i % 2 ? CAT_C[1] : CAT_C[0], 2.3);
+    g.save(); g.beginPath(); g.arc(0, b, r, 0, TAU); g.clip(); ell(g, 0, b + r * 0.55, r * 0.85, r * 0.45, CAT_C[2], 0); g.restore();
+    ball(g, -r * 0.32, b - r * 0.42, r * 0.2, CAT_C[3], 1.2); ball(g, r * 0.36, b - r * 0.3, r * 0.15, CAT_C[3], 1.2);
+    if (e.last) { g.beginPath(); g.moveTo(-r * 0.3, b - r * 0.9); g.lineTo(0, b - r * 1.5); g.lineTo(r * 0.3, b - r * 0.9); g.closePath(); g.fillStyle = CAT_C[3]; g.fill(); outline(g, 1.4); }
+  }
+  // Skorpion: facing right; the tail curls up over its back (raised high while it aims, the sting glows red)
+  function drawScorpion(g, t, e) {
+    var st = e && e.st, w = Math.sin(t * (st === 'walk' ? 11 : 4)) * 2.5, aim = st === 'aim', rest = st === 'rest', up = aim ? 1 : rest ? -0.35 : 0;
+    var BODY = '#e09a48', DARK = '#b8702e', LIGHT = '#f6c983', i, o, lx;
+    function limb(pts, wd, col) { line(g, pts, wd + 3.4, INK); line(g, pts, wd, col); }
+    for (i = 0; i < 4; i++) { lx = -21 + i * 9; o = i % 2 ? w : -w; limb([lx + 4, 2, lx - 2 - o, 11, lx + 1 - o, 18], 2.4, DARK); }   // far legs
+    // the tail: segments from the back up and forward, bigger near the body, then the sting
+    var P = [[-31, -3], [-43, -13 - 4 * up], [-48, -29 - 9 * up], [-41, -44 - 13 * up], [-27, -52 - 15 * up], [-13, -50 - 14 * up]];
+    for (i = 0; i < P.length - 1; i++) {
+      var q = P[i + 1], rr = 9.6 - i * 0.9;
+      ell(g, q[0], q[1], rr, rr * 0.86, i % 2 ? DARK : BODY, 2);
+      ell(g, q[0] - rr * 0.25, q[1] - rr * 0.35, rr * 0.4, rr * 0.22, 'rgba(255,255,255,.35)', 0, -0.4);
+    }
+    var sx = P[5][0] + 6, sy = P[5][1] + 6;
+    if (aim) { g.globalAlpha = 0.35 + 0.3 * Math.abs(Math.sin(t * 14)); ball(g, sx, sy, 12, RED, 0); g.globalAlpha = 1; }
+    g.beginPath(); g.moveTo(sx - 6, sy - 5); g.quadraticCurveTo(sx + 10, sy - 6, sx + 9, sy + 11); g.quadraticCurveTo(sx + 4, sy + 3, sx - 5, sy + 4); g.closePath();
+    g.fillStyle = aim ? RED : '#6b3a1e'; g.fill(); outline(g, 1.8);
+    // the body: plates and a light belly edge
+    ell(g, -8, 3, 28, 15, BODY, 2.4);
+    g.save(); g.beginPath(); g.ellipse(-8, 3, 28, 15, 0, 0, TAU); g.clip(); ell(g, -8, 15, 26, 7, LIGHT, 0); g.restore();
+    for (i = 0; i < 4; i++) line(g, [-27 + i * 9, -9, -29 + i * 9, 13], 1.4, 'rgba(29,47,111,.3)');
+    ell(g, -12, -5, 12, 3.6, 'rgba(255,255,255,.32)', 0, -0.1);
+    for (i = 0; i < 4; i++) { lx = -18 + i * 9; o = i % 2 ? w : -w; limb([lx, 8, lx - 5 + o, 16, lx - 2 + o, 24], 2.8, BODY); }   // near legs
+    // the arms and the big claws (the fingers open and close)
+    var snap = st === 'up' ? 0.55 : 0.12 + Math.abs(Math.sin(t * 3)) * 0.3;
+    [[-7, -0.25, DARK], [9, 0.15, BODY]].forEach(function (c) {
+      limb([12, 2 + c[0] * 0.3, 24, c[0] - 3, 33, c[0]], 4.4, c[2]);
+      g.save(); g.translate(38, c[0]); g.rotate(c[1]);
+      [-1, 1].forEach(function (k) {
+        g.save(); g.rotate(k * snap);
+        g.beginPath(); g.moveTo(2, k * 1); g.quadraticCurveTo(10, k * -8, 19, k * -1.5); g.quadraticCurveTo(10, k * -2.5, 4, k * 4); g.closePath();
+        g.fillStyle = c[2]; g.fill(); outline(g, 1.6); g.restore();
+      });
+      ell(g, 0, 0, 9.5, 7.2, c[2], 2); ell(g, -2, -2.5, 4, 2, 'rgba(255,255,255,.35)', 0, -0.3);
+      g.restore();
+    });
+    // the head with two cute eyes and rosy cheeks
+    ell(g, 17, 2, 10.5, 9.5, BODY, 2.2);
+    ball(g, 16, -4.5, 3.6, '#fff', 1.4); ball(g, 23, -3.5, 3.1, '#fff', 1.4); ball(g, 17, -4.3, 1.7, INK, 0); ball(g, 23.7, -3.3, 1.5, INK, 0);
+    ball(g, 19, 5, 2.2, 'rgba(255,120,140,.5)', 0);
+    if (rest) { star(g, 4, -30 + w, 5, '#ffd23a'); star(g, 16, -24 - w, 4, '#ffd23a'); }
+  }
+  // the scorpion under the sand: a moving heap of sand with the tip of its tail sticking out
+  function drawSandBump(g, t) {
+    var w = Math.sin(t * 20) * 1.5;
+    g.beginPath(); g.moveTo(-28, 10); g.quadraticCurveTo(-21, -13 + w, 0, -14 - w); g.quadraticCurveTo(21, -13 + w, 28, 10); g.closePath();
+    g.fillStyle = '#e8c27e'; g.fill(); outline(g, 2.2);
+    ball(g, -10, -1, 2.6, '#c99e5c', 0); ball(g, 9, 2, 3.2, '#c99e5c', 0); ball(g, 2, -8, 2.2, '#f6dca6', 0);
+    g.beginPath(); g.moveTo(-4, -12); g.quadraticCurveTo(2, -26, 10, -22); g.quadraticCurveTo(5, -20, 3, -12); g.closePath(); g.fillStyle = '#5e331a'; g.fill(); outline(g, 1.5);
   }
 
   // ---------- weapons, pickups, icons ----------
@@ -602,15 +787,125 @@
     g.lineWidth = 1.6; g.strokeStyle = '#d9f0fb';
     for (var i = 0; i < 2; i++) { var k = (t * 0.6 + i / 2) % 1; g.globalAlpha *= 1 - k; g.beginPath(); g.ellipse(-r * 0.15, -1, r * 0.2 + k * r * 0.55, (r * 0.2 + k * r * 0.55) * 0.5, 0, 0, TAU); g.stroke(); g.globalAlpha /= 1 - k; }
   }
-  var TWIST_DRAW = { nettle: drawNettle, web: drawGroundWeb, puddle: drawPuddle };
+  // a garden sprinkler: a wet patch and a spinning spray of drops around a little sprinkler head
+  function drawSprinkler(g, r, t) {
+    g.globalAlpha *= 0.5; ell(g, 0, 0, r, r * 0.62, '#5aa7d6', 0); g.globalAlpha /= 0.5;
+    g.globalAlpha *= 0.55; ell(g, 0, 0, r * 0.7, r * 0.43, '#8fd0f2', 0); g.globalAlpha /= 0.55;
+    var i, a, k;
+    for (i = 0; i < 3; i++) {
+      a = t * 2.6 + i * TAU / 3;
+      for (k = 1; k <= 4; k++) {
+        var rr = r * 0.22 * k, x = Math.cos(a - k * 0.12) * rr, y = Math.sin(a - k * 0.12) * rr * 0.62 - 9 - Math.sin(k / 4 * Math.PI) * 9;
+        ball(g, x, y, 2.6 - k * 0.3, '#bfe8ff', 0.9);
+      }
+    }
+    ell(g, 0, 1, 6, 3, '#6c7a8c', 1.4);
+    g.fillStyle = '#9aa6b8'; g.fillRect(-2.6, -9, 5.2, 9); g.lineWidth = 1.4; g.strokeStyle = INK; g.strokeRect(-2.6, -9, 5.2, 9);
+    ell(g, 0, -10, 4.6, 2.4, '#e2533f', 1.4);
+  }
+  // the sandstorm's icon: sand lines blowing, a little swirl
+  function drawStormIcon(g) {
+    line(g, [-12, -6, 4, -6], 2.6, '#c99e5c'); line(g, [-9, 0, 10, 0], 2.6, '#d9b571'); line(g, [-12, 6, 2, 6], 2.6, '#c99e5c');
+    g.beginPath(); g.arc(8, -3, 5, -Math.PI * 0.9, Math.PI * 0.6); g.lineWidth = 2.4; g.strokeStyle = '#a8742a'; g.lineCap = 'round'; g.stroke();
+    ball(g, -4, 10, 1.6, '#c99e5c', 0); ball(g, 8, 9, 1.4, '#c99e5c', 0);
+  }
+  // an antlion's funnel in the sand, centre at (0,0): rings darker towards the middle, sand sliding in (k: 0..1 grown)
+  function drawFunnelPic(g, r, t, k) {
+    var rx = r * k, ry = rx * 0.62, i;
+    ell(g, 0, 0, rx * 1.12, ry * 1.12, '#f7e3b4', 0);
+    var C = ['#e9c88a', '#dcb171', '#c9985a', '#ad7b42'];
+    for (i = 0; i < 4; i++) { var q = 1 - i * 0.22; ell(g, 0, i * 0.8, rx * q, ry * q, C[i], 0); }
+    // sand sliding in: short arcs turning towards the middle
+    g.lineCap = 'round'; g.lineWidth = 1.8; g.strokeStyle = 'rgba(122,82,40,.55)';
+    for (i = 0; i < 6; i++) {
+      var m = ((t * 0.45 + i / 6) % 1), rr = 1 - m * 0.75, a0 = i * TAU / 6 + t * 0.9 + m * 1.6;
+      g.globalAlpha *= 0.3 + 0.7 * (1 - m);
+      g.beginPath(); g.ellipse(0, 0, rx * rr * 0.92, ry * rr * 0.92, 0, a0, a0 + 0.7); g.stroke();
+      g.globalAlpha /= 0.3 + 0.7 * (1 - m);
+    }
+    ell(g, 0, 2, rx * 0.2, ry * 0.2, '#6b4422', 0);
+    g.setLineDash([6, 5]); g.beginPath(); g.ellipse(0, 0, rx * 1.02, ry * 1.02, 0, 0, TAU); g.lineWidth = 2.2; g.strokeStyle = 'rgba(181,86,45,.75)'; g.stroke(); g.setLineDash([]);
+  }
+  // ---------- Ogródek: the things that stand in the way (footprint b.x, b.y, b.w, b.h on the ground; drawn 3/4 view) ----------
+  var WOOD = '#c98d5a', WOOD_D = '#a8703f', WOOD_L = '#ddaa74';
+  function plant(g, kind, x, y) {
+    if (kind === 0) {   // a cabbage
+      ell(g, x, y - 3, 7.5, 6, '#8fcf5a', 1.4); ell(g, x - 3, y - 4, 3.6, 4.4, '#a8dd72', 1.1, -0.4); ell(g, x + 3, y - 4, 3.6, 4.4, '#a8dd72', 1.1, 0.4); ball(g, x, y - 5, 3, '#cdeca0', 1.1);
+    } else if (kind === 1) {   // a carrot: green feathers and the orange top
+      ell(g, x, y, 3.4, 2, '#f08a24', 1.2);
+      line(g, [x, y - 1, x - 4, y - 11], 2.2, '#4f9a3c'); line(g, [x, y - 1, x, y - 13], 2.2, '#5fb04a'); line(g, [x, y - 1, x + 4, y - 11], 2.2, '#4f9a3c');
+    } else {   // a strawberry plant
+      ell(g, x - 3, y - 4, 4, 2.6, '#5fb04a', 1.1, -0.5); ell(g, x + 3, y - 4, 4, 2.6, '#5fb04a', 1.1, 0.5);
+      g.beginPath(); g.moveTo(x + 2, y + 2); g.quadraticCurveTo(x - 3, y - 2, x + 1, y - 4); g.quadraticCurveTo(x + 6, y - 3, x + 2, y + 2); g.closePath(); g.fillStyle = '#e2533f'; g.fill(); outline(g, 1.1);
+    }
+  }
+  function drawBed(g, b) {
+    var x0 = b.x - b.w / 2, y0 = b.y - b.h / 2, W = b.w, D = b.h, H = 12, i;
+    g.fillStyle = 'rgba(29,47,111,.16)'; rrPath(g, x0 + 3, y0 + 4, W, D, 6); g.fill();
+    rrPath(g, x0, y0 + D - H - 4, W, H + 4, 4); g.fillStyle = WOOD_D; g.fill(); outline(g, 2);
+    g.beginPath(); for (i = 1; i < W / 26; i++) { g.moveTo(x0 + i * 26, y0 + D - H + 1); g.lineTo(x0 + i * 26, y0 + D - 2); } g.lineWidth = 1.3; g.strokeStyle = 'rgba(29,47,111,.35)'; g.stroke();
+    rrPath(g, x0, y0 - H, W, D, 6); g.fillStyle = WOOD; g.fill(); outline(g, 2);
+    rrPath(g, x0 + 6, y0 - H + 6, W - 12, D - 12, 3); g.fillStyle = '#7a5232'; g.fill(); outline(g, 1.4);
+    g.fillStyle = '#62401f'; for (i = 0; i < 6; i++) { g.beginPath(); g.arc(x0 + 10 + cellRnd(b.ix, b.iy, 60 + i) * (W - 20), y0 - H + 9 + cellRnd(b.ix, b.iy, 70 + i) * (D - 18), 1.6, 0, TAU); g.fill(); }
+    var cs = 24, nx = Math.max(1, Math.floor((W - 12) / cs)), ny = Math.max(1, Math.floor((D - 12) / cs)), sx = (W - 12) / nx, sy = (D - 12) / ny, j;
+    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) plant(g, b.pk, x0 + 6 + sx * (i + 0.5), y0 - H + 6 + sy * (j + 0.5) + 4);
+  }
+  function drawCrate(g, b) {
+    var n = b.n || 1, cw = b.w / n, y0 = b.y - b.h / 2, D = b.h, H = 26, i, k;
+    g.fillStyle = 'rgba(29,47,111,.16)'; rrPath(g, b.x - b.w / 2 + 3, y0 + 4, b.w, D, 4); g.fill();
+    for (i = 0; i < n; i++) {
+      var x0 = b.x - b.w / 2 + i * cw;
+      rrPath(g, x0, y0 + D - H - 2, cw, H + 2, 3); g.fillStyle = WOOD; g.fill(); outline(g, 2);
+      line(g, [x0 + 3, y0 + D - H + 7, x0 + cw - 3, y0 + D - H + 7], 1.4, 'rgba(29,47,111,.35)'); line(g, [x0 + 3, y0 + D - H + 15, x0 + cw - 3, y0 + D - H + 15], 1.4, 'rgba(29,47,111,.35)');
+      rrPath(g, x0, y0 - H, cw, D, 3); g.fillStyle = WOOD_L; g.fill(); outline(g, 2);
+      rrPath(g, x0 + 4, y0 - H + 4, cw - 8, D - 8, 2); g.fillStyle = WOOD_D; g.fill(); outline(g, 1.2);
+      // full of tomatoes (or apples)
+      var col = (b.pk + i) % 2 ? '#e2533f' : '#f08a24';
+      for (k = 0; k < 5; k++) {
+        var tx = x0 + 9 + (k % 3) * ((cw - 18) / 2), ty = y0 - H + 10 + Math.floor(k / 3) * 9 + (k % 3 === 1 ? -2 : 0);
+        ball(g, tx, ty, 5.4, col, 1.3); ball(g, tx - 1.6, ty - 1.8, 1.4, 'rgba(255,255,255,.7)', 0); line(g, [tx, ty - 5, tx + 1.5, ty - 7.5], 1.3, '#3f8f45');
+      }
+    }
+  }
+  function picket(g, x, y, w, hgt) {
+    g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(x - w / 2, y - hgt + w * 0.6); g.lineTo(x, y - hgt); g.lineTo(x + w / 2, y - hgt + w * 0.6); g.lineTo(x + w / 2, y); g.closePath();
+    g.fillStyle = '#f6f1e4'; g.fill(); outline(g, 1.7);
+  }
+  function drawFence(g, b) {
+    var x0 = b.x - b.w / 2, y0 = b.y - b.h / 2, x, y;
+    g.fillStyle = 'rgba(29,47,111,.16)'; rrPath(g, x0 + 2, y0 + 3, b.w, b.h, 5); g.fill();
+    var i, n;
+    // pickets in a row on two rails
+    y = b.y + 3; n = Math.max(2, Math.round((b.w - 14) / 15) + 1);
+    [12, 23].forEach(function (hh) { rrPath(g, x0 + 3, y - hh - 2.5, b.w - 6, 5, 2); g.fillStyle = '#e4dccb'; g.fill(); outline(g, 1.5); });
+    for (i = 0; i < n; i++) picket(g, x0 + 7 + i * (b.w - 14) / (n - 1), y, 10, 32);
+  }
+  // a trimmed hedge going into the screen: round leafy bumps, the far ones first, a few flowers
+  function drawHedge(g, b) {
+    var x0 = b.x - b.w / 2, y0 = b.y - b.h / 2, n = Math.max(3, Math.round((b.h - 10) / 15)), i, y, k;
+    g.fillStyle = 'rgba(29,47,111,.16)'; rrPath(g, x0 + 3, y0 + 4, b.w, b.h, 10); g.fill();
+    rrPath(g, x0 + 1, y0 - 16, b.w - 2, b.h + 12, 12); g.fillStyle = '#3f8f55'; g.fill(); outline(g, 2);
+    for (i = 0; i < n; i++) {
+      y = y0 + 6 + i * (b.h - 12) / (n - 1);
+      for (k = -1; k <= 1; k += 2) ball(g, b.x + k * 5.5, y - 14 - (i % 2) * 2, 9.5, (i + (k > 0 ? 1 : 0)) % 2 ? '#4fa565' : '#5cb46f', 1.6);
+      if (cellRnd(b.ix + i, b.iy, 80) < 0.35) { ball(g, b.x + (cellRnd(b.ix, b.iy + i, 81) - 0.5) * 12, y - 17, 2.4, b.pk % 2 ? '#fff' : '#f7b6cf', 1); }
+    }
+    rrPath(g, x0 + 1, y0 + b.h - 10, b.w - 2, 8, 4); g.fillStyle = '#2f7444'; g.fill(); outline(g, 1.6);
+  }
+  var OBST_DRAW = { bed: drawBed, box: drawCrate, fence: drawFence, hedge: drawHedge };
+  var TWIST_DRAW = { nettle: drawNettle, web: drawGroundWeb, puddle: drawPuddle, sprinkler: drawSprinkler };
   var ICON = {
     korona: function (g) { g.translate(0, 7); g.scale(1.15, 1.15); crownBadge(g, '#ffd23a'); },
     tw_nettle: function (g, t) { g.translate(0, 7); g.scale(0.8, 0.8); drawNettle(g, 20, t || 0); },
     tw_web: function (g) { drawGroundWeb(g, 14); },
     tw_puddle: function (g, t) { g.translate(0, 2); drawPuddle(g, 14, t || 0); },
+    tw_sprinkler: function (g, t) { g.translate(0, 6); drawSprinkler(g, 16, t || 0); },
+    tw_storm: function (g) { drawStormIcon(g); },
     boss_kret: function (g) { g.translate(-3, -1); g.scale(0.36, 0.36); drawMole(g, 0, null); },
     boss_dzik: function (g) { g.translate(-3, -1); g.scale(0.33, 0.33); drawBoar(g, 0, null); },
     boss_ropucha: function (g) { g.translate(0, 1); g.scale(0.36, 0.36); drawToad(g, 0, null); },
+    boss_gasienica: function (g) { g.translate(-1, 3); g.scale(0.4, 0.4); drawCatHead(g, 0, null); },
+    boss_skorpion: function (g) { g.translate(2, 4); g.scale(0.3, 0.3); drawScorpion(g, 0, null); },
     wir: function (g, t) { g.translate(0, 8); drawWhirl(g, t || 0, 11); },
     kaluza: function (g) { ell(g, 0, 4, 12, 6, '#8fcdf0', 1.6); g.translate(0, -4); drawDrop(g, '#58b6ee', 4.5); },
     ogon: function (g) { drawTail(g); line(g, [-2, -12, 4, -14], 1.5, '#b8935a'); line(g, [8, 2, 13, 5], 1.5, '#b8935a'); },
@@ -955,7 +1250,15 @@
     beetle: { hp: 24, spd: 30, dmg: 10, xp: 3, r: 12, kb: 0.4, draw: drawBeetle, n: 'Żuk', en: 'beetle' },
     bee: { hp: 10, spd: 58, dmg: 8, xp: 2, r: 9, kb: 0.8, ai: 'dash', air: true, draw: drawBee, n: 'Pszczoła', en: 'bee' },
     snail: { hp: 56, spd: 17, dmg: 12, xp: 5, r: 13, kb: 0.25, draw: drawSnail, n: 'Ślimak', en: 'snail' },
-    spider: { hp: 16, spd: 40, dmg: 7, xp: 3, r: 10, kb: 0.7, ai: 'shoot', draw: drawSpider, n: 'Pająk', en: 'spider' }
+    spider: { hp: 16, spd: 40, dmg: 7, xp: 3, r: 10, kb: 0.7, ai: 'shoot', draw: drawSpider, n: 'Pająk', en: 'spider' },
+    // Ogródek
+    aphid: { hp: 4, spd: 64, dmg: 4, xp: 1, r: 7, kb: 1.1, draw: drawAphid, n: 'Mszyca', en: 'aphid' },
+    caterp: { hp: 30, spd: 26, dmg: 9, xp: 3, r: 12, kb: 0.45, draw: drawCaterp, n: 'Gąsienica', en: 'caterpillar' },
+    chafer: { hp: 22, spd: 46, dmg: 8, xp: 3, r: 11, kb: 0.6, wob: 0.5, air: true, draw: drawChafer, n: 'Chrabąszcz', en: 'cockchafer' },
+    // Pustynia (ai 'pit': digs a sand funnel, see FUNNEL)
+    antlion: { hp: 20, spd: 34, dmg: 9, xp: 3, r: 11, kb: 0.6, ai: 'pit', draw: drawAntlion, n: 'Mrówkolew', en: 'antlion' },
+    scarab: { hp: 34, spd: 34, dmg: 10, xp: 4, r: 12, kb: 0.35, ai: 'dash', draw: drawScarab, n: 'Skarabeusz', en: 'scarab beetle' },
+    locust: { hp: 5, spd: 82, dmg: 5, xp: 1, r: 8, kb: 1, wob: 0.8, air: true, draw: drawLocust, n: 'Szarańcza', en: 'locust' }
   };
   // stronger bugs: the same bug in another colour, a bit bigger
   var TIERS = {
@@ -965,7 +1268,11 @@
   var BOSS = {
     kret: { name: 'Wielki Kret', en: 'mole', hp: 1300, r: 30, dmg: 20, spd: 46, draw: drawMole },
     dzik: { name: 'Dzik', en: 'boar', hp: 1300, r: 34, dmg: 22, spd: 50, draw: drawBoar },
-    ropucha: { name: 'Wielka Ropucha', en: 'toad', hp: 1300, r: 34, dmg: 20, spd: 0, draw: drawToad }
+    ropucha: { name: 'Wielka Ropucha', en: 'toad', hp: 1300, r: 34, dmg: 20, spd: 0, draw: drawToad },
+    // segs: body segments (radius segR, each a bit smaller), gap: units between them along the head's path
+    // sc: drawn bigger than its pictures (they are drawn at sc 1)
+    gasienica: { name: 'Wielka Gąsienica', en: 'giant caterpillar', hp: 1600, r: 28, sc: 1.18, dmg: 20, spd: 52, draw: drawCatHead, segs: 9, segR: 23, gap: 27 },
+    skorpion: { name: 'Skorpion', en: 'scorpion', hp: 1700, r: 38, sc: 1.3, dmg: 22, spd: 54, draw: drawScorpion }
   };
   // spawn: [kind, from second, weight]; mul: bug health, rate: how many come, hurt: how much they hurt; saved: the win title
   // (its own words, as the land names differ in gender)
@@ -975,7 +1282,12 @@
     { id: 'las', name: 'Las', saved: 'Las obroniony!', mul: 1.35, rate: 1.1, hurt: 1.1, music: 'play', ground: '#6fae6a', patch: '#63a05f', decor: ['fern', 'shroom', 'leaf', 'tuft', 'fern'],
       spawn: [['ant', 0, 2.5], ['mosq', 10, 2], ['spider', 45, 1.1], ['beetle', 80, 1.2], ['bee', 140, 1.2], ['snail', 180, 0.7]], swarm: 'mosq', elite: 'spider', eliteName: 'Wielki Pająk', boss: 'dzik', warn: 'komary i pająki plujące pajęczyną' },
     { id: 'staw', name: 'Nad stawem', saved: 'Staw obroniony!', mul: 1.5, rate: 1.15, hurt: 1.15, music: 'water', ground: '#a8d68c', patch: '#9ccb80', decor: ['reed', 'pebble', 'lily', 'tuft', 'reed'],
-      spawn: [['mosq', 0, 2.5], ['fly', 0, 2], ['ant', 0, 1.5], ['snail', 40, 0.7], ['spider', 70, 1], ['bee', 110, 1.4], ['beetle', 160, 1.2]], swarm: 'bee', elite: 'snail', eliteName: 'Wielki Ślimak', boss: 'ropucha', warn: 'chmary komarów i ślimaki' }
+      spawn: [['mosq', 0, 2.5], ['fly', 0, 2], ['ant', 0, 1.5], ['snail', 40, 0.7], ['spider', 70, 1], ['bee', 110, 1.4], ['beetle', 160, 1.2]], swarm: 'bee', elite: 'snail', eliteName: 'Wielki Ślimak', boss: 'ropucha', warn: 'chmary komarów i ślimaki' },
+    // obst: garden beds, crates and fences on the ground (OBST)
+    { id: 'ogrod', name: 'Ogródek', saved: 'Ogródek obroniony!', mul: 1.95, rate: 1.34, hurt: 1.32, music: 'cozy', ground: '#a3d57c', patch: '#96cb6f', decor: ['tuft', 'sprout', 'daisy', 'clover', 'sprout'], obst: true,
+      spawn: [['ant', 0, 2.2], ['aphid', 0, 2.2], ['caterp', 30, 1.2], ['snail', 60, 0.7], ['chafer', 90, 1.2], ['beetle', 140, 1], ['bee', 180, 1]], swarm: 'aphid', elite: 'chafer', eliteName: 'Wielki Chrabąszcz', boss: 'gasienica', warn: 'mszyce, gąsienice i chrabąszcze; grządki i płotki zagradzają drogę' },
+    { id: 'pustynia', name: 'Pustynia', saved: 'Pustynia obroniona!', mul: 1.75, rate: 1.2, hurt: 1.15, music: 'sky', ground: '#f2d69e', patch: '#e9c98a', decor: ['ripple', 'cactus', 'stone', 'shrub', 'ripple'],
+      spawn: [['ant', 0, 2.2], ['locust', 0, 1.6], ['antlion', 25, 1.1], ['scarab', 60, 1.1], ['spider', 100, 0.8], ['fly', 140, 1]], swarm: 'locust', elite: 'scarab', eliteName: 'Wielki Skarabeusz', boss: 'skorpion', warn: 'szarańczę i mrówkolwy: ich lejki wciągają w piasek' }
   ];
 
   // a sticker for every land and crown: 'k' + arena id + crown, e.g. 'klas2'
@@ -1002,14 +1314,16 @@
       { id: 'b300', stat: 'bugs', at: 300, tier: 1, text: '300 robaczków' },
       { id: 'b2500', stat: 'bugs', at: 2500, tier: 2, text: '2500 robaczków' },
       { id: 'e10', stat: 'evos', at: 10, tier: 2, text: '10 super-broni' },
-      { id: 'all', stat: 'arenas', at: 3, tier: 3, text: 'Wszystkie trzy krainy' },
+      { id: 'all', stat: 'arenas', at: 3, tier: 2, text: 'Trzy krainy' },   // 'Wszystkie trzy krainy' before 2.64 (5 lands)
+      { id: 'all5', stat: 'arenas', at: ARENAS.length, tier: 3, text: 'Wszystkie krainy' },
       { id: 'k27', stat: 'kinds', at: 27, tier: 2, text: '27 robaczków w albumie' },   // every album entry of v2.39
       { id: 'long3', stat: 'long', at: 180, tier: 3, text: '3 minuty dłużej' },
       { id: 'n300', stat: 'seeds', at: 300, tier: 1, text: '300 nasionek' },
       { id: 'ogrod', stat: 'talents', at: TAL_MAX, tier: 3, text: 'Cały ogród talentów' },
       { id: 'kr1', stat: 'crowns', at: 1, tier: 1, text: 'Pierwsza korona' },
       { id: 'kr5', stat: 'crowns', at: 5, tier: 2, text: '5 koron' },
-      { id: 'kr9', stat: 'crowns', at: ARENAS.length * CROWNS.length, tier: 3, text: 'Wszystkie korony' }
+      { id: 'kr9', stat: 'crowns', at: 9, tier: 2, text: '9 koron' },   // 'Wszystkie korony' before 2.64 (then 3 lands x 3)
+      { id: 'kr15', stat: 'crowns', at: ARENAS.length * CROWNS.length, tier: 3, text: 'Wszystkie korony' }
     ],
     quests: [
       { id: 'bugs', stat: 'bugs', n: [100, 200], text: 'Przegoń {n} robaczków w Obrońcach łąki' },
@@ -1019,6 +1333,8 @@
       { id: 'kret', emoji: '🕳️', name: 'Wielki Kret przegoniony' },
       { id: 'dzik', emoji: '🐗', name: 'Dzik przegoniony' },
       { id: 'ropucha', emoji: '🐸', name: 'Ropucha przegoniona' },
+      { id: 'gasienica', emoji: '🐛', name: 'Wielka Gąsienica przegoniona' },
+      { id: 'skorpion', emoji: '🦂', name: 'Skorpion przegoniony' },
       { id: 'krolik', emoji: '🐰', name: 'Królik w drużynie' },
       { id: 'zolw', emoji: '🐢', name: 'Żółw w drużynie' },
       { id: 'wiewiorka', emoji: '🐿️', name: 'Wiewiórka w drużynie' },
@@ -1262,7 +1578,10 @@
           // twist on the ground, blog how often each new boss attack came (tests), kPaid / kBonus the crown's seeds
           crown: crown || 0, K: K, eliteAt: ELITE_AT.concat(K.elite).sort(function (a, b) { return a - b; }),
           haz: [], hazT: TWISTS[arena.id] && K.twist ? TWISTS[arena.id].from : Infinity, hazSlow: 1, hazSaid: false, stingT: 0, mounds: [],
-          blog: { mound2: 0, double: 0, splash: 0, haz: 0, sting: 0, slowed: 0, hatched: 0 }, kPaid: false, kBonus: 0, kNew: false,
+          blog: { mound2: 0, double: 0, splash: 0, haz: 0, sting: 0, slowed: 0, hatched: 0, hairs: 0, triple: 0, pits: 0, inPit: 0, storm: 0, silk: 0 }, kPaid: false, kBonus: 0, kNew: false,
+          // Ogródek: obs = the garden things per square (made when first needed), obsSalt = this run's garden;
+          // Pustynia: funnels, storm (crown 3); driftX / driftY = the pull and wind on the hero, funSlow, silk (s left)
+          obs: {}, obsSalt: (Math.random() * 1e6) | 0, funnels: [], storm: null, driftX: 0, driftY: 0, funSlow: 1, silk: 0,
           hero: hero, look: looks[hero.id], arena: arena, t: 0, x: 0, y: 0, hp: hero.hp, maxHp: hero.hp, face: 1, ax: 1, ay: 0, walk: 0, moving: false, inv: 0, ouch: 0,
           lvl: 1, xp: 0, need: needFor(1), kills: 0, ups: {}, order: [], cd: {}, orbA: 0,
           en: [], shots: [], eshots: [], gems: [], drops: [], fx: [], lobs: [], zones: [], seen: {},
@@ -1326,6 +1645,77 @@
       function weaponCount() { return R.order.filter(function (id) { return UPS[id].w; }).length; }
       function wv(id, key) { return W[id][key][upLv(id) - 1]; }
 
+      // ---------- Ogródek: the things on the ground (OBST) ----------
+      // the thing in square (ix, iy), as a list (empty or one), made once per run from cellRnd and the run's salt
+      function obstCell(ix, iy) {
+        var key = ix + ',' + iy, c = R.obs[key];
+        if (c) return c;
+        c = R.obs[key] = [];
+        var sx = ix + R.obsSalt, sy = iy - R.obsSalt * 3;
+        function q(k) { return cellRnd(sx, sy, 40 + k); }
+        if (q(0) > OBST.p) return c;
+        var C = OBST.cell, m = OBST.edge, room = C - 2 * m, r = q(1), k, w, h, n = 1;
+        if (r < 0.46) { k = 'bed'; if (q(2) < 0.3) { w = 54 + q(3) * 8; h = 104 + q(4) * 60; } else { w = 104 + q(3) * 62; h = 48 + q(4) * 14; } }
+        else if (r < 0.72) { k = 'box'; n = q(2) < 0.5 ? 1 : 2; w = 40 * n; h = 36; }
+        else if (q(2) < 0.4) { k = 'hedge'; w = 26; h = 100 + q(3) * 66; }   // into the screen: a hedge (a fence reads badly that way)
+        else { k = 'fence'; w = 104 + q(3) * 66; h = 14; }
+        w = Math.min(w, room); h = Math.min(h, room);
+        var x = ix * C + m + w / 2 + q(5) * (room - w), y = iy * C + m + h / 2 + q(6) * (room - h);
+        var b = { k: k, x: x, y: y, w: w, h: h, n: n, pk: (q(7) * 3) | 0, ix: sx, iy: sy };
+        if (rectDist(b, 0, 0) < OBST.clear) return c;   // the start stays clear
+        c.push(b);
+        return c;
+      }
+      function rectDist(b, x, y) { var dx = Math.max(Math.abs(x - b.x) - b.w / 2, 0), dy = Math.max(Math.abs(y - b.y) - b.h / 2, 0); return Math.hypot(dx, dy); }
+      // the things near (x, y) within r: the own square (things keep `edge` from its sides), all 9 for a big r
+      function obstNear(x, y, r) {
+        var C = OBST.cell, ix = Math.floor(x / C), iy = Math.floor(y / C), out = [], i, j;
+        if (r < OBST.edge - 2) return obstCell(ix, iy);
+        for (j = -1; j <= 1; j++) for (i = -1; i <= 1; i++) out = out.concat(obstCell(ix + i, iy + j));
+        return out;
+      }
+      // push a footprint (o.x, o.y + oy, radius r) out of the garden things; returns the push normal { x, y, b } or null
+      function pushOut(o, r, oy) {
+        if (!R.arena.obst) return null;
+        oy = oy || 0;
+        var list = obstNear(o.x, o.y + oy, r), hit = null, i;
+        for (i = 0; i < list.length; i++) {
+          var b = list[i], hx = b.w / 2, hy = b.h / 2, dx = o.x - b.x, dy = o.y + oy - b.y;
+          var qx = dx - clamp(dx, -hx, hx), qy = dy - clamp(dy, -hy, hy), q2 = qx * qx + qy * qy;
+          if (q2 >= r * r) continue;
+          if (q2 > 1e-6) { var q = Math.sqrt(q2); o.x += qx / q * (r - q); o.y += qy / q * (r - q); hit = { x: qx / q, y: qy / q, b: b }; }
+          else if (hx - Math.abs(dx) < hy - Math.abs(dy)) { var sx = dx >= 0 ? 1 : -1; o.x = b.x + sx * (hx + r); hit = { x: sx, y: 0, b: b }; }
+          else { var sy = dy >= 0 ? 1 : -1; o.y = b.y + sy * (hy + r) - oy; hit = { x: 0, y: sy, b: b }; }
+        }
+        return hit;
+      }
+      // true when a circle at (x, y) touches a garden thing (the bots' look-ahead)
+      function obstAt(x, y, r) {
+        if (!R || !R.arena.obst) return false;
+        var list = obstNear(x, y, r);
+        for (var i = 0; i < list.length; i++) if (rectDist(list[i], x, y) < r) return true;
+        return false;
+      }
+      // the things on the screen (drawing)
+      function obstSeen(cx, cy, w, h) {
+        var C = OBST.cell, out = [], ix, iy;
+        for (iy = Math.floor((cy - 40) / C); iy <= Math.floor((cy + h + 60) / C); iy++)
+          for (ix = Math.floor((cx - 20) / C); ix <= Math.floor((cx + w + 20) / C); ix++) out = out.concat(obstCell(ix, iy));
+        return out;
+      }
+      // a walking bug against the garden things: pushed out at its feet; if it ran straight into one, it walks round
+      // it for a moment towards the nearer end (det = the way along the side)
+      function bugObst(e, vx, vy) {
+        var n = pushOut(e, e.r, e.r * 0.6);
+        if (!n) return false;
+        var tx = -n.y, ty = n.x, v = Math.hypot(vx, vy) || 1, along = (vx * tx + vy * ty) / v;
+        if (!e.det || e.det.b !== n.b) {
+          var s = Math.abs(along) > 0.35 ? (along > 0 ? 1 : -1) : ((e.x - n.b.x) * tx + (e.y - n.b.y) * ty >= 0 ? 1 : -1);
+          e.det = { b: n.b, tx: tx * s, ty: ty * s, t: 0.6 };
+        } else e.det.t = 0.6;
+        return true;
+      }
+
       // ---------- spawning ----------
       function viewHalf() { return [Math.min(LW / 2 + 36, 360), Math.min(LH / 2 + 36, 360)]; }
       function spawnPos() {
@@ -1352,6 +1742,7 @@
           kx: 0, ky: 0, flash: 0, born: 0, face: 1, t: rnd(0, 10), ai: d.ai || null, st: 'go', stT: 0, cd: rnd(1, 2.5), orb: 0, sc: 1, tier: tier > 1 ? tier : 1 };
         if (tier > 1) { var T = TIERS[tier]; e.c = T.c; e.hp *= T.hp; e.dmg *= T.dmg; e.xp *= T.xp; e.sc = T.sc; e.r *= T.sc; e.spd *= 1.08; }
         e.maxHp = e.hp;
+        if (!d.air) pushOut(e, e.r, e.r * 0.6);   // Ogródek: never inside a garden thing
         R.en.push(e);
         return e;
       }
@@ -1392,9 +1783,11 @@
           var b = BOSS[R.arena.boss], p3 = spawnPos();
           var supersHeld = R.order.filter(function (id) { return UPS[id].evo; }).length;
           var be = { id: R.nextId++, kind: R.arena.boss, d: b, boss: true, x: p3[0], y: p3[1], r: b.r, hp: b.hp * R.arena.mul * R.K.bossHp * (1 + BOSS_EVO * Math.min(BOSS_EVO_MAX, supersHeld)), spd: b.spd * R.K.bossSpd, dmg: b.dmg, xp: 0, kb: 0,
-            kx: 0, ky: 0, flash: 0, born: 0, face: 1, t: 0, st: 'walk', stT: 4, cd: 0, orb: 0, sc: 1, dx: 1, dy: 0, h: 0 };
+            kx: 0, ky: 0, flash: 0, born: 0, face: 1, t: 0, st: 'walk', stT: 4, cd: 0, orb: 0, sc: b.sc || 1, dx: 1, dy: 0, h: 0 };
           be.maxHp = be.hp;
+          pushOut(be, be.r, be.r * 0.6);
           R.en.push(be); R.boss = be;
+          if (b.segs) catBody(be, b);
           banner(b.name + '!', 2.6);
           sfx('lose');
         }
@@ -1403,8 +1796,13 @@
 
       // ---------- fighting ----------
       function fx(o) { o.t = 0; R.fx.push(o); if (R.fx.length > 160) R.fx.shift(); }
+      // Wielka Gąsienica: a hit on a body segment hurts the head (the boss); all its parts together take one hit of the
+      // same size per step, as one big bug would (a tornado or a stomp over the whole body counts once)
+      function part(e) { return e.seg ? e.head : e; }
       function hurt(e, dmg, ux, uy, kb) {
+        if (e.seg) { if (e.head.dead) return; e.flash = 0.12; e = e.head; kb = 0; }
         if (e.invuln || e.born < BORN || e.dead) return;
+        if (e.segs) { if (e.hitAt !== R.t) { e.hitAt = R.t; e.hitSet = {}; } if (e.hitSet[dmg]) return; e.hitSet[dmg] = 1; }
         e.hp -= dmg * R.dmgMul; e.flash = 0.12;
         if (kb && e.kb) { var kk = kb * e.kb / longSpd(); e.kx += ux * kk; e.ky += uy * kk; }
         if (e.hp <= 0) kill(e);
@@ -1415,6 +1813,8 @@
         fx({ k: 'puff', x: e.x, y: e.y, d: 0.35, r: e.r });
         sfx('pop', 70);
         if (e.boss) {
+          if (e.segs) e.segs.forEach(function (sg) { sg.dead = true; fx({ k: 'puff', x: sg.x, y: sg.y, d: 0.45, r: sg.r }); });
+          R.funnels = []; R.storm = null;
           R.boss = null; R.mounds = []; R.won = true; R.winT = R.t; R.firstWin = !save.won[R.arena.id]; state = 'win'; R.endT = 0; sfx('win');
           R.seeds += SEED.boss; seedBurst(e.x, e.y, SEED.boss);   // the boss's seeds count at once (the run stops here)
           return;
@@ -1447,7 +1847,9 @@
       }
       function dropGem(x, y, v) {
         if (R.gems.length > 500) { R.gems[(Math.random() * R.gems.length) | 0].v += v; return; }
-        R.gems.push({ x: x + rnd(-4, 4), y: y + rnd(-4, 4), v: v, pull: false, t: rnd(0, 6) });
+        var gm = { x: x + rnd(-4, 4), y: y + rnd(-4, 4), v: v, pull: false, t: rnd(0, 6) };
+        pushOut(gm, 10);   // Ogródek: a flying bug chased away over a garden bed leaves its dew next to it
+        R.gems.push(gm);
       }
       // being hurt (and the traits Skorupa, Zwinny, 9 żyć) shoves the bugs within rad away, so nobody gets stuck in a crowd
       function shove(rad, k) {
@@ -1578,9 +1980,9 @@
           for (i = 0; i < n; i++) {
             var ox = R.x + Math.cos(R.orbA + i * TAU / n) * rad, oy = R.y - 10 + Math.sin(R.orbA + i * TAU / n) * rad;
             for (var j = R.en.length - 1; j >= 0; j--) {
-              var e = R.en[j]; if (e.orb > 0) continue;
+              var e = R.en[j]; if (part(e).orb > 0) continue;
               var dx = e.x - ox, dy = e.y - oy;
-              if (dx * dx + dy * dy < (e.r + 8) * (e.r + 8)) { var d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.3 * R.cdMul; hurt(e, od, (e.x - R.x) / d, (e.y - R.y) / d, 110); }
+              if (dx * dx + dy * dy < (e.r + 8) * (e.r + 8)) { var d = Math.hypot(e.x - R.x, e.y - R.y) || 1; part(e).orb = 0.3 * R.cdMul; hurt(e, od, (e.x - R.x) / d, (e.y - R.y) / d, 110); }
             }
           }
         }
@@ -1704,9 +2106,9 @@
           var ps = carouselPos();
           for (i = 0; i < ps.length; i++) {
             for (j = R.en.length - 1; j >= 0; j--) {
-              e = R.en[j]; if (e.orb > 0) continue;
+              e = R.en[j]; if (part(e).orb > 0) continue;
               dx = e.x - ps[i][0]; dy = e.y - ps[i][1];
-              if (dx * dx + dy * dy < (e.r + 9) * (e.r + 9)) { d = Math.hypot(e.x - R.x, e.y - R.y) || 1; e.orb = 0.25 * R.cdMul; hurt(e, E.dmg, (e.x - R.x) / d, (e.y - R.y) / d, 140); }
+              if (dx * dx + dy * dy < (e.r + 9) * (e.r + 9)) { d = Math.hypot(e.x - R.x, e.y - R.y) || 1; part(e).orb = 0.25 * R.cdMul; hurt(e, E.dmg, (e.x - R.x) / d, (e.y - R.y) / d, 140); }
             }
           }
         }
@@ -1771,11 +2173,11 @@
           E = EVO.ogon; R.millA += E.spin / R.cdMul * dt;
           var sec = TAU / E.blades;
           for (j = 0; j < R.en.length; j++) {
-            e = R.en[j]; if (e.mill > 0 || e.born < BORN) continue;
+            e = R.en[j]; if (part(e).mill > 0 || e.born < BORN) continue;
             dx = e.x - R.x; dy = e.y - (R.y - 8); d = Math.hypot(dx, dy) || 1;
             if (d > E.rad + e.r) continue;
             var da = ((Math.atan2(dy, dx) - R.millA) % sec + sec) % sec;
-            if (Math.min(da, sec - da) < 0.28 + e.r / d) { e.mill = E.hit; hurt(e, E.dmg, dx / d, dy / d, 190); }
+            if (Math.min(da, sec - da) < 0.28 + e.r / d) { part(e).mill = E.hit; hurt(e, E.dmg, dx / d, dy / d, 190); }
           }
         }
         if (upLv('staw') && R.cd.staw <= 0) {   // a big healing pond where you stand + puddles under bugs
@@ -1840,9 +2242,9 @@
           }
           if (z.k === 'jez') {
             for (j = 0; j < R.en.length && z.hits > 0; j++) {
-              e = R.en[j]; if (e.th > 0 || e.dead) continue;
+              e = R.en[j]; if (part(e).th > 0 || e.dead) continue;
               dx = e.x - z.x; dy = e.y - z.y;
-              if (dx * dx + dy * dy < (e.r + z.rad) * (e.r + z.rad)) { var dl = Math.hypot(dx, dy) || 1; e.th = 0.5; z.hits--; hurt(e, z.dmg, dx / dl, dy / dl, 90); fx({ k: 'puff', x: z.x, y: z.y - 6, d: 0.2, r: 7 }); }
+              if (dx * dx + dy * dy < (e.r + z.rad) * (e.r + z.rad)) { var dl = Math.hypot(dx, dy) || 1; part(e).th = 0.5; z.hits--; hurt(e, z.dmg, dx / dl, dy / dl, 90); fx({ k: 'puff', x: z.x, y: z.y - 6, d: 0.2, r: 7 }); }
             }
             if (z.hits <= 0) R.zones.splice(i, 1);
           } else if (z.tick <= 0) {
@@ -1883,6 +2285,51 @@
             }
           }
           else if (e.stT <= 0) { e.st = 'walk'; e.stT = 3.2 * W; }
+        } else if (e.kind === 'gasienica') {
+          // crawls to the hero winding left and right; every other time it rears up (a red lane shows where) and lunges,
+          // the other times it puffs its cheeks and spits a fan of sticky silk (slows the hero). Korony: after the
+          // lunge every other segment shoots its hairs out to both sides
+          if (e.st === 'walk') {
+            var wa = Math.sin(e.t * 2.1) * 0.6, wc = Math.cos(wa), ws = Math.sin(wa);
+            vx = (ux * wc - uy * ws) * e.spd; vy = (ux * ws + uy * wc) * e.spd;
+            if (e.stT <= 0) { e.n = (e.n || 0) + 1; if (e.n % 2) { e.st = 'rear'; e.stT = 0.85; } else { e.st = 'spitaim'; e.stT = 0.7; } }
+          } else if (e.st === 'rear') {
+            e.dx = ux; e.dy = uy; e.h = 12 * Math.min(1, (0.85 - e.stT) * 4);
+            if (e.stT <= 0) { e.st = 'lunge'; e.stT = 0.75; e.h = 0; sfx('whoosh'); }
+          } else if (e.st === 'lunge') {
+            vx = e.dx * 290; vy = e.dy * 290;
+            if (e.stT <= 0) { if (K.boss) catHairs(e); e.st = 'rest'; e.stT = 1.1; }
+          } else if (e.st === 'spitaim') {
+            if (e.stT <= 0) { silkFan(e, ux, uy); e.st = 'rest'; e.stT = 0.6; }
+          } else if (e.stT <= 0) { e.st = 'walk'; e.stT = 3.4 * W; }
+          if (e.bristle > 0) e.bristle -= dt;
+        } else if (e.kind === 'skorpion') {
+          // walks up; close by it aims its tail: a red ring follows the hero, stops (lock) and the sting comes down there.
+          // Every third time it digs into the sand instead and comes up under the hero (a ring of sand, the claws snap).
+          // Korony: two more quick strikes after the first
+          if (e.st === 'walk') {
+            vx = ux * e.spd; vy = uy * e.spd;
+            if (e.stT <= 0 || (d < SCORP.reach && e.stT < 2.4 * W)) {
+              e.n = (e.n || 0) + 1;
+              if (e.n % 3 === 0) { e.st = 'dig'; e.stT = 0.6; }
+              else { e.st = 'aim'; e.stT = e.aimD = SCORP.aim; e.more = K.boss ? 2 : 0; scorpAim(e); }
+            }
+          } else if (e.st === 'aim') {
+            if (e.stT > SCORP.lock) scorpAim(e);
+            if (e.stT <= 0) {
+              scorpSting(e);
+              if (e.more > 0) { e.more--; e.st = 'aim'; e.stT = e.aimD = SCORP.aim2; scorpAim(e); if (e.more === 1) R.blog.triple++; }
+              else { e.st = 'rest'; e.stT = 1.1; }
+            }
+          } else if (e.st === 'dig') { if (e.stT <= 0) { e.st = 'under'; e.stT = 2.2; e.invuln = true; } }
+          else if (e.st === 'under') {
+            if (d > 26) { vx = ux * 150; vy = uy * 150; }
+            if (e.stT <= 0) {
+              e.st = 'up'; e.stT = 0.7; e.invuln = false; ring(e, 10, 115, 12, 'sand');
+              if (d < 70) damageHero(e.dmg);
+              fx({ k: 'ring', x: e.x, y: e.y, d: 0.4, r: 60, col: '#c99e5c' }); fx({ k: 'puff', x: e.x, y: e.y, d: 0.4, r: 24 }); R.shake = 0.2; sfx('hit', 100);
+            }
+          } else if (e.stT <= 0) { e.st = 'walk'; e.stT = 3.4 * W; }
         } else {
           if (e.st === 'walk') {   // the toad sits and waits
             if (e.stT <= 0) { e.st = 'jump'; e.stT = e.jd = 0.95; e.jx = e.x; e.jy = e.y; e.tx = R.x; e.ty = R.y; e.invuln = true; e.splash = K.boss ? 92 : 64; sfx('jump'); }
@@ -1899,6 +2346,60 @@
           }
         }
         return [vx, vy];
+      }
+      // ---------- Wielka Gąsienica's body ----------
+      // the segments are boss parts in R.en (seg: true, head: the boss); the head keeps its path (trail, a point every
+      // 4 units) and segment i stands (i + 1) x gap behind it on that path, so the body winds where the head went
+      function catBody(H, B) {
+        var d = Math.hypot(R.x - H.x, R.y - H.y) || 1, ux = (H.x - R.x) / d, uy = (H.y - R.y) / d, i;
+        H.trail = []; H.segs = [];
+        for (i = 0; i <= (B.segs + 1) * B.gap / 4; i++) H.trail.push([H.x + ux * i * 4, H.y + uy * i * 4]);
+        for (i = 0; i < B.segs; i++) {
+          var rr = B.segR - i * 0.7, sg = { id: R.nextId++, kind: H.kind, seg: true, boss: true, head: H, i: i, last: i === B.segs - 1, d: { r: rr, draw: drawCatSeg }, r: rr, rr: rr,
+            x: H.x, y: H.y, hp: 1, maxHp: 1, xp: 0, kb: 0, kx: 0, ky: 0, flash: 0, born: BORN, face: 1, t: i * 0.4, st: 'go', stT: 0, cd: 0, orb: 0, sc: 1 };
+          H.segs.push(sg); R.en.push(sg);
+        }
+        catTrail(H, 0);
+      }
+      function catTrail(H, dt) {
+        var T = H.trail, p = T[0], dx = H.x - p[0], dy = H.y - p[1], d = Math.hypot(dx, dy), B = BOSS[H.kind];
+        if (d > 200) { T.length = 0; T.push([H.x, H.y]); d = 0; }   // a jump (tests): start the path again
+        while (d >= 4) { p = [p[0] + dx / d * 4, p[1] + dy / d * 4]; T.unshift(p); dx = H.x - p[0]; dy = H.y - p[1]; d = Math.hypot(dx, dy); }
+        var need = Math.round((H.segs.length + 1) * B.gap / 4) + 2;
+        if (T.length > need) T.length = need;
+        for (var i = 0; i < H.segs.length; i++) {
+          var sg = H.segs[i], k = Math.min(T.length - 1, Math.round((i + 1) * B.gap / 4)), q = T[k], q2 = T[Math.max(0, k - 2)];
+          sg.x = q[0]; sg.y = q[1]; if (Math.abs(q2[0] - q[0]) > 0.3) sg.face = q2[0] > q[0] ? 1 : -1;
+          sg.t += dt; if (sg.flash > 0) sg.flash -= dt;
+          if (dt && Math.hypot(R.x - sg.x, R.y - 8 - sg.y) < sg.r + 9) damageHero(H.dmg * 0.8);
+        }
+      }
+      // korony: every other segment shoots a hair out to each side
+      function catHairs(H) {
+        H.segs.forEach(function (sg, i) {
+          if (i % 2) return;
+          var pr = i ? H.segs[i - 1] : H, px = pr.x - sg.x, py = pr.y - sg.y, pl = Math.hypot(px, py) || 1, nx = -py / pl, ny = px / pl;
+          [1, -1].forEach(function (k) { R.eshots.push({ k: 'hair', x: sg.x, y: sg.y, vx: nx * k * 125, vy: ny * k * 125, r: 5, dmg: 10, life: 2.4 }); });
+        });
+        H.bristle = 0.6; R.blog.hairs++; sfx('swap');
+      }
+      // five sticky silk balls in a fan towards the hero
+      function silkFan(H, ux, uy) {
+        var a = Math.atan2(uy, ux);
+        for (var i = -2; i <= 2; i++) R.eshots.push({ k: 'silk', x: H.x + ux * 22, y: H.y + uy * 22, vx: Math.cos(a + i * 0.28) * 150, vy: Math.sin(a + i * 0.28) * 150, r: 7, dmg: 8, life: 3 });
+        sfx('bubble');
+      }
+      // ---------- Skorpion's tail ----------
+      // the ring goes where the hero is, but never further than SCORP.reach from the scorpion
+      function scorpAim(e) {
+        var dx = R.x - e.x, dy = R.y - e.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, SCORP.reach / d);
+        e.tx = e.x + dx * k; e.ty = e.y + dy * k;
+      }
+      function scorpSting(e) {
+        if (Math.hypot(R.x - e.tx, R.y - e.ty) < SCORP.rad + 6) damageHero(e.dmg * 1.2);
+        fx({ k: 'sting', x: e.x - e.face * 10, y: e.y - 50, x2: e.tx, y2: e.ty, d: 0.25 });
+        fx({ k: 'ring', x: e.tx, y: e.ty, d: 0.35, r: SCORP.rad, col: '#b5562d' }); fx({ k: 'puff', x: e.tx, y: e.ty, d: 0.35, r: 14 });
+        R.shake = Math.max(R.shake, 0.15); sfx('hit', 80);
       }
       // korony (the mole): a second mound comes from the other side of the hero and bursts into a ring of clods
       // when the mole comes up
@@ -1921,6 +2422,7 @@
         for (i = R.en.length - 1; i >= 0; i--) {
           e = R.en[i];
           if (e.dead) { R.en.splice(i, 1); continue; }
+          if (e.seg) continue;   // Wielka Gąsienica's body: moved with the head (catTrail)
           var frozen = R.freeze > 0 && !e.boss;   // the clock: bugs sleep (only knock-backs still move them)
           if (!frozen) e.t += dt;
           if (e.flash > 0) e.flash -= dt;
@@ -1942,6 +2444,12 @@
             else { vx = -uy * e.spd * 0.5; vy = ux * e.spd * 0.5; }
             e.cd -= dt;
             if (e.cd <= 0 && d < 270) { e.cd = 3.2; R.eshots.push({ k: 'web', x: e.x, y: e.y, vx: ux * 95, vy: uy * 95, r: 6, dmg: 8, life: 3.4 }); }
+          } else if (e.ai === 'pit') {   // the antlion: walks up, digs a funnel near the hero and sits in it (FUNNEL)
+            e.stT -= dt;
+            if (e.st === 'go') {
+              vx = ux * e.spd; vy = uy * e.spd; e.cd -= dt;
+              if (e.cd <= 0 && d > FUNNEL.near[0] && d < FUNNEL.near[1] && funnelRoom(e)) digFunnel(e);
+            } else { e.kx = e.ky = 0; if (e.stT <= 0) { e.st = 'go'; e.cd = FUNNEL.cd; e.kb = e.d.kb; } }
           } else {
             vx = ux * e.spd; vy = uy * e.spd;
             if (e.d.wob) { var wb = Math.sin(e.t * 5) * 0.7 * e.d.wob; vx += -uy * e.spd * wb; vy += ux * e.spd * wb; }
@@ -1949,12 +2457,30 @@
           if (R.long && !e.boss) { var ls = longSpd(); vx *= ls; vy *= ls; }
           if (e.slow > 0) { e.slow -= dt; vx *= 0.45; vy *= 0.45; }
           if (e.daze > 0) { e.daze -= dt; vx = 0; vy = 0; }
+          // Ogródek: walking round a garden thing it ran into
+          if (e.det) { e.det.t -= dt; if (e.det.t <= 0) e.det = null; else if (vx || vy) { var sp0 = Math.hypot(vx, vy); vx += e.det.tx * sp0; vy += e.det.ty * sp0; } }
+          var ox0 = e.x, oy0 = e.y;
           e.x += (vx + e.kx) * dt; e.y += (vy + e.ky) * dt;
           dec = Math.exp(-7 * dt); e.kx *= dec; e.ky *= dec;
-          if (Math.abs(dx) > 3) e.face = (e.st === 'charge' || e.st === 'dash' ? e.dx : dx) >= 0 ? 1 : -1;
+          if (R.arena.obst && !e.d.air && !e.h && e.st !== 'under') {
+            if (e.ghost > 0) e.ghost -= dt;
+            else {
+              var hitO = bugObst(e, vx, vy);
+              if (e.boss) {   // a boss stuck behind a garden thing for a while climbs over it (it must always reach the hero)
+                e.stuck = hitO && Math.hypot(e.x - ox0, e.y - oy0) < Math.hypot(vx, vy) * dt * 0.3 ? (e.stuck || 0) + dt : 0;
+                if (e.stuck > 1.2) { e.stuck = 0; e.ghost = 2; }
+              }
+            }
+          }
+          if (e.segs) catTrail(e, dt);
+          if (Math.abs(dx) > 3) e.face = (e.st === 'charge' || e.st === 'dash' || e.st === 'lunge' ? e.dx : e.st === 'aim' && e.tx != null ? e.tx - e.x : dx) >= 0 ? 1 : -1;
           // lost far behind: come back from the edge of the screen
-          if (!e.boss && (Math.abs(dx) > v[0] + far || Math.abs(dy) > v[1] + far)) { var p = spawnPos(); e.x = p[0]; e.y = p[1]; e.born = 0; }
-          if (d < e.r + 9 && !e.invuln && e.st !== 'under') damageHero(e.dmg * (e.st === 'charge' ? 1.3 : 1));
+          if (!e.boss && (Math.abs(dx) > v[0] + far || Math.abs(dy) > v[1] + far)) {
+            var p = spawnPos(); e.x = p[0]; e.y = p[1]; e.born = 0; e.det = null;
+            if (!e.d.air) pushOut(e, e.r, e.r * 0.6);
+            if (e.ai === 'pit' && e.st !== 'go') { e.st = 'go'; e.cd = FUNNEL.cd; e.kb = e.d.kb; }   // its funnel stays behind and fills in
+          }
+          if (d < e.r + 9 && !e.invuln && e.st !== 'under') damageHero(e.dmg * (e.st === 'charge' || e.st === 'lunge' ? 1.3 : 1));
         }
         // bugs do not stand on one another
         var en = R.en, len = en.length;
@@ -1991,10 +2517,10 @@
           if (s.life <= 0) { R.shots.splice(i, 1); continue; }
           for (j = R.en.length - 1; j >= 0; j--) {
             e = R.en[j];
-            if (s.hit[e.id] || e.dead) continue;
+            if (s.hit[part(e).id] || e.dead) continue;
             var dx = e.x - s.x, dy = e.y - s.y, rr = e.r + s.r;
             if (dx * dx + dy * dy < rr * rr) {
-              s.hit[e.id] = 1;
+              s.hit[part(e).id] = 1;
               var sv = Math.hypot(s.vx, s.vy) || 1;
               hurt(e, s.dmg, s.vx / sv, s.vy / sv, 70);
               if (--s.pierce < 0) { R.shots.splice(i, 1); break; }
@@ -2008,7 +2534,10 @@
         for (i = R.eshots.length - 1; i >= 0 && !(R.freeze > 0); i--) {   // the clock stops the bugs' shots too
           s = R.eshots[i]; s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt;
           var hx = R.x - s.x, hy = R.y - 10 - s.y;
-          if (hx * hx + hy * hy < (s.r + 9) * (s.r + 9) && R.inv <= 0) { damageHero(s.dmg); R.eshots.splice(i, 1); continue; }
+          if (hx * hx + hy * hy < (s.r + 9) * (s.r + 9) && R.inv <= 0) {
+            if (s.k === 'silk' && !god) { R.silk = SILK.dur; R.blog.silk++; }   // sticky: the hero runs slower for a moment
+            damageHero(s.dmg); R.eshots.splice(i, 1); continue;
+          }
           if (s.life <= 0) R.eshots.splice(i, 1);
         }
       }
@@ -2031,6 +2560,7 @@
         }
         for (i = R.drops.length - 1; i >= 0; i--) {
           var dr = R.drops[i]; dr.t += dt;
+          if (!dr.ok) { dr.ok = true; if (dr.k !== 'seed') pushOut(dr, 22); }   // Ogródek: never left on a garden bed
           if (dr.k === 'seed') {   // seeds fly in like dew (the pickup radius, a magnet)
             var sx = R.x - dr.x, sy = R.y - 8 - dr.y, sd = Math.hypot(sx, sy) || 1;
             if (!dr.pull && sd < pk) { dr.pull = true; dr.sp = 60; }
@@ -2053,15 +2583,68 @@
           }
         }
       }
+      // ---------- Pustynia: the antlions' funnels (FUNNEL) ----------
+      // room for one more funnel: not too many, and not over another one
+      function funnelRoom(e) {
+        if (R.funnels.length >= FUNNEL.max) return false;
+        for (var i = 0; i < R.funnels.length; i++) { var f = R.funnels[i]; if (Math.hypot(f.x - e.x, f.y - e.y) < (f.rad + FUNNEL.rad * e.sc) * 1.1) return false; }
+        return true;
+      }
+      // the antlion stops, the funnel grows around it for FUNNEL.dig s (harmless), then it sits in the middle
+      function digFunnel(e) {
+        e.st = 'dig'; e.stT = FUNNEL.dig + FUNNEL.life; e.kb = 0;
+        R.funnels.push({ x: e.x, y: e.y + e.r * 0.4, rad: FUNNEL.rad * e.sc, t: 0, warm: FUNNEL.dig, end: -1, own: e });
+        R.blog.pits++;
+        sfx('land', 200);
+      }
+      // every step: the funnels grow and go (an antlion chased away = its funnel fills in); inside one the hero is slowed
+      // and pulled towards the middle (not while the clock has the bugs asleep). Sets funSlow and the drift for the
+      // next step's running (the storm adds its wind in hazards)
+      function funnels(dt) {
+        R.driftX = R.driftY = 0; R.funSlow = 1;
+        for (var i = R.funnels.length - 1; i >= 0; i--) {
+          var f = R.funnels[i], e = f.own;
+          f.t += dt;
+          if (e.st === 'dig' && f.t >= f.warm) e.st = 'pit';
+          if (f.end < 0 && (e.dead || (e.st !== 'dig' && e.st !== 'pit'))) f.end = f.t;
+          if (f.end >= 0 && f.t - f.end > 0.5) { R.funnels.splice(i, 1); continue; }
+          if (f.end >= 0 || f.t < f.warm || R.freeze > 0) continue;
+          var dx = f.x - R.x, dy = f.y - R.y, q = Math.hypot(dx / f.rad, dy / (f.rad * 0.62));
+          if (q >= 1) continue;
+          var d = Math.hypot(dx, dy), p = FUNNEL.pull * (0.45 + 0.55 * (1 - q));
+          if (d > 3) { R.driftX += dx / d * p; R.driftY += dy / d * p; }
+          R.funSlow = FUNNEL.slow; R.blog.inPit += dt;
+        }
+      }
       // ---------- korony: the crown-3 twist of the land (TWISTS) ----------
       // a new one ahead of the hero (near: right next to it and already awake, the test hook)
       function spawnHazard(near) {
         var T = TWISTS[R.arena.id]; if (!T) return false;
+        if (T.storm) { startStorm(T); return true; }
         var a = near ? rnd(0, TAU) : Math.atan2(R.ay, R.ax) + rnd(-1.1, 1.1), d = near ? 50 : rnd(T.dist[0], T.dist[1]);
-        R.haz.push({ x: R.x + Math.cos(a) * d, y: R.y + Math.sin(a) * d * 0.8, t: near ? T.warm : 0, hatchT: T.hatch ? rnd(1, T.hatch) : 0 });
+        var h = { x: R.x + Math.cos(a) * d, y: R.y + Math.sin(a) * d * 0.8, t: near ? T.warm : 0, hatchT: T.hatch ? rnd(1, T.hatch) : 0 };
+        pushOut(h, T.rad * 0.7);   // Ogródek: not on a garden bed
+        R.haz.push(h);
         if (!R.hazSaid) { R.hazSaid = true; banner(T.warn, 2.2, CROWN_TINT); }
         R.blog.haz++;
         return true;
+      }
+      // Pustynia (crown 3): a sandstorm; its wind blows one way the whole storm
+      function startStorm(T) {
+        R.storm = { t: 0, a: rnd(0, TAU) }; R.hazT = R.t + T.every;
+        if (!R.hazSaid) { R.hazSaid = true; banner(T.warn, 2.2, CROWN_TINT); }
+        R.blog.haz++; sfx('whoosh');
+        return R.storm;
+      }
+      function stormK() { var T = TWISTS[R.arena.id], S = R.storm; return S && T && T.storm ? clamp(Math.min(S.t, T.dur - S.t) / T.fade, 0, 1) : 0; }
+      function stormStep(T, dt) {
+        var S = R.storm || (R.t >= R.hazT ? startStorm(T) : null);
+        if (!S) return;
+        S.t += dt;
+        if (S.t >= T.dur) { R.storm = null; return; }
+        var k = stormK();
+        R.driftX += Math.cos(S.a) * T.push * k; R.driftY += Math.sin(S.a) * T.push * k;
+        R.blog.storm += dt;
       }
       // every step of the run: new ones come, old ones go; inside one the hero is slowed (hazSlow, used by the next
       // step's running) or stung; puddles hatch mosquitoes (not while the clock has the bugs asleep)
@@ -2069,6 +2652,7 @@
         var T = TWISTS[R.arena.id], inside = false, i, h, dx, dy;
         R.hazSlow = 1;
         if (!T || !R.K.twist) return;
+        if (T.storm) { stormStep(T, dt); return; }
         if (R.t >= R.hazT) { R.hazT = R.t + T.every; if (R.haz.length < T.max) spawnHazard(); }
         if (R.stingT > 0) R.stingT -= dt;
         for (i = R.haz.length - 1; i >= 0; i--) {
@@ -2110,6 +2694,7 @@
         }
         var a = Math.random() * TAU, d = near ? 70 : rnd(EVENT_DIST[0], EVENT_DIST[1]), E = EVENTS[kind];
         R.ev = { k: kind, x: R.x + Math.cos(a) * d, y: R.y + Math.sin(a) * d * 0.8, t: 0, prog: 0 };
+        pushOut(R.ev, 34);
         R.evLast = kind; R.evT = R.t + rnd(EVENT_EVERY[0], EVENT_EVERY[1]);
         banner(E.hello, 2, E.col); sfx('pop');
         return true;
@@ -2196,12 +2781,19 @@
           var kl = Math.hypot(mx, my); if (kl > 1) { mx /= kl; my /= kl; }
         }
         R.moving = !!(mx || my) && !(R.shell > 0);   // in the shell (Skorupa) the hero cannot walk
+        // korony: webs, puddles and sprinklers slow the hero; Pustynia: funnels; Ogródek: Wielka Gąsienica's silk
+        var slow = R.hazSlow * R.funSlow * (R.silk > 0 ? SILK.slow : 1);
         if (R.moving) {
-          var sp = R.spd * (R.dash > 0 ? 1 + DASH.k : 1) * R.hazSlow;   // korony: webs and puddles slow the hero
+          var sp = R.spd * (R.dash > 0 ? 1 + DASH.k : 1) * slow;
           R.x += mx * sp * dt; R.y += my * sp * dt; R.walk += dt * (R.dash > 0 ? 20 : 14);
           var ml = Math.hypot(mx, my); R.ax = mx / ml; R.ay = my / ml;
           if (Math.abs(mx) > 0.15) R.face = mx > 0 ? 1 : -1;
         }
+        // the funnels' pull and the storm's wind, never more than DRIFT of the hero's own speed (walking out always works)
+        var dl = Math.hypot(R.driftX, R.driftY);
+        if (dl > 0) { var dk = Math.min(1, R.spd * slow * DRIFT / dl); R.x += R.driftX * dk * dt; R.y += R.driftY * dk * dt; }
+        pushOut(R, HERO_R);   // Ogródek: the garden things stop the hero
+        if (R.silk > 0) R.silk -= dt;
         if (R.inv > 0) R.inv -= dt;
         if (R.ouch > 0) R.ouch -= dt;
         if (R.regen) R.hp = Math.min(R.maxHp, R.hp + R.regen * dt);
@@ -2216,6 +2808,7 @@
         mounds(dt);
         shots(dt);
         pickups(dt);
+        funnels(dt);
         if (state === 'run') hazards(dt);
         if (state === 'run') events(dt);
         if (state === 'run' && R.pending.length) openChoice();
@@ -2240,7 +2833,17 @@
         leaf: function () { ell(g, 0, -2, 6, 3, '#c98a3a', 0, 0.5); line(g, [-5, -4, 5, 0], 1, '#9a6424'); },
         pebble: function () { ell(g, 0, -2, 6, 4, '#b9bfc9', 0); ell(g, -1, -3, 3, 1.5, '#d6dbe3', 0); },
         reed: function () { line(g, [-3, 0, -4, -16], 1.8, '#5d9440'); line(g, [3, 0, 5, -13], 1.8, '#5d9440'); ell(g, -4, -17, 2, 4.5, '#7a4a26', 0); },
-        lily: function () { ell(g, 0, 0, 17, 10, '#8fcdf0', 0); ell(g, 2, 1, 8, 5, '#5fae55', 0); ball(g, 5, -1, 2.2, '#f7b6cf', 0); }
+        lily: function () { ell(g, 0, 0, 17, 10, '#8fcdf0', 0); ell(g, 2, 1, 8, 5, '#5fae55', 0); ball(g, 5, -1, 2.2, '#f7b6cf', 0); },
+        sprout: function () { line(g, [0, 0, 0, -7], 1.6, '#3f8f45'); ell(g, -3.5, -8, 3.6, 2, '#6cc04f', 0, -0.5); ell(g, 3.5, -8, 3.6, 2, '#6cc04f', 0, 0.5); },
+        ripple: function () { g.lineCap = 'round'; g.lineWidth = 1.8; g.strokeStyle = '#dcb877'; g.beginPath(); g.arc(0, 6, 14, Math.PI * 1.2, Math.PI * 1.8); g.stroke(); g.beginPath(); g.arc(6, 12, 12, Math.PI * 1.25, Math.PI * 1.75); g.stroke(); },
+        cactus: function () {
+          g.lineCap = 'round'; g.lineJoin = 'round';
+          g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -17); g.moveTo(0, -8); g.lineTo(-5, -8); g.lineTo(-5, -12); g.moveTo(0, -10); g.lineTo(5, -10); g.lineTo(5, -15);
+          g.lineWidth = 6.4; g.strokeStyle = INK; g.stroke(); g.lineWidth = 3.6; g.strokeStyle = '#5fae55'; g.stroke();
+          ball(g, 0, -18, 1.6, '#f7b6cf', 0);
+        },
+        stone: function () { ell(g, 0, -2, 6.5, 4, '#c9a27a', 0); ell(g, -1.5, -3.5, 3, 1.4, '#e2c39c', 0); },
+        shrub: function () { line(g, [-5, 0, -8, -6], 1.5, '#b59a52'); line(g, [0, 0, 0, -8], 1.5, '#a68a44'); line(g, [5, 0, 8, -6], 1.5, '#b59a52'); line(g, [-2, -4, -5, -9], 1.2, '#b59a52'); }
       };
       function drawGround(cx, cy) {
         var A = R ? R.arena : ARENAS[save.arena], tk = R ? R.K.tint : crownSel(save.arena) ? CROWNS[crownSel(save.arena) - 1].tint : 0;
@@ -2269,22 +2872,36 @@
         if (e.kind === 'dzik' && e.st === 'aim') {
           g.save(); g.translate(e.x, e.y); g.rotate(Math.atan2(e.dy, e.dx)); g.fillStyle = 'rgba(207,65,45,.22)'; g.fillRect(0, -24, 350, 48); g.restore();
         }
-        var pit = e.pit > 0;   // in a hole (Kopacz): sunk in, only the top shows
-        if (pit) { air = -e.r * 0.45 / e.sc; g.save(); g.beginPath(); g.rect(e.x - 80, e.y - 160, 160, 162); g.clip(); }
+        if (e.kind === 'gasienica' && e.st === 'rear' && !e.seg) {   // where the lunge goes, with an arrow at its end
+          g.save(); g.translate(e.x, e.y); g.rotate(Math.atan2(e.dy, e.dx));
+          g.beginPath(); g.moveTo(0, -24); g.lineTo(214, -24); g.lineTo(214, -32); g.lineTo(242, 0); g.lineTo(214, 32); g.lineTo(214, 24); g.lineTo(0, 24); g.closePath();
+          g.fillStyle = 'rgba(207,65,45,.24)'; g.fill(); g.setLineDash([8, 6]); g.lineWidth = 2.5; g.strokeStyle = 'rgba(207,65,45,.8)'; g.stroke(); g.setLineDash([]); g.restore();
+        }
+        if (e.kind === 'skorpion' && e.st === 'aim') {   // the sting's ring: dashed while it follows the hero, solid once it stays
+          var lk = e.stT <= SCORP.lock, ak = 1 - e.stT / (e.aimD || SCORP.aim);
+          g.fillStyle = 'rgba(207,65,45,' + (lk ? 0.3 : 0.12) + ')'; g.beginPath(); g.ellipse(e.tx, e.ty, SCORP.rad, SCORP.rad * 0.7, 0, 0, TAU); g.fill();
+          g.fillStyle = 'rgba(207,65,45,.2)'; g.beginPath(); g.ellipse(e.tx, e.ty, SCORP.rad * clamp(ak, 0, 1), SCORP.rad * 0.7 * clamp(ak, 0, 1), 0, 0, TAU); g.fill();
+          g.strokeStyle = RED; g.lineWidth = lk ? 4 : 2.5; if (!lk) g.setLineDash([7, 6]);
+          g.beginPath(); g.ellipse(e.tx, e.ty, SCORP.rad, SCORP.rad * 0.7, 0, 0, TAU); g.stroke(); g.setLineDash([]);
+          if (lk) text('!', e.tx, e.ty - 2, 26, RED, 'center', 5);
+        }
+        var pit = e.pit > 0 || (e.ai === 'pit' && (e.st === 'pit' || e.st === 'dig'));   // in a hole (Kopacz) or its funnel: sunk in, only the top shows
+        var lion = pit && e.ai === 'pit';   // the antlion in its funnel: only a little sunk, jaws up
+        if (pit) { air = -e.r * (lion ? 0.15 : 0.45) / e.sc; g.save(); g.beginPath(); g.rect(e.x - 80, e.y - 160, 160, 162 + (lion ? 3 : 0)); g.clip(); }
         else if (born < 1) { g.fillStyle = 'rgba(138,90,51,.5)'; g.beginPath(); g.ellipse(e.x, e.y + e.r * 0.6, e.r * 1.2, e.r * 0.45, 0, 0, TAU); g.fill(); }
         else shadow(e.x, e.y + e.r * 0.9 * (e.boss ? 0.8 : 1), e.r * (e.h ? Math.max(0.4, 1 - e.h / 200) : 1));
         g.save(); g.translate(e.x, e.y - air * e.sc - (e.h || 0));
         if (e.st === 'aim' && !reduced) g.translate(Math.sin(e.t * 50) * 1.5, 0);
-        if (e.st === 'dig') sc *= 0.5 + 0.5 * clamp(e.stT / 0.6, 0, 1);
+        if (e.st === 'dig' && e.boss) sc *= 0.5 + 0.5 * clamp(e.stT / 0.6, 0, 1);
         if (e.flash > 0) sc *= 1.12;
         g.scale(sc * (e.kind === 'ropucha' ? 1 : e.face), sc);
-        if (e.st === 'under') drawMound(g, e.t); else e.d.draw(g, e.t, e);
+        if (e.st === 'under') (e.kind === 'skorpion' ? drawSandBump : drawMound)(g, e.t); else e.d.draw(g, e.t, e);
         if (e.elite) crown(g, -e.d.r - 4);
         if (e.flash > 0) { g.globalAlpha = 0.5; ball(g, 0, 0, e.d.r * 1.15, '#fff', 0); g.globalAlpha = 1; }
         var frozen = R.freeze > 0 && !e.boss;
         if (frozen) { g.globalAlpha = 0.42; ball(g, 0, 0, e.d.r * 1.25, '#bfe6ff', 0); g.globalAlpha = 1; }
         g.restore();
-        if (pit) { g.restore(); ell(g, e.x, e.y + 1.5, e.r * 1.05, e.r * 0.3, 'rgba(46,28,14,.55)', 0); }
+        if (pit) { g.restore(); if (!lion) ell(g, e.x, e.y + 1.5, e.r * 1.05, e.r * 0.3, 'rgba(46,28,14,.55)', 0); }
         if (frozen && born >= 1) {   // asleep: a little "z" floats up
           var zk = reduced ? 0.3 : (clock * 0.7 + e.id * 0.37) % 1;
           g.globalAlpha = 1 - zk * 0.7; text('z', e.x + e.r * 0.7 + zk * 4, e.y - e.r - 6 - zk * 12 - air, 17, '#2a6fc0', 'center', 4); g.globalAlpha = 1;
@@ -2314,6 +2931,11 @@
         if (R.shell > 0 && state === 'run') {   // Skorupa: a soft bubble while hidden
           var sk = clamp(R.shell / SHELL.dur, 0, 1);
           g.globalAlpha = 0.25 + 0.2 * sk; g.lineWidth = 3; g.strokeStyle = '#74bf74'; g.beginPath(); g.arc(R.x, R.y - 12, 30 + Math.sin(clock * 8) * 1.5, 0, TAU); g.stroke(); g.globalAlpha = 1;
+        }
+        if (R.silk > 0 && state === 'run') {   // Wielka Gąsienica's silk on the paws: white threads
+          g.globalAlpha = clamp(R.silk / 0.4, 0, 1) * 0.9; g.lineWidth = 2; g.strokeStyle = '#fff'; g.lineCap = 'round';
+          for (var si = 0; si < 3; si++) { g.beginPath(); g.ellipse(R.x, R.y - 4 - si * 6, 14 - si * 2, 4, 0.2 * (si - 1) + Math.sin(clock * 3 + si) * 0.15, 0, TAU); g.stroke(); }
+          g.globalAlpha = 1;
         }
         if (R.hp < R.maxHp && state === 'run') {
           g.fillStyle = '#fff'; g.fillRect(R.x - 16, R.y + 8, 32, 5); g.fillStyle = '#3fae5f'; g.fillRect(R.x - 16, R.y + 8, 32 * R.hp / R.maxHp, 5);
@@ -2368,6 +2990,12 @@
           g.restore();
         }
         for (i = 0; i < R.mounds.length; i++) { s = R.mounds[i]; g.save(); g.translate(s.x, s.y); drawMound(g, clock * 1.1 + i); g.restore(); }
+        // Pustynia: the antlions' funnels (grow while it digs, fill in when it is gone)
+        for (i = 0; i < R.funnels.length; i++) {
+          s = R.funnels[i]; if (!seen(s)) continue;
+          var fk = clamp(s.t / s.warm, 0.2, 1) * (s.end >= 0 ? clamp(1 - (s.t - s.end) / 0.5, 0, 1) : 1);
+          g.save(); g.translate(s.x, s.y); drawFunnelPic(g, s.rad, reduced ? 0 : clock + i * 0.7, fk); g.restore();
+        }
         // dew, presents
         for (i = 0; i < R.gems.length; i++) {
           s = R.gems[i]; if (!seen(s)) continue;
@@ -2405,15 +3033,18 @@
         if (R.ev) drawEvent(R.ev);
         // szyszki: where they will land
         for (i = 0; i < R.lobs.length; i++) { s = R.lobs[i]; if (s.t > 0) { g.globalAlpha = 0.25; ball(g, s.tx, s.ty, 8 + s.rad * 0.25 * s.t / s.d, '#8a5a33', 0); g.globalAlpha = 1; } }
-        // everybody, the lower on the screen the later
-        R.en.sort(function (a, b) { return a.y - b.y; });
-        var heroDone = false;
+        // everybody and the garden things, the lower on the screen the later (a bug by its feet; a flying bug over a
+        // garden thing comes after it)
+        var items = [{ y: R.y, hero: true }], obs = R.arena.obst ? obstSeen(R.x - vx, R.y - vy, vx * 2, vy * 2) : [], it, oi;
+        for (i = 0; i < obs.length; i++) items.push({ y: obs[i].y + obs[i].h / 2, b: obs[i] });
         for (i = 0; i < R.en.length; i++) {
-          s = R.en[i];
-          if (!heroDone && s.y > R.y) { drawHero(); heroDone = true; }
-          if (seen(s) || s.boss) drawEnemy(s);
+          s = R.en[i]; if (s.dead || (!seen(s) && !s.boss)) continue;
+          var ky = s.y + s.r * 0.6;
+          if (s.d.air) for (oi = 0; oi < obs.length; oi++) { var ob = obs[oi]; if (Math.abs(s.x - ob.x) < ob.w / 2 + s.r && s.y > ob.y - ob.h / 2 - 40 && s.y < ob.y + ob.h / 2 + 4) ky = Math.max(ky, ob.y + ob.h / 2 + 0.5); }
+          items.push({ y: ky, e: s });
         }
-        if (!heroDone) drawHero();
+        items.sort(function (a, b) { return a.y - b.y; });
+        for (i = 0; i < items.length; i++) { it = items[i]; if (it.hero) drawHero(); else if (it.b) OBST_DRAW[it.b.k](g, it.b); else drawEnemy(it.e); }
         for (i = 0; i < R.ladies.length && state !== 'down'; i++) {
           var lp = ladyPos(i); g.save(); g.translate(lp[0], lp[1]); g.scale(lp[2] >= 0 ? 1.1 : -1.1, 1.1); drawLadybug(g, clock * 1.3 + i, true); g.restore();
         }
@@ -2449,6 +3080,14 @@
           s = R.eshots[i];
           if (s.k === 'web') { ball(g, s.x, s.y, 6, '#f4f6fb', 1.5); line(g, [s.x - 4, s.y, s.x + 4, s.y], 1, '#aab4c8'); line(g, [s.x, s.y - 4, s.x, s.y + 4], 1, '#aab4c8'); }
           else if (s.k === 'clod') ball(g, s.x, s.y, 6, '#8a5a33', 1.5);
+          else if (s.k === 'sand') { ball(g, s.x, s.y, 6, '#e3b96e', 1.5); ball(g, s.x - 1.5, s.y - 1.5, 1.6, '#f8e4b8', 0); }
+          else if (s.k === 'silk') {   // a sticky white ball with threads
+            g.globalAlpha = 0.5; ball(g, s.x, s.y, 10, '#fff', 0); g.globalAlpha = 1;
+            ball(g, s.x, s.y, 6.5, '#fbfbf4', 1.5); line(g, [s.x - 5, s.y - 2, s.x + 5, s.y + 2], 1, '#c7cbd8'); line(g, [s.x - 3, s.y + 4, s.x + 3, s.y - 4], 1, '#c7cbd8');
+          } else if (s.k === 'hair') {   // a stiff caterpillar hair flying sideways
+            g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
+            g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -3); g.lineTo(-4, 0); g.lineTo(-6, 3); g.closePath(); g.fillStyle = '#e8f5c0'; g.fill(); outline(g, 1.3); g.restore();
+          }
           else { g.save(); g.translate(s.x, s.y); drawDrop(g, '#58b6ee', 5); g.restore(); }
         }
         for (i = 0; i < R.fx.length; i++) {
@@ -2469,6 +3108,11 @@
             for (var dj = 0; dj < 3; dj++) line(g, [s.x - s.face * (6 + kk * 20), s.y - 8 - dj * 9, s.x - s.face * (22 + kk * 26), s.y - 8 - dj * 9], 3, '#fff');
             g.globalAlpha = 1;
           } else if (s.k === 'text') { g.globalAlpha = 1 - kk * kk; text(s.s, s.x, s.y - kk * 22, 18, s.col, 'center', 4); g.globalAlpha = 1; }
+          else if (s.k === 'sting') {   // Skorpion's tail lashes down to its ring
+            g.globalAlpha = 1 - kk; var smx = (s.x + s.x2) / 2, smy = Math.min(s.y, s.y2) - 40;
+            g.beginPath(); g.moveTo(s.x, s.y); g.quadraticCurveTo(smx, smy, s.x2, s.y2); g.lineWidth = 9; g.strokeStyle = INK; g.lineCap = 'round'; g.stroke();
+            g.lineWidth = 5; g.strokeStyle = '#a8642a'; g.stroke(); g.globalAlpha = 1;
+          }
         }
       }
       // a meadow event on the ground: bobbing, blinking in its last seconds; the ladybug's web has a progress ring
@@ -2632,6 +3276,23 @@
           g.globalAlpha = 0.35; ball(g, ox, oy, lim + 12 / S, '#fff', 2); g.globalAlpha = 0.6; ball(g, ox + jx, oy + jy, 16 / S, '#fff', 2); g.globalAlpha = 1;
         }
       }
+      // Pustynia (crown 3): the sandstorm hides everything but a circle around the hero; sand streaks blow with the wind
+      function drawStorm(hx, hy) {
+        var k = stormK(), T = TWISTS[R.arena.id], i;
+        if (k <= 0) return;
+        var r0 = T.view * 0.7, r1 = T.view * 1.35 + (1 - k) * 500, gr = g.createRadialGradient(hx, hy, r0, hx, hy, r1);
+        gr.addColorStop(0, 'rgba(232,196,130,0)'); gr.addColorStop(1, 'rgba(222,182,112,' + (0.94 * k).toFixed(3) + ')');
+        g.fillStyle = gr; g.fillRect(0, 0, LW + 1, LH + 1);
+        var c = Math.cos(R.storm.a), sn = Math.sin(R.storm.a), W2 = LW + 160, H2 = LH + 160, t = reduced ? 0 : clock;
+        g.lineCap = 'round';
+        for (i = 0; i < 46; i++) {
+          var px = ((cellRnd(i, 1, 90) * W2 + c * t * 260) % W2 + W2) % W2 - 80, py = ((cellRnd(i, 2, 91) * H2 + sn * t * 260) % H2 + H2) % H2 - 80;
+          var len = 14 + cellRnd(i, 3, 92) * 22;
+          g.globalAlpha = k * (0.35 + 0.4 * cellRnd(i, 4, 93)); g.lineWidth = 1.6 + cellRnd(i, 5, 94) * 1.6; g.strokeStyle = i % 3 ? '#fff3d6' : '#b8894a';
+          g.beginPath(); g.moveTo(px, py); g.lineTo(px - c * len, py - sn * len); g.stroke();
+        }
+        g.globalAlpha = 1;
+      }
       function draw() {
         g.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
         if (!R) { drawGround(idleX, 0); return; }
@@ -2639,6 +3300,7 @@
         var cx = R.x - LW / 2 + (sh ? rnd(-sh, sh) : 0), cy = R.y - LH / 2 + (sh ? rnd(-sh, sh) : 0);
         drawGround(cx, cy);
         g.save(); g.translate(-cx, -cy); drawWorld(); g.restore();
+        if (R.storm) drawStorm(R.x - cx, R.y - cy - 12);
         drawHud();
       }
 
@@ -2850,6 +3512,10 @@
       function albumPaint(x) {
         var T = TIERS[x.tier], fake = { c: T ? T.c : null, st: 'go', t: 0 };
         return function (c) {
+          if (x.boss && x.d.segs) {   // Wielka Gąsienica: three segments of its body behind the head
+            for (var i = 2; i >= 0; i--) { c.save(); c.translate(-34 - i * 24, 6); drawCatSeg(c, 0.4 + i, { rr: 19 - i * 1.5, i: i, last: i === 2 }); c.restore(); }
+            x.d.draw(c, 0.4, fake); return;
+          }
           if (x.boss) { x.d.draw(c, 0.4, fake); return; }
           x.d.draw(c, 0.4, fake);
           if (x.elite) crown(c, -x.d.r - 4);
@@ -3435,8 +4101,23 @@
         crownPick: function (i, c) { var ok = pickCrown(i, c); if (state === 'menu' && overlay) showMenu(); return ok && crownSel(i) === c; },
         setCrowns: function (i, c) { var a = ARENAS[i]; save.won[a.id] = true; if (c) save.crowns[a.id] = clamp(c, 0, CROWNS.length); else delete save.crowns[a.id]; ctx.save(save); if (state === 'menu') showMenu(); return true; },
         crownLand: function (id, m) { if (m != null) CROWN_LAND[id] = m; return CROWN_LAND; },   // tuning only
+        arenaTune: function (i, o) { if (o) Object.keys(o).forEach(function (k) { ARENAS[i][k] = o[k]; }); return ARENAS[i]; },   // tuning only
+        bossTune: function (k, o) { if (o) Object.keys(o).forEach(function (q) { BOSS[k][q] = o[q]; }); return BOSS[k]; },   // tuning only
         hazard: function () { return !!R && state === 'run' && spawnHazard(true); },
-        bossLog: function () { return R ? R.blog : null; }
+        bossLog: function () { return R ? R.blog : null; },
+        // Ogródek: is there a garden thing at (x, y) within r (the bots look ahead with it); the things around the hero;
+        // a new garden for this run (salt)
+        obstAt: function (x, y, r) { return obstAt(x, y, r || HERO_R); },
+        obst: function () { return R && R.arena.obst ? obstSeen(R.x - 400, R.y - 400, 800, 800) : []; },
+        obstSalt: function (n) { if (!R) return false; R.obsSalt = n | 0; R.obs = {}; return true; },
+        // Pustynia: the funnels now; an antlion next to the hero digs one at once (tests and pictures)
+        funnels: function () { return R ? R.funnels.map(function (f) { return { x: Math.round(f.x), y: Math.round(f.y), rad: f.rad, t: f.t, on: f.end < 0 && f.t >= f.warm }; }) : []; },
+        dig: function (dx, dy) {
+          if (!R || state !== 'run') return false;
+          var e = makeEnemy('antlion', R.x + (dx == null ? 90 : dx), R.y + (dy == null ? 0 : dy), 1); e.born = BORN; digFunnel(e);
+          return true;
+        },
+        storm: function () { return R ? R.storm : null; }
       };
 
       return {
