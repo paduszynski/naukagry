@@ -45,20 +45,34 @@
  *   shows what changes ("Obrażenia 8 -> 12"), a new weapon its main numbers, a helper its whole effect now -> next,
  *   a super-weapon its key numbers (EVO_SHOW); hero cards show health, speed, the first weapon and the trait's number;
  *   the pause screen lists every weapon's numbers, the totals, the trait in this run and the talents.
+ * Korony (difficulty crowns, CROWNS): winning a land opens crown 1 there, winning crown n opens crown n + 1 (up to 3).
+ *   Small crown toggles under each land button in the menu (tap = on, tap again = off; gold = won); 0 = a normal run.
+ *   Each crown: more bugs (rate), tougher (hp, the boss bossHp), harder hits (hurt), more blue / red ones (t2, t3)
+ *   (the lands are not equally hard, so CROWN_LAND scales these per land and crown),
+ *   an extra crowned bug (elite), from crown 2 a new boss attack (the mole sends a second mound that bursts into
+ *   clods, the boar charges twice, the toad splashes wider and brings more flies), at crown 3 a faster boss (bossSpd,
+ *   bossWait) and the land's twist (TWISTS: nettles sting on Łąka, webs slow you in Las, puddles hatch mosquitoes
+ *   Nad stawem). The ground gets darker and redder (tint), the HUD shows a crown badge. Rewards are never stars:
+ *   a sticker per land and crown, medals for crowns in total, and a crown win adds `seeds` x the run's seeds (once).
  * Save (naukagry.obroncy): hero, arena (last chosen), won { '<arena id>': true }, best { '<arena id>': seconds }, runs,
  *   open { '<hero id>': true } (heroes opened by a Zwierzątko pet),
  *   long { '<arena id>': best extra seconds }, album { '<kind>': [n per colour], 'elite:<kind>': n, 'boss:<kind>': n }
- *   (bugs chased away; added in commit() from the run's own counts R.alb), seeds (the bank), tal { '<talent>': level }.
+ *   (bugs chased away; added in commit() from the run's own counts R.alb), seeds (the bank), tal { '<talent>': level },
+ *   crowns { '<arena id>': best crown won }, ksel { '<arena id>': crown chosen }, crec { '<arena id><crown>': [longest
+ *   run before the win (s), fastest win (s)] }.
  * Stats: bugs (chased away, add), best (longest run in seconds, max), mins (same in minutes, for the quest),
  *   wins (add), arenas (lands won, max), lvl (best level in a run, max), evos (super-weapons taken, add),
  *   long (extra time in seconds, max), kinds (album entries discovered, max), seeds (earned, add),
- *   talents (talent levels bought, max).
+ *   talents (talent levels bought, max), crowns (best crowns of all lands together, max).
  * Test hooks (window.NG_DEBUG = {} before loading): NG_DEBUG.obroncy start, step, move, pick, god, speed,
  *   give(id, lvl) (set a card's level, a super-weapon id evolves its weapon), reroll(), event(kind) (an event next to
  *   the hero), winNow() (beat the boss now), stay(yes) (answer the "Zostań dłużej" card), album() (save.album),
  *   heroes(), heroOpen(id), menu() (show the menu again), trait(fire) ({ hero, trait, n = times it worked, gauge };
  *   fire = make it work now), seeds() ({ run, end, bank, tal }), garden(), buy(id), refund(), tal(id, lvl) (set a talent),
- *   addSeeds(n), pause(), cards(ids) (show these cards on the open card screen).
+ *   addSeeds(n), pause(), cards(ids) (show these cards on the open card screen), start(hero, arena, crown),
+ *   crowns() ({ best, sel, rec }), crownPick(arena, n) (the menu toggle, locks included), setCrowns(arena, n),
+ *   hazard() (a crown-3 twist next to the hero), bossLog() (how often each new boss attack happened),
+ *   crownLand(id, m) (set CROWN_LAND while tuning).
  * World units: 1 unit = S css px; S is picked so that every screen shows about the same area of the meadow.
  */
 (function () {
@@ -88,6 +102,41 @@
   // a crowned bug every LONG_ELITE s;
   // red bugs from LONG_RED[0] to LONG_RED[1] of all (over 4 minutes), LONG_PLAIN stay plain, the rest are blue
   var LONG_MORE = 90, LONG_HP = 0.4, LONG_HURT = 0.35, LONG_SPD = 0.1, LONG_SPD_MAX = 2, LONG_ELITE = 60, LONG_RED = [0.4, 0.8], LONG_PLAIN = 0.05;
+  // Korony (difficulty crowns), index = crown - 1. rate / hp / hurt: x how many bugs come, their health, how much they
+  // hurt; t2 / t3: extra share of blue / red bugs (growing over the run); elite: extra seconds with a crowned bug;
+  // bossHp: x the boss's health; boss: the boss's new attack from this crown (1 = yes); bossSpd: x its speed and
+  // bossWait: x its pauses; twist: the land's twist (TWISTS); seeds: a crown win adds this share of the run's seeds;
+  // tint: how far the ground turns to CROWN_TINT
+  var CROWNS = [
+    { rate: 1.25, hp: 1.4, hurt: 1.15, t2: 0.08, t3: 0.03, elite: [], bossHp: 1.4, boss: 0, bossSpd: 1, bossWait: 1, twist: false, seeds: 0.5, tint: 0.1 },
+    { rate: 1.5, hp: 1.8, hurt: 1.3, t2: 0.14, t3: 0.07, elite: [160], bossHp: 1.8, boss: 1, bossSpd: 1, bossWait: 1, twist: false, seeds: 1, tint: 0.2 },
+    { rate: 1.75, hp: 2.2, hurt: 1.45, t2: 0.2, t3: 0.12, elite: [160], bossHp: 2.2, boss: 1, bossSpd: 1.25, bossWait: 0.75, twist: true, seeds: 1.5, tint: 0.3 }
+  ];
+  var CROWN0 = { rate: 1, hp: 1, hurt: 1, t2: 0, t3: 0, elite: [], bossHp: 1, boss: 0, bossSpd: 1, bossWait: 1, twist: false, seeds: 0, tint: 0 };
+  // the lands are not equally hard (kite bot without talents: Łąka ~98%, Las ~65%, Nad stawem ~74% won), so a crown
+  // pushes each land by its own share: rate, hp and hurt above 1 and t2 / t3 are multiplied by CROWN_LAND (keep each
+  // crown's numbers at least those of the crown before, so the menu line never goes down; balance is in the README)
+  var CROWN_LAND = { laka: [3.4, 1.8, 1.28], las: [0.4, 0.38, 0.35], staw: [0.35, 0.35, 0.3] };
+  // the numbers of crown c (1..3) in a land, or CROWN0
+  function crownK(c, a) {
+    if (!c) return CROWN0;
+    var K = CROWNS[c - 1], m = CROWN_LAND[a.id] == null ? 1 : CROWN_LAND[a.id], o = {};
+    if (Array.isArray(m)) m = m[c - 1];
+    Object.keys(K).forEach(function (k) { o[k] = K[k]; });
+    ['rate', 'hp', 'hurt'].forEach(function (k) { o[k] = 1 + (K[k] - 1) * m; });
+    o.t2 = K.t2 * m; o.t3 = K.t3 * m;
+    return o;
+  }
+  var CROWN_TINT = '#7a3424';
+  // crown 3: one twist per land lies on the ground. A new one every `every` s from `from` s (at most `max` at once),
+  // `dist` units from the hero, ahead of it; it stays `life` s (the first `warm` s it only fades in and does nothing).
+  // rad: its size; sting: health lost per `tick` s inside; slow: x the hero's speed inside; hatch: a mosquito flies
+  // out every `hatch` s; warn: the banner when the first one comes
+  var TWISTS = {
+    laka: { k: 'nettle', n: 'Pokrzywy', say: 'parzą', warn: 'Pokrzywy parzą!', rad: 30, sting: 4, tick: 0.5, every: 5, from: 15, max: 6, life: 24, warm: 1, dist: [110, 240] },
+    las: { k: 'web', n: 'Pajęczyny', say: 'kleją łapki', warn: 'Pajęczyny kleją łapki!', rad: 34, slow: 0.5, every: 4, from: 15, max: 7, life: 24, warm: 1, dist: [110, 240] },
+    staw: { k: 'puddle', n: 'Kałuże', say: 'wylatują z nich komary', warn: 'Z kałuż lecą komary!', rad: 38, slow: 0.7, hatch: 6, every: 6, from: 15, max: 5, life: 26, warm: 1, dist: [110, 240] }
+  };
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -161,6 +210,13 @@
     var n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, gg = (n >> 8) & 255, b = n & 255;
     function c(v) { return Math.round(f < 1 ? v * f : v + (255 - v) * (f - 1)); }
     return (shades[k] = 'rgb(' + c(r) + ',' + c(gg) + ',' + c(b) + ')');
+  }
+  // hex a mixed k of the way to hex b (the crowned ground), cached
+  function mixCol(a, b, k) {
+    var key = a + b + k; if (shades[key]) return shades[key];
+    var p = parseInt(a.slice(1), 16), q = parseInt(b.slice(1), 16);
+    function c(sh) { var u = (p >> sh) & 255, v = (q >> sh) & 255; return Math.round(u + (v - u) * k); }
+    return (shades[key] = 'rgb(' + c(16) + ',' + c(8) + ',' + c(0) + ')');
   }
   function petLeg(g, x0, y0, x1, y1, w, col) {
     g.lineCap = 'round'; g.lineJoin = 'round';
@@ -505,7 +561,56 @@
     g.fillStyle = '#c98a4a'; g.fill(); outline(g, 1.8);
     g.beginPath(); g.moveTo(-2.5, -3); g.quadraticCurveTo(-4, 2, -1.5, 6); g.lineWidth = 2; g.strokeStyle = 'rgba(255,240,210,.85)'; g.lineCap = 'round'; g.stroke();
   }
+  // ---------- korony: the crown badge and the crown-3 twists (lying on the ground, centre at (0,0), size r) ----------
+  // a crown 22 wide, its band from y = 0 up to y = -5, the points up to -15; fill: gold (won) or white / grey
+  function crownBadge(g, fill, lw) {
+    g.beginPath(); g.moveTo(-11, 0); g.lineTo(-12, -13); g.lineTo(-5.5, -6.5); g.lineTo(0, -15); g.lineTo(5.5, -6.5); g.lineTo(12, -13); g.lineTo(11, 0); g.closePath();
+    g.fillStyle = fill; g.fill(); outline(g, lw || 1.8);
+    g.beginPath(); g.moveTo(-11, -4.5); g.lineTo(11, -4.5); outline(g, 1.2);
+    ball(g, -12, -13.5, 1.9, fill, 1.1); ball(g, 0, -15.5, 2.1, fill, 1.1); ball(g, 12, -13.5, 1.9, fill, 1.1);
+  }
+  // nettles: a dark patch with jagged leaves and little white hairs
+  function drawNettle(g, r, t) {
+    g.globalAlpha *= 0.55; ell(g, 0, 0, r, r * 0.55, '#3d7a35', 0); g.globalAlpha /= 0.55;
+    for (var i = 0; i < 5; i++) {
+      var a = i * TAU / 5 + 0.4, x = Math.cos(a) * r * 0.5, y = Math.sin(a) * r * 0.28, sw = Math.sin(t * 2 + i) * 0.12;
+      g.save(); g.translate(x, y); g.rotate(sw);
+      line(g, [0, 0, 0, -10], 1.6, '#2f6a2c');
+      g.beginPath(); g.moveTo(0, -6); g.lineTo(-6, -9); g.lineTo(-4, -11); g.lineTo(-7, -14); g.lineTo(-3, -15); g.lineTo(0, -20); g.lineTo(3, -15); g.lineTo(7, -14); g.lineTo(4, -11); g.lineTo(6, -9); g.closePath();
+      g.fillStyle = '#4f9a3c'; g.fill(); outline(g, 1.3);
+      line(g, [-4, -12, -6, -13], 1, '#fff'); line(g, [4, -12, 6, -13], 1, '#fff'); line(g, [0, -16, 0, -18.5], 1, '#fff');
+      g.restore();
+    }
+  }
+  // a spider web lying flat on the ground
+  function drawGroundWeb(g, r) {
+    var i, j, a;
+    g.save(); g.scale(1, 0.6);
+    g.globalAlpha *= 0.35; ball(g, 0, 0, r, '#e8ecf6', 0); g.globalAlpha /= 0.35;
+    function web() {
+      g.beginPath();
+      for (i = 0; i < 8; i++) { a = i * TAU / 8 + 0.2; g.moveTo(0, 0); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      for (j = 1; j <= 3; j++) for (i = 0; i <= 8; i++) { a = i * TAU / 8 + 0.2; var rr = r * j / 3.2; if (i) g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    }
+    web(); g.lineWidth = 3; g.strokeStyle = 'rgba(29,47,111,.3)'; g.lineJoin = 'round'; g.stroke();
+    web(); g.lineWidth = 1.6; g.strokeStyle = '#fff'; g.stroke();
+    g.restore();
+  }
+  // a muddy puddle with ripples
+  function drawPuddle(g, r, t) {
+    ell(g, 0, 0, r, r * 0.6, '#8a6a48', 0); ell(g, 0, -1, r * 0.86, r * 0.48, '#6fb7dc', 0);
+    g.lineWidth = 1.6; g.strokeStyle = '#d9f0fb';
+    for (var i = 0; i < 2; i++) { var k = (t * 0.6 + i / 2) % 1; g.globalAlpha *= 1 - k; g.beginPath(); g.ellipse(-r * 0.15, -1, r * 0.2 + k * r * 0.55, (r * 0.2 + k * r * 0.55) * 0.5, 0, 0, TAU); g.stroke(); g.globalAlpha /= 1 - k; }
+  }
+  var TWIST_DRAW = { nettle: drawNettle, web: drawGroundWeb, puddle: drawPuddle };
   var ICON = {
+    korona: function (g) { g.translate(0, 7); g.scale(1.15, 1.15); crownBadge(g, '#ffd23a'); },
+    tw_nettle: function (g, t) { g.translate(0, 7); g.scale(0.8, 0.8); drawNettle(g, 20, t || 0); },
+    tw_web: function (g) { drawGroundWeb(g, 14); },
+    tw_puddle: function (g, t) { g.translate(0, 2); drawPuddle(g, 14, t || 0); },
+    boss_kret: function (g) { g.translate(-3, -1); g.scale(0.36, 0.36); drawMole(g, 0, null); },
+    boss_dzik: function (g) { g.translate(-3, -1); g.scale(0.33, 0.33); drawBoar(g, 0, null); },
+    boss_ropucha: function (g) { g.translate(0, 1); g.scale(0.36, 0.36); drawToad(g, 0, null); },
     wir: function (g, t) { g.translate(0, 8); drawWhirl(g, t || 0, 11); },
     kaluza: function (g) { ell(g, 0, 4, 12, 6, '#8fcdf0', 1.6); g.translate(0, -4); drawDrop(g, '#58b6ee', 4.5); },
     ogon: function (g) { drawTail(g); line(g, [-2, -12, 4, -14], 1.5, '#b8935a'); line(g, [8, 2, 13, 5], 1.5, '#b8935a'); },
@@ -861,15 +966,23 @@
     dzik: { name: 'Dzik', en: 'boar', hp: 1300, r: 34, dmg: 22, spd: 50, draw: drawBoar },
     ropucha: { name: 'Wielka Ropucha', en: 'toad', hp: 1300, r: 34, dmg: 20, spd: 0, draw: drawToad }
   };
-  // spawn: [kind, from second, weight]; mul: bug health, rate: how many come, hurt: how much they hurt
+  // spawn: [kind, from second, weight]; mul: bug health, rate: how many come, hurt: how much they hurt; saved: the win title
+  // (its own words, as the land names differ in gender)
   var ARENAS = [
-    { id: 'laka', name: 'Łąka', mul: 1, rate: 1, hurt: 0.85, music: 'meadow', ground: '#93d273', patch: '#86c865', decor: ['tuft', 'daisy', 'clover', 'tulip', 'tuft'],
+    { id: 'laka', name: 'Łąka', saved: 'Łąka obroniona!', mul: 1, rate: 1, hurt: 0.85, music: 'meadow', ground: '#93d273', patch: '#86c865', decor: ['tuft', 'daisy', 'clover', 'tulip', 'tuft'],
       spawn: [['ant', 0, 3], ['fly', 20, 2], ['beetle', 70, 1.1], ['bee', 125, 1.2], ['snail', 190, 0.6]], swarm: 'fly', elite: 'beetle', eliteName: 'Wielki Żuk', boss: 'kret', warn: 'mrówki, muchy, żuki i pszczoły' },
-    { id: 'las', name: 'Las', mul: 1.35, rate: 1.1, hurt: 1.1, music: 'play', ground: '#6fae6a', patch: '#63a05f', decor: ['fern', 'shroom', 'leaf', 'tuft', 'fern'],
+    { id: 'las', name: 'Las', saved: 'Las obroniony!', mul: 1.35, rate: 1.1, hurt: 1.1, music: 'play', ground: '#6fae6a', patch: '#63a05f', decor: ['fern', 'shroom', 'leaf', 'tuft', 'fern'],
       spawn: [['ant', 0, 2.5], ['mosq', 10, 2], ['spider', 45, 1.1], ['beetle', 80, 1.2], ['bee', 140, 1.2], ['snail', 180, 0.7]], swarm: 'mosq', elite: 'spider', eliteName: 'Wielki Pająk', boss: 'dzik', warn: 'komary i pająki plujące pajęczyną' },
-    { id: 'staw', name: 'Nad stawem', mul: 1.5, rate: 1.15, hurt: 1.15, music: 'water', ground: '#a8d68c', patch: '#9ccb80', decor: ['reed', 'pebble', 'lily', 'tuft', 'reed'],
+    { id: 'staw', name: 'Nad stawem', saved: 'Staw obroniony!', mul: 1.5, rate: 1.15, hurt: 1.15, music: 'water', ground: '#a8d68c', patch: '#9ccb80', decor: ['reed', 'pebble', 'lily', 'tuft', 'reed'],
       spawn: [['mosq', 0, 2.5], ['fly', 0, 2], ['ant', 0, 1.5], ['snail', 40, 0.7], ['spider', 70, 1], ['bee', 110, 1.4], ['beetle', 160, 1.2]], swarm: 'bee', elite: 'snail', eliteName: 'Wielki Ślimak', boss: 'ropucha', warn: 'chmary komarów i ślimaki' }
   ];
+
+  // a sticker for every land and crown: 'k' + arena id + crown, e.g. 'klas2'
+  function crownStickers() {
+    var out = [];
+    ARENAS.forEach(function (a) { CROWNS.forEach(function (C, i) { out.push({ id: 'k' + a.id + (i + 1), emoji: '👑', name: a.name + ': korona ' + (i + 1) }); }); });
+    return out;
+  }
 
   NG.register('obroncy', {
     meta: {
@@ -892,7 +1005,10 @@
       { id: 'k27', stat: 'kinds', at: 27, tier: 2, text: '27 robaczków w albumie' },   // every album entry of v2.39
       { id: 'long3', stat: 'long', at: 180, tier: 3, text: '3 minuty dłużej' },
       { id: 'n300', stat: 'seeds', at: 300, tier: 1, text: '300 nasionek' },
-      { id: 'ogrod', stat: 'talents', at: TAL_MAX, tier: 3, text: 'Cały ogród talentów' }
+      { id: 'ogrod', stat: 'talents', at: TAL_MAX, tier: 3, text: 'Cały ogród talentów' },
+      { id: 'kr1', stat: 'crowns', at: 1, tier: 1, text: 'Pierwsza korona' },
+      { id: 'kr5', stat: 'crowns', at: 5, tier: 2, text: '5 koron' },
+      { id: 'kr9', stat: 'crowns', at: ARENAS.length * CROWNS.length, tier: 3, text: 'Wszystkie korony' }
     ],
     quests: [
       { id: 'bugs', stat: 'bugs', n: [100, 200], text: 'Przegoń {n} robaczków w Obrońcach łąki' },
@@ -913,7 +1029,7 @@
       { id: 'super', emoji: '✨', name: 'Pierwsza super-broń' },
       { id: 'album', emoji: '📖', name: 'Pół albumu' },
       { id: 'talent', emoji: '🌱', name: 'Pierwszy talent z ogrodu' }
-    ],
+    ].concat(crownStickers()),
 
     mount: function (el, ctx) {
       var save = ctx.load({ hero: 'jezyk', arena: 0, won: {}, best: {}, runs: 0 });
@@ -929,6 +1045,21 @@
       save.tal = {};
       TALENTS.forEach(function (t) { var L = clamp(Math.floor(+tal0[t.id] || 0), 0, t.cost.length); if (L) save.tal[t.id] = L; });
       save.arena = clamp(save.arena | 0, 0, ARENAS.length - 1);
+      // korony (2.61): the best crown won and the chosen crown per land, the records per land and crown; an old save
+      // has none (0 = no crown). A crown is only kept for a land that was won.
+      var cr0 = save.crowns && typeof save.crowns === 'object' ? save.crowns : {}, ks0 = save.ksel && typeof save.ksel === 'object' ? save.ksel : {};
+      var rec0 = save.crec && typeof save.crec === 'object' ? save.crec : {};
+      save.crowns = {}; save.ksel = {}; save.crec = {};
+      ARENAS.forEach(function (a) {
+        if (!save.won[a.id]) return;
+        var c = clamp(Math.floor(+cr0[a.id] || 0), 0, CROWNS.length), s = clamp(Math.floor(+ks0[a.id] || 0), 0, Math.min(CROWNS.length, c + 1));
+        if (c) save.crowns[a.id] = c;
+        if (s) save.ksel[a.id] = s;
+        for (var i = 1; i <= CROWNS.length; i++) {
+          var r = rec0[a.id + i];
+          if (Array.isArray(r)) save.crec[a.id + i] = [Math.max(0, Math.floor(+r[0] || 0)), Math.max(0, Math.floor(+r[1] || 0))];
+        }
+      });
       var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       var css = document.createElement('style');
@@ -960,6 +1091,17 @@
         '.ob-ar{border:2.5px solid ' + INK + ';border-radius:14px;background:#f6f9ff;padding:4px 12px;font-size:1.1rem;line-height:1.1}',
         '.ob-ar small{display:block;font-size:.82rem;color:#5a6690}',
         '.ob-ar.sel{background:#ffe9a8;box-shadow:0 3px 0 ' + INK + '}.ob-ar.lock{background:#eef1f7;color:#5a6690}',
+        // korony: a land button with its small crown toggles under it
+        '.ob-arw{display:flex;flex-direction:column;align-items:stretch;gap:5px}',
+        '.ob-crs{display:flex;gap:6px;justify-content:center}',
+        '.ob-cr{width:48px;height:36px;padding:0;border:2px solid ' + INK + ';border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 0 ' + INK + '}',
+        '.ob-cr canvas{width:40px;height:24px}',
+        '.ob-cr.on{background:#ffe9a8;box-shadow:0 2px 0 ' + INK + ',0 0 0 3px ' + GOLD + '}',
+        '.ob-cr.lock{border-color:#9aa6c4;background:#eef1f7;box-shadow:none}.ob-cr.lock canvas{opacity:.55}',
+        '.ob-kline{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px 6px;font-size:1rem;color:#7a3424}',
+        '.ob-kline > canvas{width:37px;height:22px}',
+        '.ob-kline .ob-chip{background:#fbe9e3}',
+        '@media (min-width:1800px){.ob-cr{width:64px;height:40px;border-radius:12px}.ob-cr canvas{width:53px;height:32px}.ob-kline{font-size:1.2rem}.ob-ar{font-size:1.4rem;padding:6px 18px}.ob-ar small{font-size:1rem}}',
         '.ob-opts{display:flex;flex-direction:column;gap:8px}',
         '.ob-opt{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:center;text-align:left;border:2.5px solid ' + INK + ';border-radius:16px;background:#f6f9ff;padding:8px 12px;box-shadow:0 3px 0 ' + INK + ';line-height:1.1}',
         '.ob-opt:active{transform:translateY(2px);box-shadow:0 1px 0 ' + INK + '}',
@@ -1098,9 +1240,28 @@
       function heroFem(h) { var L = looks[h.id]; return L ? L.fem : !!h.fem; }
       function arenaOpen(i) { return i === 0 || !!save.won[ARENAS[i - 1].id]; }
       function wonCount() { return ARENAS.filter(function (a) { return save.won[a.id]; }).length; }
+      // korony: crown c of land i can be chosen once the land is won and crown c - 1 was won there
+      function crownBest(i) { return save.crowns[ARENAS[i].id] || 0; }
+      function crownOpen(i, c) { return c >= 1 && c <= CROWNS.length && !!save.won[ARENAS[i].id] && c <= crownBest(i) + 1; }
+      function crownSel(i) { var c = save.ksel[ARENAS[i].id] || 0; return crownOpen(i, c) ? c : 0; }
+      function crownTotal() { var n = 0; ARENAS.forEach(function (a) { n += save.crowns[a.id] || 0; }); return n; }
+      // the menu toggle: tap a crown to choose it, tap it again for a normal run; false when it is locked
+      function pickCrown(i, c) {
+        if (c && !crownOpen(i, c)) return false;
+        var id = ARENAS[i].id;
+        if (!c || crownSel(i) === c) delete save.ksel[id]; else save.ksel[id] = c;
+        save.arena = i; ctx.save(save);
+        return true;
+      }
 
-      function newRun(hero, arena) {
+      function newRun(hero, arena, crown) {
+        var K = crownK(crown, arena);
         R = {
+          // korony: crown (0 = none), K its numbers, eliteAt the crowned bugs' seconds, haz / hazT / hazSlow the crown-3
+          // twist on the ground, blog how often each new boss attack came (tests), kPaid / kBonus the crown's seeds
+          crown: crown || 0, K: K, eliteAt: ELITE_AT.concat(K.elite).sort(function (a, b) { return a - b; }),
+          haz: [], hazT: TWISTS[arena.id] && K.twist ? TWISTS[arena.id].from : Infinity, hazSlow: 1, hazSaid: false, stingT: 0, mounds: [],
+          blog: { mound2: 0, double: 0, splash: 0, haz: 0, sting: 0, slowed: 0, hatched: 0 }, kPaid: false, kBonus: 0, kNew: false,
           hero: hero, look: looks[hero.id], arena: arena, t: 0, x: 0, y: 0, hp: hero.hp, maxHp: hero.hp, face: 1, ax: 1, ay: 0, walk: 0, moving: false, inv: 0, ouch: 0,
           lvl: 1, xp: 0, need: needFor(1), kills: 0, ups: {}, order: [], cd: {}, orbA: 0,
           en: [], shots: [], eshots: [], gems: [], drops: [], fx: [], lobs: [], zones: [], seen: {},
@@ -1173,11 +1334,12 @@
       function extra() { return R.long ? R.t - R.longT0 : 0; }   // seconds of "Zostań dłużej"
       function longF(k) { return Math.pow(1 + k, extra() / 60); }   // extra-time growth (1 outside it)
       function longSpd() { return Math.min(LONG_SPD_MAX, longF(LONG_SPD)); }
-      function hpMul() { return (1 + Math.min(R.t, RUN_T) / RUN_T * 0.9) * R.arena.mul * longF(LONG_HP); }
+      function hpMul() { return (1 + Math.min(R.t, RUN_T) / RUN_T * 0.9) * R.arena.mul * R.K.hp * longF(LONG_HP); }
       // blue from the second minute, red in the second half; more of them in the later lands
       function rollTier() {
         var f = Math.min(R.t, RUN_T) / RUN_T, ai = ARENAS.indexOf(R.arena), q = Math.random();
         var p3 = f > 0.5 ? (f - 0.5) * 0.2 + ai * 0.03 : 0, p2 = f > 0.2 ? (f - 0.2) * 0.375 + ai * 0.06 : 0;
+        p2 += R.K.t2 * Math.min(1, f * 2.5); p3 += R.K.t3 * clamp((f - 0.2) * 1.25, 0, 1);   // korony: more of them, sooner
         if (R.long) { p3 = LONG_RED[0] + (LONG_RED[1] - LONG_RED[0]) * Math.min(1, extra() / 240); p2 = 1 - LONG_PLAIN - p3; }
         var tier = q < p3 ? 3 : q < p3 + p2 ? 2 : 1;
         if (tier > 1 && !R.seen[tier]) { R.seen[tier] = true; banner(tier === 2 ? 'Niebieskie są silniejsze!' : 'Czerwone są najsilniejsze!', 2.2); }
@@ -1200,7 +1362,7 @@
         return list[0][0];
       }
       function spawnStep(dt) {
-        var rate = (1.3 + Math.min(R.t, RUN_T) / RUN_T * 5.2) * R.arena.rate * (R.long ? 1 + extra() / LONG_MORE : R.bossCame ? 0.45 : 1);
+        var rate = (1.3 + Math.min(R.t, RUN_T) / RUN_T * 5.2) * R.arena.rate * R.K.rate * (R.long ? 1 + extra() / LONG_MORE : R.bossCame ? 0.45 : 1);
         R.spawnAcc += rate * dt;
         while (R.spawnAcc >= 1) {
           R.spawnAcc -= 1;
@@ -1214,10 +1376,11 @@
           for (var i = 0; i < n && R.en.length < MAX_ENEMIES + 20; i++) makeEnemy(R.arena.swarm, R.x + Math.cos(a0 + i / n * TAU) * rad, R.y + Math.sin(a0 + i / n * TAU) * rad, R.long ? 2 : 1);
           banner('Uwaga, chmara!', 1.6);
         }
-        // big bugs with a crown: at ELITE_AT, in the extra time every LONG_ELITE seconds
-        if (R.long ? R.t >= R.eliteT : R.eliteIdx < ELITE_AT.length && R.t >= ELITE_AT[R.eliteIdx]) {
+        // big bugs with a crown: at ELITE_AT (and the crown's extra ones), in the extra time every LONG_ELITE seconds;
+        // the 4th one before the boss (a crown's) is as strong as the 3rd
+        if (R.long ? R.t >= R.eliteT : R.eliteIdx < R.eliteAt.length && R.t >= R.eliteAt[R.eliteIdx]) {
           var p2 = spawnPos(), e = makeEnemy(R.arena.elite, p2[0], p2[1]);
-          e.elite = true; e.sc = 1.9; e.r *= 1.9; e.hp = e.maxHp = 170 * R.arena.mul * (1 + R.eliteIdx * 0.8) * longF(LONG_HP); e.dmg *= 1.4; e.spd *= 1.15; e.xp = 25; e.kb = 0.15;
+          e.elite = true; e.sc = 1.9; e.r *= 1.9; e.hp = e.maxHp = 170 * R.arena.mul * R.K.hp * (1 + (R.long ? R.eliteIdx : Math.min(R.eliteIdx, 2)) * 0.8) * longF(LONG_HP); e.dmg *= 1.4; e.spd *= 1.15; e.xp = 25; e.kb = 0.15;
           R.eliteIdx++;
           if (R.long) R.eliteT += LONG_ELITE;
           banner('Idzie ' + R.arena.eliteName + '!', 2);
@@ -1227,7 +1390,7 @@
           R.bossCame = true;
           var b = BOSS[R.arena.boss], p3 = spawnPos();
           var supersHeld = R.order.filter(function (id) { return UPS[id].evo; }).length;
-          var be = { id: R.nextId++, kind: R.arena.boss, d: b, boss: true, x: p3[0], y: p3[1], r: b.r, hp: b.hp * R.arena.mul * (1 + BOSS_EVO * Math.min(BOSS_EVO_MAX, supersHeld)), spd: b.spd, dmg: b.dmg, xp: 0, kb: 0,
+          var be = { id: R.nextId++, kind: R.arena.boss, d: b, boss: true, x: p3[0], y: p3[1], r: b.r, hp: b.hp * R.arena.mul * R.K.bossHp * (1 + BOSS_EVO * Math.min(BOSS_EVO_MAX, supersHeld)), spd: b.spd * R.K.bossSpd, dmg: b.dmg, xp: 0, kb: 0,
             kx: 0, ky: 0, flash: 0, born: 0, face: 1, t: 0, st: 'walk', stT: 4, cd: 0, orb: 0, sc: 1, dx: 1, dy: 0, h: 0 };
           be.maxHp = be.hp;
           R.en.push(be); R.boss = be;
@@ -1251,7 +1414,7 @@
         fx({ k: 'puff', x: e.x, y: e.y, d: 0.35, r: e.r });
         sfx('pop', 70);
         if (e.boss) {
-          R.boss = null; R.won = true; R.firstWin = !save.won[R.arena.id]; state = 'win'; R.endT = 0; sfx('win');
+          R.boss = null; R.mounds = []; R.won = true; R.winT = R.t; R.firstWin = !save.won[R.arena.id]; state = 'win'; R.endT = 0; sfx('win');
           R.seeds += SEED.boss; seedBurst(e.x, e.y, SEED.boss);   // the boss's seeds count at once (the run stops here)
           return;
         }
@@ -1301,7 +1464,7 @@
           sfx('whoosh', 150);
           return;
         }
-        d = Math.max(2, d * R.arena.hurt * longF(LONG_HURT) - R.armor);
+        d = Math.max(2, d * R.arena.hurt * R.K.hurt * longF(LONG_HURT) - R.armor);
         if (T === 'skorupa' && R.shellCd <= 0 && R.hp - d < R.maxHp * SHELL.low) { shellUp(); return; }
         R.hp -= d; R.inv = 0.9; R.ouch = 0.45; R.shake = 0.25;
         sfx('hit');
@@ -1696,37 +1859,60 @@
         var a0 = Math.random() * TAU;
         for (var i = 0; i < n; i++) R.eshots.push({ k: kind, x: e.x, y: e.y, vx: Math.cos(a0 + i / n * TAU) * spd, vy: Math.sin(a0 + i / n * TAU) * spd, r: 6, dmg: dmg, life: 3.2 });
       }
-      // bosses: returns the velocity for this step
+      // bosses: returns the velocity for this step. Korony: K.boss = the new attack (a second mound, a double charge,
+      // a wider splash with more flies), K.bossWait = shorter pauses (crown 3; its speed is in e.spd)
       function bossAI(e, dt, ux, uy, d) {
         e.stT -= dt;
-        var vx = 0, vy = 0;
+        var vx = 0, vy = 0, K = R.K, W = K.bossWait;
         if (e.kind === 'kret') {
           if (e.st === 'walk') { vx = ux * e.spd; vy = uy * e.spd; if (e.stT <= 0) { e.st = 'dig'; e.stT = 0.6; } }
-          else if (e.st === 'dig') { if (e.stT <= 0) { e.st = 'under'; e.stT = 2.2; e.invuln = true; } }
+          else if (e.st === 'dig') { if (e.stT <= 0) { e.st = 'under'; e.stT = 2.2; e.invuln = true; if (K.boss) decoyMound(e); } }
           else if (e.st === 'under') {
             if (d > 26) { vx = ux * 150; vy = uy * 150; }
             if (e.stT <= 0) { e.st = 'up'; e.stT = 0.7; e.invuln = false; ring(e, 10, 110, 12, 'clod'); fx({ k: 'ring', x: e.x, y: e.y, d: 0.4, r: 50, col: '#8a5a33' }); sfx('hit', 100); }
-          } else if (e.stT <= 0) { e.st = 'walk'; e.stT = 5; }
+          } else if (e.stT <= 0) { e.st = 'walk'; e.stT = 5 * W; }
         } else if (e.kind === 'dzik') {
           if (e.st === 'walk') { vx = ux * e.spd; vy = uy * e.spd; if (e.stT <= 0) { e.st = 'aim'; e.stT = 0.95; } }
-          else if (e.st === 'aim') { e.dx = ux; e.dy = uy; if (e.stT <= 0) { e.st = 'charge'; e.stT = 1.05; sfx('whoosh'); } }
-          else if (e.st === 'charge') { vx = e.dx * 330; vy = e.dy * 330; if (e.stT <= 0) { e.st = 'rest'; e.stT = 1.3; } }
-          else if (e.stT <= 0) { e.st = 'walk'; e.stT = 3.2; }
+          else if (e.st === 'aim') { e.dx = ux; e.dy = uy; if (e.stT <= 0) { e.st = 'charge'; e.stT = 1.05; sfx('whoosh'); if (e.again) R.blog.double++; } }
+          else if (e.st === 'charge') {
+            vx = e.dx * 330; vy = e.dy * 330;
+            if (e.stT <= 0) {
+              if (K.boss && !e.again) { e.again = true; e.st = 'aim'; e.stT = 0.6; }   // korony: turns round and charges again
+              else { e.again = false; e.st = 'rest'; e.stT = K.boss ? 1.6 : 1.3; }
+            }
+          }
+          else if (e.stT <= 0) { e.st = 'walk'; e.stT = 3.2 * W; }
         } else {
           if (e.st === 'walk') {   // the toad sits and waits
-            if (e.stT <= 0) { e.st = 'jump'; e.stT = e.jd = 0.95; e.jx = e.x; e.jy = e.y; e.tx = R.x; e.ty = R.y; e.invuln = true; sfx('jump'); }
+            if (e.stT <= 0) { e.st = 'jump'; e.stT = e.jd = 0.95; e.jx = e.x; e.jy = e.y; e.tx = R.x; e.ty = R.y; e.invuln = true; e.splash = K.boss ? 92 : 64; sfx('jump'); }
           } else if (e.st === 'jump') {
             var k = 1 - e.stT / e.jd;
             e.x = e.jx + (e.tx - e.jx) * k; e.y = e.jy + (e.ty - e.jy) * k; e.h = Math.sin(k * Math.PI) * 120;
             if (e.stT <= 0) {
-              e.st = 'walk'; e.stT = 2.4; e.h = 0; e.invuln = false; e.x = e.tx; e.y = e.ty;
-              if (Math.hypot(R.x - e.x, R.y - e.y) < 64) damageHero(e.dmg);
-              ring(e, 8, 100, 10, 'drop'); fx({ k: 'ring', x: e.x, y: e.y, d: 0.45, r: 64, col: '#58b6ee' }); R.shake = 0.3; sfx('splash');
-              for (var i = 0; i < 3 && R.en.length < MAX_ENEMIES + 20; i++) makeEnemy('fly', e.x + rnd(-40, 40), e.y + rnd(-40, 40));
+              e.st = 'walk'; e.stT = 2.4 * W; e.h = 0; e.invuln = false; e.x = e.tx; e.y = e.ty;
+              if (Math.hypot(R.x - e.x, R.y - e.y) < e.splash) damageHero(e.dmg);
+              ring(e, K.boss ? 12 : 8, 100, 10, 'drop'); fx({ k: 'ring', x: e.x, y: e.y, d: 0.45, r: e.splash, col: '#58b6ee' }); R.shake = 0.3; sfx('splash');
+              if (K.boss) { ring(e, 8, 62, 10, 'drop'); R.blog.splash++; }   // korony: a second, slower ring
+              for (var i = 0; i < (K.boss ? 6 : 3) && R.en.length < MAX_ENEMIES + 20; i++) makeEnemy('fly', e.x + rnd(-50, 50), e.y + rnd(-50, 50), K.boss && i % 2 ? 2 : 1);
             }
           }
         }
         return [vx, vy];
+      }
+      // korony (the mole): a second mound comes from the other side of the hero and bursts into a ring of clods
+      // when the mole comes up
+      function decoyMound(e) {
+        var dx = R.x - e.x, dy = R.y - e.y, d = Math.hypot(dx, dy) || 1;
+        R.mounds.push({ x: R.x + dx / d * 220, y: R.y + dy / d * 220, t: 0, d: 2.2 });
+        R.blog.mound2++;
+      }
+      function mounds(dt) {
+        for (var i = R.mounds.length - 1; i >= 0; i--) {
+          var m = R.mounds[i], dx = R.x - m.x, dy = R.y - m.y, d = Math.hypot(dx, dy) || 1;
+          m.t += dt;
+          if (d > 26) { m.x += dx / d * 130 * dt; m.y += dy / d * 130 * dt; }
+          if (m.t >= m.d) { R.mounds.splice(i, 1); ring(m, 10, 110, 12, 'clod'); fx({ k: 'ring', x: m.x, y: m.y, d: 0.4, r: 50, col: '#8a5a33' }); fx({ k: 'puff', x: m.x, y: m.y, d: 0.4, r: 22 }); }
+        }
       }
 
       function enemies(dt) {
@@ -1866,6 +2052,48 @@
           }
         }
       }
+      // ---------- korony: the crown-3 twist of the land (TWISTS) ----------
+      // a new one ahead of the hero (near: right next to it and already awake, the test hook)
+      function spawnHazard(near) {
+        var T = TWISTS[R.arena.id]; if (!T) return false;
+        var a = near ? rnd(0, TAU) : Math.atan2(R.ay, R.ax) + rnd(-1.1, 1.1), d = near ? 50 : rnd(T.dist[0], T.dist[1]);
+        R.haz.push({ x: R.x + Math.cos(a) * d, y: R.y + Math.sin(a) * d * 0.8, t: near ? T.warm : 0, hatchT: T.hatch ? rnd(1, T.hatch) : 0 });
+        if (!R.hazSaid) { R.hazSaid = true; banner(T.warn, 2.2, CROWN_TINT); }
+        R.blog.haz++;
+        return true;
+      }
+      // every step of the run: new ones come, old ones go; inside one the hero is slowed (hazSlow, used by the next
+      // step's running) or stung; puddles hatch mosquitoes (not while the clock has the bugs asleep)
+      function hazards(dt) {
+        var T = TWISTS[R.arena.id], inside = false, i, h, dx, dy;
+        R.hazSlow = 1;
+        if (!T || !R.K.twist) return;
+        if (R.t >= R.hazT) { R.hazT = R.t + T.every; if (R.haz.length < T.max) spawnHazard(); }
+        if (R.stingT > 0) R.stingT -= dt;
+        for (i = R.haz.length - 1; i >= 0; i--) {
+          h = R.haz[i]; h.t += dt;
+          if (h.t >= T.life) { R.haz.splice(i, 1); continue; }
+          if (h.t < T.warm || h.t > T.life - 0.6) continue;   // fading in or out: harmless
+          dx = (R.x - h.x) / T.rad; dy = (R.y - h.y) / (T.rad * 0.62);
+          if (dx * dx + dy * dy < 1) inside = true;
+          if (T.hatch && !(R.freeze > 0) && (h.hatchT -= dt) <= 0) {
+            h.hatchT = T.hatch;
+            if (R.en.length < MAX_ENEMIES) { makeEnemy('mosq', h.x, h.y - 6, rollTier()); R.blog.hatched++; }
+          }
+        }
+        if (!inside) return;
+        if (T.slow) { R.hazSlow = T.slow; R.blog.slowed += dt; }
+        if (T.sting && R.stingT <= 0) { R.stingT = T.tick; stingHero(T.sting); }
+      }
+      // nettles: a small sting that skips the hit rules (no safe moment after it, no shove)
+      function stingHero(d) {
+        if (god || state !== 'run' || R.shell > 0) return;
+        R.hp -= d; R.ouch = 0.3; R.blog.sting++;
+        fx({ k: 'text', x: R.x, y: R.y - 44, d: 0.6, s: 'Au!', col: '#2f7d3a' }); sfx('hit', 250);
+        if (R.hp > 0) return;
+        if (R.tr === 'zycia' && !R.lifeUsed) { getUp(); return; }
+        R.hp = 0; state = 'down'; R.endT = 0; sfx('lose');
+      }
       // ---------- meadow events ----------
       // kind: a key of EVENTS, or null = a random one (not the last one, no ladybug after LADY max); near: next to the hero
       function spawnEvent(kind, near) {
@@ -1968,7 +2196,7 @@
         }
         R.moving = !!(mx || my) && !(R.shell > 0);   // in the shell (Skorupa) the hero cannot walk
         if (R.moving) {
-          var sp = R.spd * (R.dash > 0 ? 1 + DASH.k : 1);
+          var sp = R.spd * (R.dash > 0 ? 1 + DASH.k : 1) * R.hazSlow;   // korony: webs and puddles slow the hero
           R.x += mx * sp * dt; R.y += my * sp * dt; R.walk += dt * (R.dash > 0 ? 20 : 14);
           var ml = Math.hypot(mx, my); R.ax = mx / ml; R.ay = my / ml;
           if (Math.abs(mx) > 0.15) R.face = mx > 0 ? 1 : -1;
@@ -1984,8 +2212,10 @@
         ladies(dt);
         zones(dt);
         enemies(dt);
+        mounds(dt);
         shots(dt);
         pickups(dt);
+        if (state === 'run') hazards(dt);
         if (state === 'run') events(dt);
         if (state === 'run' && R.pending.length) openChoice();
       }
@@ -2012,10 +2242,10 @@
         lily: function () { ell(g, 0, 0, 17, 10, '#8fcdf0', 0); ell(g, 2, 1, 8, 5, '#5fae55', 0); ball(g, 5, -1, 2.2, '#f7b6cf', 0); }
       };
       function drawGround(cx, cy) {
-        var A = R ? R.arena : ARENAS[save.arena];
-        g.fillStyle = A.ground; g.fillRect(0, 0, LW + 1, LH + 1);
+        var A = R ? R.arena : ARENAS[save.arena], tk = R ? R.K.tint : crownSel(save.arena) ? CROWNS[crownSel(save.arena) - 1].tint : 0;
+        g.fillStyle = tk ? mixCol(A.ground, CROWN_TINT, tk) : A.ground; g.fillRect(0, 0, LW + 1, LH + 1);   // korony: darker, redder
         var C = 96, x0 = Math.floor(cx / C) - 1, x1 = Math.floor((cx + LW) / C) + 1, y0 = Math.floor(cy / C) - 1, y1 = Math.floor((cy + LH) / C) + 1, ix, iy, k;
-        g.fillStyle = A.patch;
+        g.fillStyle = tk ? mixCol(A.patch, CROWN_TINT, tk) : A.patch;
         for (iy = y0; iy <= y1; iy++) for (ix = x0; ix <= x1; ix++) {
           if (cellRnd(ix, iy, 0) < 0.45) { g.beginPath(); g.ellipse(ix * C + cellRnd(ix, iy, 1) * C - cx, iy * C + cellRnd(ix, iy, 2) * C - cy, 30 + cellRnd(ix, iy, 3) * 26, 16 + cellRnd(ix, iy, 4) * 12, 0, 0, TAU); g.fill(); }
         }
@@ -2031,8 +2261,9 @@
       function drawEnemy(e) {
         var born = clamp(e.born / BORN, 0, 1), sc = e.sc * (0.3 + 0.7 * born), air = e.d.air ? 10 + Math.sin(e.t * 6) * 2.5 : 0;
         if (e.kind === 'ropucha' && e.st === 'jump') {
-          g.strokeStyle = RED; g.lineWidth = 2.5; g.setLineDash([7, 6]); g.beginPath(); g.arc(e.tx, e.ty, 64, 0, TAU); g.stroke(); g.setLineDash([]);
-          g.fillStyle = 'rgba(207,65,45,.14)'; g.beginPath(); g.arc(e.tx, e.ty, 64 * (1 - e.stT / e.jd), 0, TAU); g.fill();
+          var sr = e.splash || 64;
+          g.strokeStyle = RED; g.lineWidth = 2.5; g.setLineDash([7, 6]); g.beginPath(); g.arc(e.tx, e.ty, sr, 0, TAU); g.stroke(); g.setLineDash([]);
+          g.fillStyle = 'rgba(207,65,45,.14)'; g.beginPath(); g.arc(e.tx, e.ty, sr * (1 - e.stT / e.jd), 0, TAU); g.fill();
         }
         if (e.kind === 'dzik' && e.st === 'aim') {
           g.save(); g.translate(e.x, e.y); g.rotate(Math.atan2(e.dy, e.dx)); g.fillStyle = 'rgba(207,65,45,.22)'; g.fillRect(0, -24, 350, 48); g.restore();
@@ -2126,6 +2357,16 @@
       function drawWorld() {
         var i, s, vx = LW / 2 + 60, vy = LH / 2 + 80;
         function seen(o) { return Math.abs(o.x - R.x) < vx && Math.abs(o.y - R.y) < vy; }
+        // korony: the twist lying on the ground (it grows in while harmless), the mole's second mound
+        var TW = TWISTS[R.arena.id];
+        for (i = 0; i < R.haz.length; i++) {
+          s = R.haz[i]; if (!seen(s)) continue;
+          var hw = clamp(s.t / TW.warm, 0, 1), ho = clamp((TW.life - s.t) / 0.6, 0, 1);
+          g.save(); g.translate(s.x, s.y); g.globalAlpha = (0.35 + 0.65 * hw) * ho; g.scale(0.6 + 0.4 * hw, 0.6 + 0.4 * hw);
+          TWIST_DRAW[TW.k](g, TW.rad, clock + i);
+          g.restore();
+        }
+        for (i = 0; i < R.mounds.length; i++) { s = R.mounds[i]; g.save(); g.translate(s.x, s.y); drawMound(g, clock * 1.1 + i); g.restore(); }
         // dew, presents
         for (i = 0; i < R.gems.length; i++) {
           s = R.gems[i]; if (!seen(s)) continue;
@@ -2294,6 +2535,11 @@
         g.save(); g.translate(x, y); g.rotate(a);
         g.beginPath(); g.moveTo(12, 0); g.lineTo(-8, -9); g.lineTo(-8, 9); g.closePath(); g.fillStyle = col; g.fill(); outline(g, 2); g.restore();
       }
+      // korony: the crown badge next to the time, its number on it
+      function crownHud(x, y, n) {
+        g.save(); g.translate(x, y); g.scale(1.3, 1.3); crownBadge(g, '#ffd23a', 1.6); g.restore();
+        text(String(n), x, y - 12, 16, INK, 'center', 3.5);
+      }
       // how ready the trait is, 0..1 (a ring around its badge), or null = always on
       function traitGauge() {
         var T = R.tr;
@@ -2336,9 +2582,9 @@
           else text(String(R.ups[R.order[i]]), x + 19, y + 19, 12, INK, 'center', 3);
         }
         // time, bugs, pause
-        var left = RUN_T - R.t;
-        if (R.long) text('+' + fmtT(extra()), LW / 2, 36, 28, PURPLE, 'center', 5);   // extra time
-        else text(left > 0 ? fmtT(Math.ceil(left)) : 'BOSS', LW / 2, 36, 28, left > 0 && left < 10 ? RED : INK, 'center', 5);
+        var left = RUN_T - R.t, ts = R.long ? '+' + fmtT(extra()) : left > 0 ? fmtT(Math.ceil(left)) : 'BOSS';
+        text(ts, LW / 2, 36, 28, R.long ? PURPLE : left > 0 && left < 10 ? RED : INK, 'center', 5);   // R.long: the extra time
+        if (R.crown) crownHud(Math.min(LW / 2 + g.measureText(ts).width / 2 + 26, LW - 134), 47, R.crown);   // clear of the text's white edge and of the bug count
         if (R.freeze > 0) {   // the clock: how long the bugs still sleep
           g.save(); g.translate(LW / 2 - 14, 72); g.scale(0.62, 0.62); drawClock(g, clock); g.restore();
           text(Math.ceil(R.freeze) + ' s', LW / 2 + 2, 64, 17, '#3f86d8', 'left', 4);
@@ -2378,7 +2624,7 @@
           text(heroName(R.hero) + ' atakuje ' + (heroFem(R.hero) ? 'sama' : 'sam') + '!', LW / 2, LH * 0.7 + 28, Math.min(20, LW / 19), PURPLE, 'center', 5);
           g.globalAlpha = 1;
         }
-        if (state === 'win') text('Brawo! ' + R.arena.name + ' obroniona!', LW / 2, LH * 0.3, Math.min(38, LW / 10), GOLD, 'center', 8);
+        if (state === 'win') text('Brawo! ' + R.arena.saved, LW / 2, LH * 0.3, Math.min(38, LW / 10), GOLD, 'center', 8);
         if (joy.on && state === 'run') {
           var ox = joy.ox / S, oy = joy.oy / S, jx = (joy.x - joy.ox) / S, jy = (joy.y - joy.oy) / S, jl = Math.hypot(jx, jy), lim = 36 / S;
           if (jl > lim) { jx *= lim / jl; jy *= lim / jl; }
@@ -2475,18 +2721,40 @@
           card.lastChild.style.justifyContent = 'center';
           var ars = mk('div', 'ob-ars');
           ARENAS.forEach(function (a, i) {
-            var open = arenaOpen(i), b = mk('button', 'ob-ar' + (open ? '' : ' lock') + (save.arena === i ? ' sel' : ''), (open ? '' : '🔒 ') + a.name + (save.won[a.id] ? ' ✔' : ''));
+            var open = arenaOpen(i), kc = crownSel(i), kb = crownBest(i), wrap = mk('div', 'ob-arw'), rec = kc ? save.crec[a.id + kc] : null;
+            var b = mk('button', 'ob-ar' + (open ? '' : ' lock') + (save.arena === i ? ' sel' : ''), (open ? '' : '🔒 ') + a.name + (save.won[a.id] ? ' ✔' : ''));
             b.type = 'button';
-            b.appendChild(mk('small', '', !open ? 'najpierw ' + ARENAS[i - 1].name : save.long[a.id] ? 'dłużej +' + fmtT(save.long[a.id]) : save.best[a.id] ? 'najdłużej ' + fmtT(save.best[a.id]) : 'boss: ' + BOSS[a.boss].name));
+            // the small line: with a crown its record (the fastest win, else the longest run), else the land's
+            b.appendChild(mk('small', '', !open ? 'najpierw ' + ARENAS[i - 1].name : kc ? 'korona ' + kc + ': ' + (rec && rec[1] ? 'wygrana ' + fmtT(rec[1]) : rec && rec[0] ? 'najdłużej ' + fmtT(rec[0]) : 'spróbuj!')
+              : save.long[a.id] ? 'dłużej +' + fmtT(save.long[a.id]) : save.best[a.id] ? 'najdłużej ' + fmtT(save.best[a.id]) : 'boss: ' + BOSS[a.boss].name));
             b.onclick = function () {
               if (!open) { ctx.sfx('error'); ctx.toast('Najpierw obroń krainę ' + ARENAS[i - 1].name + '.'); return; }
               save.arena = i; ctx.save(save); ctx.sfx('tap'); ctx.music(a.music); build(); draw();
             };
-            ars.appendChild(b);
+            wrap.appendChild(b);
+            if (save.won[a.id]) {   // korony: won = a gold crown, open = white, locked = grey
+              var crs = mk('div', 'ob-crs');
+              CROWNS.forEach(function (K, ci) {
+                var c = ci + 1, ok = crownOpen(i, c), cb = mk('button', 'ob-cr' + (ok ? '' : ' lock') + (kc === c ? ' on' : ''));
+                cb.type = 'button';
+                cb.title = 'Korona ' + c + (c <= kb ? ': wygrana' : ok ? '' : ': zamknięta');
+                cb.setAttribute('aria-pressed', kc === c ? 'true' : 'false');
+                cb.appendChild(crownIcon(c, c <= kb ? 'won' : ok ? 'open' : 'lock'));
+                cb.onclick = function () {
+                  if (!ok) { ctx.sfx('error'); ctx.toast('Najpierw wygraj koronę ' + (c - 1) + ': ' + a.name + '.'); return; }
+                  pickCrown(i, c); ctx.sfx(crownSel(i) ? 'open' : 'tap'); ctx.music(a.music); build(); draw();
+                };
+                crs.appendChild(cb);
+              });
+              wrap.appendChild(crs);
+            }
+            ars.appendChild(wrap);
           });
           card.appendChild(ars);
+          var kc0 = crownSel(save.arena);
+          if (kc0) card.appendChild(crownLine(kc0, ARENAS[save.arena]));
           card.appendChild(mk('p', 'mut', 'Wytrzymaj 5 minut i przegoń bossa. Uwaga na: ' + ARENAS[save.arena].warn + '.'));
-          var poor = ctx.balance() < PRICE, play = mk('button', 'ng-btn', 'Graj za ' + PRICE + ' ★');
+          var poor = ctx.balance() < PRICE, play = mk('button', 'ng-btn', (kc0 ? 'Graj z koroną ' + kc0 : 'Graj') + ' za ' + PRICE + ' ★');
           play.type = 'button'; play.disabled = poor;
           play.onclick = function () { if (!ctx.spend(PRICE, 'wyprawa: ' + ARENAS[save.arena].name)) { build(); return; } start(); };
           card.appendChild(play);
@@ -2505,6 +2773,34 @@
           row.appendChild(gb); row.appendChild(ab); card.appendChild(row);
         }
         build();
+      }
+
+      // ---------- korony in the menu ----------
+      // a toggle's picture: the crown (gold = won, white = open, grey = locked) and its number
+      // (h tall, 5/3 h wide: the crown on the left, the number on the right)
+      function crownIcon(n, how, h) {
+        h = h || 24;
+        var w = Math.round(h * 5 / 3), k = h / 26;
+        return iconCanvas([w, h], function (c) {
+          c.save(); c.translate(h * 0.56, h - 2.5 * k); c.scale(k, k);
+          crownBadge(c, how === 'won' ? '#ffd23a' : how === 'open' ? '#fff' : '#d5dbe7', 1.8); c.restore();
+          c.font = Math.round(h * 0.78) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+          c.fillStyle = how === 'lock' ? '#8a94b0' : INK; c.fillText(String(n), h * 1.36, h / 2 + 1);
+        });
+      }
+      // the same at its own size in css px (the end panel's lines)
+      function crownPx(n, how) { var c = crownIcon(n, how, 26); c.style.width = '43px'; c.style.height = '26px'; return c; }
+      // what the chosen crown does (chips from CROWNS and TWISTS) and its reward
+      function crownLine(n, a) {
+        var K = crownK(n, a), TW = TWISTS[a.id], box = mk('div', 'ob-kline'), list = [];
+        box.appendChild(crownIcon(n, 'won', 22));
+        list.push(chip('st_n', 'Robaczki', '+' + pct(K.rate - 1)), chip('serce', 'Zdrowie', '+' + pct(K.hp - 1)), chip('st_dmg', 'Gryzą', '+' + pct(K.hurt - 1)));
+        if (K.elite.length) list.push(chip('korona', 'Duży z koroną', '+' + K.elite.length));
+        if (K.boss) list.push(chip('boss_' + a.boss, 'Boss:', K.bossSpd > 1 ? 'nowy atak, szybszy' : 'nowy atak'));
+        if (K.twist && TW) list.push(chip('tw_' + TW.k, TW.n, TW.say));
+        list.push(chip('nasionko', 'Wygrana: nasionka', '+' + pct(K.seeds)));
+        list.forEach(function (c) { box.appendChild(c); });
+        return box;
       }
 
       // ---------- the bug album ----------
@@ -2743,9 +3039,10 @@
         build();
       }
 
-      function start() {
+      // kc: the crown (the test hook), else the one chosen in the menu
+      function start(kc) {
         closeOverlay(); closePanel();
-        newRun(HB[save.hero], ARENAS[save.arena]);
+        newRun(HB[save.hero], ARENAS[save.arena], kc == null ? crownSel(save.arena) : clamp(kc | 0, 0, CROWNS.length));
         save.runs++; ctx.save(save);
         ctx.music(R.arena.music);
         joy.on = false; keys = {};
@@ -2926,6 +3223,21 @@
         // seeds: the ones picked up and not saved yet, and at the very end one per full minute
         var ds = R.seeds - R.sc; R.sc = R.seeds;
         if (final) { R.seedsEnd = Math.min(SEED.minMax, Math.floor(R.t / 60)) * SEED.min; ds += R.seedsEnd; }
+        // korony: the records of this land and crown; a crown win (once per run) opens the next crown and adds
+        // K.seeds x the run's seeds (picked up + the minutes so far)
+        var kWin = false;
+        if (R.crown) {
+          var rk = a.id + R.crown, rc = save.crec[rk] || [0, 0], pre = R.won ? Math.floor(R.winT) : sec;
+          rc[0] = Math.max(rc[0], pre);
+          if (R.won) rc[1] = rc[1] ? Math.min(rc[1], pre) : pre;
+          save.crec[rk] = rc;
+          if (R.won && !R.kPaid) {
+            R.kPaid = kWin = true;
+            if (R.crown > (save.crowns[a.id] || 0)) { save.crowns[a.id] = R.crown; R.kNew = true; }
+            R.kBonus = Math.round(R.K.seeds * (R.seeds + Math.min(SEED.minMax, Math.floor(R.winT / 60)) * SEED.min));
+            ds += R.kBonus;
+          }
+        }
         if (ds > 0) save.seeds += ds;
         albumMerge();
         ctx.save(save);
@@ -2939,6 +3251,7 @@
         var de = R.evos - R.ec; R.ec = R.evos;
         if (de > 0) { ctx.stat('evos', de); ctx.sticker('super'); }
         if (R.won && !R.wonC) { R.wonC = true; ctx.stat('wins', 1); ctx.stat('arenas', wonCount(), 'max'); ctx.sticker(a.boss); }
+        if (kWin) { ctx.sticker('k' + a.id + R.crown); ctx.stat('crowns', crownTotal(), 'max'); }
         if (ex > 0) ctx.stat('long', ex, 'max');
         var al = albumList();
         if (al.got) { ctx.stat('kinds', al.got, 'max'); if (al.got * 2 >= al.list.length) ctx.sticker('album'); }
@@ -2953,7 +3266,7 @@
         var card = openOverlay(), rec = save.long[R.arena.id];
         card.classList.add('ob-small');
         card.appendChild(mk('h2', '', 'Wygrana!'));
-        card.appendChild(mk('p', '', 'Boss przegoniony. Co teraz?'));
+        card.appendChild(mk('p', '', R.crown ? 'Korona ' + R.crown + ' zdobyta! Co teraz?' : 'Boss przegoniony. Co teraz?'));
         var stay = mk('button', 'ng-btn', 'Zostań dłużej!'); stay.type = 'button';
         stay.onclick = function () { stayLonger(true); };
         card.appendChild(stay);
@@ -2988,16 +3301,19 @@
         } else lines.push('Czas: ' + fmtT(R.t) + ' · poziom ' + R.lvl);
         lines.push('Przegonione robaczki: ' + R.kills);
         var got = R.seeds + R.seedsEnd;
-        lines.push({ text: 'Nasionka: +' + got + ' (masz ' + save.seeds + ')', icon: function () { return seedIcon(26); } });
+        if (won && R.crown) lines.unshift({ text: 'Korona ' + R.crown + ' zdobyta!' + (R.kNew && R.crown < CROWNS.length ? ' Otwarta korona ' + (R.crown + 1) + '.' : ''), icon: function () { return crownPx(R.crown, 'won'); } });
+        else if (R.crown) lines.unshift({ text: 'Korona ' + R.crown + ': ' + a.name, icon: function () { return crownPx(R.crown, 'open'); } });
+        lines.push({ text: 'Nasionka: +' + got + (R.kBonus ? ' i +' + R.kBonus + ' za koronę' : '') + ' (masz ' + save.seeds + ')', icon: function () { return seedIcon(26); } });
         if (talentNext()) lines.push({ text: 'W Ogrodzie talentów możesz coś kupić!', muted: true });
         if (R.firstWin && ARENAS[idx + 1]) lines.push('Nowa kraina: ' + ARENAS[idx + 1].name + '!');
+        if (R.firstWin) lines.push({ text: 'Otwarta korona 1: ' + a.name + '. Spróbuj trudniej!', icon: function () { return crownPx(1, 'open'); } });
         R.fresh.forEach(function (h) { lines.push('Nowy obrońca: ' + h.name + '!'); });
         if (!won) lines.push({ text: R.t >= RUN_T ? 'Boss był już blisko ucieczki. Jeszcze raz!' : 'Do bossa zabrakło ' + fmtT(RUN_T - R.t) + '.', muted: true });
         closeOverlay();
         panel = ctx.panel({
-          big: won ? '🏆' : '💤', title: R.long ? 'Wielka wyprawa!' : won ? a.name + ' obroniona!' : heroName(R.hero) + ' musi odpocząć',
+          big: won ? (R.crown ? '👑' : '🏆') : '💤', title: R.long ? 'Wielka wyprawa!' : won ? a.saved : heroName(R.hero) + ' musi odpocząć',
           lines: lines, medals: true, price: PRICE, button: 'Jeszcze raz', note: 'wyprawa: ' + a.name,
-          onPlay: function () { panel = null; start(); },
+          onPlay: function () { panel = null; start(); },   // the same land and crown again
           secondary: [{ label: 'Zmień obrońcę', onClick: function () { panel = null; showMenu(); } }, { label: 'Wróć do gier', onClick: function () { panel = null; ctx.exit(); } }]
         });
       }
@@ -3051,7 +3367,7 @@
 
       if (window.NG_DEBUG) window.NG_DEBUG.obroncy = {
         run: function () { return R; }, state: function () { return state; }, save: function () { return save; },
-        start: function (hero, arena) { if (hero) save.hero = hero; if (arena != null) save.arena = arena; start(); },
+        start: function (hero, arena, crown) { if (hero) save.hero = hero; if (arena != null) save.arena = arena; start(crown); },
         speed: function (k) { timeScale = k == null ? 1 : k; }, god: function (on) { god = on !== false; },
         move: function (x, y) { dbgMove = x == null ? null : [x, y]; }, opts: function () { return opts; }, pick: choose,
         step: function (sec) { for (var t = 0; t < sec; t += 0.025) update(0.025); draw(); },
@@ -3105,7 +3421,14 @@
         addSeeds: function (n) { save.seeds = Math.max(0, save.seeds + (n | 0)); ctx.save(save); return save.seeds; },
         pause: openPause, talents: function () { return TALENTS; },
         // show these cards on the open card screen (screenshots of the numbers)
-        cards: function (ids) { if (state !== 'choose' || !ids || !ids.length) return false; opts = ids.slice(0, 3); fillChoice(); return true; }
+        cards: function (ids) { if (state !== 'choose' || !ids || !ids.length) return false; opts = ids.slice(0, 3); fillChoice(); return true; },
+        // korony: the saved crowns; the menu toggle (false when locked); set the best crown won of a land (it is won too)
+        crowns: function () { return { best: save.crowns, sel: save.ksel, rec: save.crec, total: crownTotal(), seeds: save.seeds }; },
+        crownPick: function (i, c) { var ok = pickCrown(i, c); if (state === 'menu' && overlay) showMenu(); return ok && crownSel(i) === c; },
+        setCrowns: function (i, c) { var a = ARENAS[i]; save.won[a.id] = true; if (c) save.crowns[a.id] = clamp(c, 0, CROWNS.length); else delete save.crowns[a.id]; ctx.save(save); if (state === 'menu') showMenu(); return true; },
+        crownLand: function (id, m) { if (m != null) CROWN_LAND[id] = m; return CROWN_LAND; },   // tuning only
+        hazard: function () { return !!R && state === 'run' && spawnHazard(true); },
+        bossLog: function () { return R ? R.blog : null; }
       };
 
       return {
