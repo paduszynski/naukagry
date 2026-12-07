@@ -400,7 +400,8 @@
   function productPic(k, size, sil) {
     var key = 'kp-' + k + (sil ? '-s' : '');
     return pic(key, size, function (g, s) {
-      var draw = function (h) { h.translate(s / 2, s * (BQ[k] ? 0.5 : 0.52)); h.scale(s / (BQ[k] ? 56 : 50), s / (BQ[k] ? 56 : 50)); drawProduct(h, k); };
+      // a bouquet reaches ~36 units above its centre (the top flower's petals) and ~25 below: frame it lower and smaller
+      var draw = function (h) { h.translate(s / 2, s * (BQ[k] ? 0.58 : 0.52)); h.scale(s / (BQ[k] ? 64 : 50), s / (BQ[k] ? 64 : 50)); drawProduct(h, k); };
       if (!sil) { draw(g); return; }
       var c = document.createElement('canvas'); c.width = s * 2; c.height = s * 2;
       var h = c.getContext('2d'); h.scale(2, 2); draw(h);
