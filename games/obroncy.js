@@ -10,8 +10,8 @@
  *   for every super-weapon the hero carries (up to BOSS_EVO_MAX), so a strong build still has a fight
  *   (about 20-60 s in simulated runs).
  * A run lasts 5 minutes: three big bugs with a crown on the way (ELITE_AT; they leave a present = a free card),
- * then the boss of the land (mole / boar / toad / giant caterpillar / scorpion). Beating the boss wins the land and
- *   opens the next one (Łąka, Las, Nad stawem, Ogródek, Pustynia).
+ * then the boss of the land (mole / boar / toad / giant caterpillar / scorpion / owl / bug snowman). Beating the boss wins
+ *   the land and opens the next one (Łąka, Las, Nad stawem, Ogródek, Pustynia, Nocny las, Zima).
  * Ogródek (2.64): garden beds, crates and fences stand on the ground (OBST, made per square of the ground, never at the
  *   start, open paths between them); the hero and walking bugs go round them, flying bugs and all shots fly over.
  *   Boss Wielka Gąsienica: a head with body segments that follow its path (hitting any part hurts it); it rears up and
@@ -19,6 +19,11 @@
  * Pustynia (2.64): antlions dig sand funnels (FUNNEL) that slow the hero and pull it to the middle (never more than
  *   DRIFT of its own speed, so walking out always works; chasing the antlion away fills the funnel). Boss Skorpion:
  *   a tail strike at a red ring (it follows the hero, then stops: SCORP) and a dig under the sand.
+ * Nocny las (2.65): it is dark but for a circle of light round the hero (LIGHT; bugs out of it show glowing eyes, the
+ *   weapons aim only into the light); wild fireflies make the light bigger for a while, the hero's own firefly too.
+ *   Boss Sowa (OWL): perches in the dark past the light, swoops along a red lane, hoots (the light shrinks).
+ * Zima (2.65): ice: the hero speeds up and glides instead of stopping at once (ICE). Boss Bałwan z robaczków
+ *   (SNOWMAN): throws snowballs at red rings and loses a ball every third of its health.
  * Heroes (hedgehog, fennec, rabbit, turtle, squirrel, fox, badger, hamster, cat) differ in health, speed, the first
  *   weapon and a trait (TRAITS, one short line with an icon on the hero card, a badge next to "Poziom" in a run):
  *   Kolczasty (hurt: a ring of SPIKES), Zwinny (DODGE of the hits), Szczęściarz (LUCK: more berries, magnets, presents),
@@ -58,9 +63,11 @@
  *   Each crown: more bugs (rate), tougher (hp, the boss bossHp), harder hits (hurt), more blue / red ones (t2, t3)
  *   (the lands are not equally hard, so CROWN_LAND scales these per land and crown),
  *   an extra crowned bug (elite), from crown 2 a new boss attack (the mole sends a second mound that bursts into
- *   clods, the boar charges twice, the toad splashes wider and brings more flies), at crown 3 a faster boss (bossSpd,
+ *   clods, the boar charges twice, the toad splashes wider and brings more flies, the owl's hoot throws feathers, the
+ *   snowman throws three snowballs and falls apart into bugs), at crown 3 a faster boss (bossSpd,
  *   bossWait) and the land's twist (TWISTS: nettles sting on Łąka, webs slow you in Las, puddles hatch mosquitoes
- *   Nad stawem). The ground gets darker and redder (tint), the HUD shows a crown badge. Rewards are never stars:
+ *   Nad stawem, sprinklers in Ogródek, a sandstorm on Pustynia, the light fades in Nocny las, gusts in Zima).
+ *   The ground gets darker and redder (tint), the HUD shows a crown badge. Rewards are never stars:
  *   a sticker per land and crown, medals for crowns in total, and a crown win adds `seeds` x the run's seeds (once).
  * Save (naukagry.obroncy): hero, arena (last chosen), won { '<arena id>': true }, best { '<arena id>': seconds }, runs,
  *   open { '<hero id>': true } (heroes opened by a Zwierzątko pet),
@@ -82,7 +89,9 @@
  *   hazard() (a crown-3 twist next to the hero, the sandstorm at once), bossLog() (how often each new boss attack
  *   happened), crownLand(id, m) (set CROWN_LAND while tuning), obstAt(x, y, r) (a garden thing there?), obst() (the
  *   garden things around the hero), obstSalt(n) (another garden), funnels(), dig(dx, dy) (an antlion digs a funnel
- *   next to the hero), storm() (the sandstorm now or null), arenaTune(i, o) / bossTune(k, o) (tuning only).
+ *   next to the hero), storm() (the sandstorm now or null), arenaTune(i, o) / bossTune(k, o) (tuning only),
+ *   light() ({ r, boost, scare, dim, aim, dark }), flies(), fly() (a wild firefly next to the hero), ice() ({ vx, vy,
+ *   on }: the hero's sliding speed), snow() (Bałwan's snowballs in the air).
  * World units: 1 unit = S css px; S is picked so that every screen shows about the same area of the meadow.
  */
 (function () {
@@ -128,7 +137,7 @@
   // crown's numbers at least those of the crown before, so the menu line never goes down; balance is in the README).
   // Ogródek and Pustynia are hard already without a crown, so there a crown is mostly the stronger boss, its new
   // attack, the extra crowned bug and the twist
-  var CROWN_LAND = { laka: [3.4, 1.8, 1.28], las: [0.4, 0.38, 0.35], staw: [0.35, 0.35, 0.3], ogrod: [0.05, 0.12, 0.15], pustynia: [0.05, 0.05, 0.1] };
+  var CROWN_LAND = { laka: [3.4, 1.8, 1.28], las: [0.4, 0.38, 0.35], staw: [0.35, 0.35, 0.3], ogrod: [0.05, 0.12, 0.15], pustynia: [0.05, 0.05, 0.1], noc: [0.1, 0.06, 0.12], zima: [0.25, 0.15, 0.2] };
   // the numbers of crown c (1..3) in a land, or CROWN0
   function crownK(c, a) {
     if (!c) return CROWN0;
@@ -151,7 +160,12 @@
     ogrod: { k: 'sprinkler', n: 'Zraszacze', say: 'moczą łapki', warn: 'Zraszacze moczą łapki!', rad: 40, slow: 0.6, every: 5, from: 15, max: 6, life: 24, warm: 1, dist: [110, 240] },
     // the sandstorm is not lying on the ground: a storm every `every` s from `from` s lasts `dur` s (fading in and out
     // for `fade` s); the hero sees only `view` units around (the rest is sand) and the wind pushes `push` units/s
-    pustynia: { k: 'storm', storm: true, n: 'Burza piaskowa', say: 'zasłania i pcha', warn: 'Burza piaskowa!', every: 26, from: 18, dur: 9, fade: 1.5, view: 150, push: 30 }
+    pustynia: { k: 'storm', storm: true, n: 'Burza piaskowa', say: 'zasłania i pcha', warn: 'Burza piaskowa!', every: 26, from: 18, dur: 9, fade: 1.5, view: 150, push: 30, col: ['#fff3d6', '#b8894a'], haze: [232, 196, 130] },
+    // Nocny las: the light fades by itself: from `from` s it shrinks to `min` x over `fade` s after the last firefly
+    noc: { k: 'dim', dim: true, n: 'Światło', say: 'samo gaśnie', warn: 'Światło gaśnie! Łap świetliki!', from: 15, fade: 22, min: 0.55 },
+    // Zima: wind gusts (the storm without the haze): a warning (`warn2` s of thin snow lines first), then the wind
+    // pushes `push` units/s for `dur` s
+    zima: { k: 'gust', storm: true, n: 'Zamieć', say: 'wiatr pcha', warn: 'Zamieć! Wiatr pcha!', every: 16, from: 15, dur: 4.5, fade: 1.2, view: 0, push: 46, col: ['#8fb6e0', '#ffffff'] }
   };
   // Ogródek: garden beds, crates and fences stand on the ground (ARENAS obst). The ground is cut into OBST.cell squares;
   // a square holds one thing (chance p) at least `edge` units from its sides, so the lines between the squares stay
@@ -171,6 +185,25 @@
   // Skorpion: the tail strike (a red ring that follows the hero until `lock` s before the sting, then stays),
   // reach: how far from the scorpion, rad: the ring; aim2: the faster 2nd and 3rd strike (korony)
   var SCORP = { reach: 125, rad: 44, aim: 1, aim2: 0.6, lock: 0.35 };
+  // Nocny las (ARENAS dark): night, the hero sees only `r` units of light around itself (the rest is dark, the bugs show
+  // only their glowing eyes); weapons aim only at bugs within the light + `aim` (you cannot aim at what you cannot see;
+  // orbits, puddles and the like still hit by touch). The hero's own firefly (Świetlik, Burza świetlików) lights
+  // `fly` / `burza` more. Wild fireflies drift in the dark (one every `every` s while fewer than `max`, `dist` units
+  // away, gone after `life` s); touching one makes the light `boost` x bigger for `boostT` s (adds up to `boostMax`).
+  // Sowa's hoot scares the light down to `scare` x for `scareT` s. `glow`: the light around a glowing beetle.
+  var LIGHT = { r: 135, aim: 30, fly: 0.2, burza: 0.35, every: 3.5, max: 5, dist: [110, 260], life: 24, touch: 26, boost: 1.55, boostT: 10, boostMax: 18, scare: 0.6, scareT: 2.5, glow: 40 };
+  // Zima (ARENAS ice): the hero slides on the ice; its speed turns to where the child steers by `grip` per s (higher =
+  // quicker) and glides to a stop by `slide` per s when nobody steers. Steering against the slide grips `turn` x
+  // harder, so turning round never feels stuck (a 6-year-old must still dodge in time)
+  var ICE = { grip: 3.6, slide: 2.2, turn: 1.6 };
+  // Sowa: perches in the dark `perch` units beyond the edge of the light (always on the screen), swoops along a red
+  // lane (`aim` s, the lane stays put for the last `lock` s) at `swoop` units/s for `len` units (so it lands dizzy
+  // not far past the hero), hoots (`hoot` s puffing up first); `near`: the hero this close makes it swoop at once.
+  var OWL = { perch: 45, aim: 1.05, lock: 0.35, swoop: 360, len: 340, hoot: 0.7, near: 95, fly: 170 };
+  // Bałwan z robaczków: throws snowballs at a red ring (`fly` s in the air, `rad` the ring, at most `reach` units);
+  // korony: three at once, and at 2/3 and 1/3 of its health a ball of it breaks into `split` bugs; further than `roll`
+  // units from the hero it rolls rollK x faster (it must always reach the hero)
+  var SNOWMAN = { throwT: 0.75, fly: 1.05, rad: 40, reach: 260, split: 6, roll: 170, rollK: 2.6 };
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -494,6 +527,81 @@
     line(g, [10.5, -5, 16, -10], 1.1); line(g, [9, -5, 12, -11], 1.1);
     eye(g, 10.5, -2.5, 1.5);
   }
+  // Nocny las: a moth: big soft wings with eye spots, a fluffy body and feathery antennae
+  function drawMoth(g, t, e) {
+    var c = e && e.c ? e.c : ['#b59c76', '#e2d0aa'], f = Math.sin(t * 13) * 0.42;
+    function wing(x, rot) {
+      g.save(); g.translate(x, -2); g.rotate(rot);
+      ell(g, 0, -8, 6.8, 10.5, c[1], 1.5); ball(g, 0, -10, 2.8, c[0], 0); ball(g, 0, -10, 1.2, '#fff3c4', 0);
+      g.restore();
+    }
+    wing(-3, -0.55 + f); wing(2, 0.35 - f);
+    ell(g, -2, 1.5, 9, 5, c[0], 1.6);
+    line(g, [-8, 0, -6, 3], 1, 'rgba(29,47,111,.35)'); line(g, [-4, -1, -2, 3.5], 1, 'rgba(29,47,111,.35)');
+    ball(g, 7.5, 0, 4.2, shade(c[0], 1.15), 1.4);
+    line(g, [9, -3.5, 13, -10], 1.2); line(g, [7, -3.8, 8, -10.5], 1.2);
+    line(g, [10, -5, 12.5, -6], 1, INK); line(g, [11, -7, 13.5, -7.5], 1, INK); line(g, [7.4, -6, 9.4, -6.6], 1, INK); line(g, [7.7, -8.4, 9.7, -8.8], 1, INK);
+    eye(g, 9, -0.5, 1.6);
+  }
+  // a cricket: dark, a long body, a big folded jumping leg and long feelers (it hops at the hero, ai 'dash')
+  function drawCricket(g, t, e) {
+    var c = e && e.c ? e.c : ['#5b4632', '#7a6045'], w = Math.sin(t * 12) * 1.5;
+    line(g, [-4, 3, -8 - w, 9], 1.4); line(g, [2, 4, 3 + w, 10], 1.4);
+    ell(g, -3, 0, 11, 6, c[0], 1.7, -0.08);
+    ell(g, -5, -3, 8, 2.6, shade(c[0], 1.35), 0, -0.1);
+    line(g, [0, 1, -9, -8, -15, 6], 4.2); line(g, [0, 1, -9, -8, -15, 6], 2.2, c[1]);
+    ball(g, 9, -1, 4.6, c[1], 1.5);
+    line(g, [11, -4, 20, -14, 26, -11], 1.1); line(g, [10, -4.5, 15, -15, 21, -17], 1.1);
+    eye(g, 10.5, -2, 1.6);
+  }
+  // a glowing beetle: a dark beetle whose back end shines (it is seen in the dark and lights a little round it)
+  function drawGlowbug(g, t, e) {
+    var c = e && e.c ? e.c : ['#3f466a', '#5a628c'], w = Math.sin(t * 10) * 2, p = 0.65 + 0.35 * Math.sin(t * 3);
+    g.globalAlpha *= 0.4 * p; ball(g, -9, 1, 15, '#eaff8a', 0); g.globalAlpha /= 0.4 * p;
+    line(g, [-5, 5, -7 - w, 11], 1.6); line(g, [1, 6, 1 + w, 12], 1.6); line(g, [6, 5, 8 - w, 11], 1.6);
+    ell(g, -9, 1.5, 7, 6, '#d9ff6a', 1.6);
+    ball(g, -10, 0, 2.6, '#fbffd6', 0);
+    ell(g, 1, 0, 9, 8, c[0], 1.8);
+    line(g, [-7, 0, 9, 0], 1.2, 'rgba(255,255,255,.25)');
+    ell(g, -1, -4, 4, 1.6, 'rgba(255,255,255,.35)', 0, -0.3);
+    ball(g, 10.5, 0.5, 4.6, c[1], 1.5);
+    line(g, [12, -3, 16, -8], 1.2); line(g, [13, -1.5, 18, -3], 1.2);
+    eye(g, 12, -0.5, 1.6);
+  }
+  // Zima: a snow flea (a springtail): tiny, dark blue, hopping on the snow
+  function drawFlea(g, t, e) {
+    var c = e && e.c ? e.c : ['#3c4a7a', '#5a6aa0'], hop = Math.abs(Math.sin(t * 7)) * 5;
+    g.translate(0, -hop);
+    line(g, [-3, 3, -6, 7 + hop * 0.4], 1.3); line(g, [2, 3, 3, 7 + hop * 0.4], 1.3);
+    ell(g, -1, 0, 6.5, 4.6, c[0], 1.5);
+    ell(g, -2.5, -2, 2.4, 1.1, 'rgba(255,255,255,.5)', 0, -0.3);
+    ball(g, 5.5, -0.5, 3.2, c[1], 1.3);
+    line(g, [6.5, -3, 9, -8], 1.1); line(g, [5, -3, 5.5, -8.5], 1.1);
+    eye(g, 6.8, -1, 1.3);
+  }
+  // an ice beetle: pale blue and shiny with frosty spots; it skates (ai 'skate': slides past the hero)
+  function drawIceBeetle(g, t, e) {
+    var c = e && e.c ? e.c : ['#8fc8ee', '#bfe3fa'], w = Math.sin(t * 6) * 1.5;
+    line(g, [-7, 6, -10 - w, 11], 1.7); line(g, [0, 7, w, 12], 1.7); line(g, [7, 6, 10 - w, 11], 1.7);
+    ell(g, -1, 0, 12, 9.5, c[0], 2);
+    line(g, [-13, 0, 10, 0], 1.3, 'rgba(29,47,111,.35)');
+    star(g, -6, -4, 2.6, '#fff', 0); star(g, 3, 4, 2.2, '#fff', 0); star(g, 4, -5, 1.8, '#fff', 0);
+    ell(g, -5, -5.5, 4.5, 1.8, 'rgba(255,255,255,.6)', 0, -0.3);
+    ball(g, 11, 1, 5.4, shade(c[0], 0.75), 1.7);
+    line(g, [14, -2.5, 18, -6], 1.4); line(g, [15, 0, 19.5, -0.5], 1.4);
+    eye(g, 12.5, -0.5, 1.7);
+  }
+  // a winter gnat (zimówka): a thin grey fly with long dangling legs
+  function drawGnat(g, t, e) {
+    var c = e && e.c ? e.c : ['#8a93a8', '#b4bccc'];
+    wings(g, t, -1, -3, 7, 48);
+    line(g, [-3, 2, -7, 10], 1); line(g, [0, 2, -1, 11], 1); line(g, [3, 2, 5, 10], 1);
+    ell(g, -2, 0, 8, 3.2, c[0], 1.4, -0.1);
+    line(g, [-6, -1, -6, 2], 1, 'rgba(29,47,111,.35)'); line(g, [-3, -1.5, -3, 2.5], 1, 'rgba(29,47,111,.35)');
+    ball(g, 6, -1, 2.8, c[1], 1.2);
+    line(g, [7, -3, 10, -7], 1); line(g, [6, -3.5, 7, -7.5], 1);
+    ball(g, 7, -1.5, 1, INK, 0);
+  }
   function crown(g, y) {
     g.beginPath(); g.moveTo(-7, y); g.lineTo(-8, y - 8); g.lineTo(-3.5, y - 4); g.lineTo(0, y - 10); g.lineTo(3.5, y - 4); g.lineTo(8, y - 8); g.lineTo(7, y); g.closePath();
     g.fillStyle = '#ffd23a'; g.fill(); outline(g, 1.4);
@@ -619,6 +727,74 @@
     g.beginPath(); g.moveTo(-4, -12); g.quadraticCurveTo(2, -26, 10, -22); g.quadraticCurveTo(5, -20, 3, -12); g.closePath(); g.fillStyle = '#5e331a'; g.fill(); outline(g, 1.5);
   }
 
+  // Sowa: front view (it looks the same both ways); st: perch (wings folded), fly / swoop (wings out), hootaim
+  // (puffed up, beak open), rest (dizzy). In the dark its eyes glow (drawn again over the dark, owlEyes)
+  var OWL_C = ['#8a6a4a', '#c9a57a', '#5e452e', '#ecd8b2'];
+  function drawOwl(g, t, e) {
+    var st = e && e.st, fly = st === 'swoop' || st === 'fly' || st === 'aim', puff = st === 'hootaim' ? 1.12 : 1, f = Math.sin(t * (fly ? 13 : 2.5)), i;
+    if (fly) {
+      [-1, 1].forEach(function (s) {
+        g.save(); g.scale(s, 1); g.translate(18, -4); g.rotate(-0.25 + f * 0.35);
+        g.beginPath(); g.moveTo(0, -6); g.quadraticCurveTo(26, -22, 44, -6); g.quadraticCurveTo(36, -2, 40, 4); g.quadraticCurveTo(28, 2, 30, 9); g.quadraticCurveTo(14, 8, 0, 10); g.closePath();
+        g.fillStyle = OWL_C[0]; g.fill(); outline(g, 2);
+        line(g, [14, -3, 30, -6], 1.4, OWL_C[2]); line(g, [12, 3, 26, 2], 1.4, OWL_C[2]);
+        g.restore();
+      });
+    }
+    ell(g, -8, 30, 4, 3, '#f0a030', 1.4); ell(g, 8, 30, 4, 3, '#f0a030', 1.4);
+    g.save(); g.scale(puff, puff);
+    ell(g, 0, 4, 25, 28, OWL_C[0], 2.4);
+    if (!fly) { ell(g, -20, 8, 8, 17, OWL_C[2], 2, 0.15); ell(g, 20, 8, 8, 17, OWL_C[2], 2, -0.15); }
+    ell(g, 0, 13, 15, 16, OWL_C[1], 0);
+    for (i = 0; i < 6; i++) { var vx = -8 + (i % 3) * 8, vy = 6 + Math.floor(i / 3) * 9; line(g, [vx - 2.5, vy, vx, vy + 2.5, vx + 2.5, vy], 1.3, OWL_C[2]); }
+    // ear tufts and the face discs
+    g.beginPath(); g.moveTo(-20, -18); g.lineTo(-24, -34); g.lineTo(-10, -24); g.closePath(); g.fillStyle = OWL_C[2]; g.fill(); outline(g, 1.8);
+    g.beginPath(); g.moveTo(20, -18); g.lineTo(24, -34); g.lineTo(10, -24); g.closePath(); g.fillStyle = OWL_C[2]; g.fill(); outline(g, 1.8);
+    ball(g, -10, -12, 12, OWL_C[3], 1.8); ball(g, 10, -12, 12, OWL_C[3], 1.8);
+    if (st === 'rest') { line(g, [-15, -12, -5, -12], 2.4); line(g, [5, -12, 15, -12], 2.4); star(g, -14, -34 + f * 2, 5, '#ffd23a'); star(g, 12, -38 - f * 2, 4, '#ffd23a'); }
+    else {
+      var big = st === 'hootaim' || st === 'aim' ? 8.6 : 7.6;
+      ball(g, -10, -12, big, '#ffd23a', 1.6); ball(g, 10, -12, big, '#ffd23a', 1.6);
+      ball(g, -9, -12, 4, INK, 0); ball(g, 11, -12, 4, INK, 0); ball(g, -7.6, -13.6, 1.4, '#fff', 0); ball(g, 12.4, -13.6, 1.4, '#fff', 0);
+      if (st === 'aim') { line(g, [-18, -24, -4, -20], 2.6); line(g, [18, -24, 4, -20], 2.6); }   // a frown: it is coming
+    }
+    if (st === 'hootaim') { g.beginPath(); g.moveTo(-4, -4); g.lineTo(0, -10); g.lineTo(4, -4); g.lineTo(0, 4); g.closePath(); g.fillStyle = '#f0a030'; g.fill(); outline(g, 1.5); ell(g, 0, -2, 2, 3, '#b8352a', 0); }
+    else { g.beginPath(); g.moveTo(-4, -5); g.lineTo(4, -5); g.lineTo(0, 3); g.closePath(); g.fillStyle = '#f0a030'; g.fill(); outline(g, 1.5); }
+    g.restore();
+  }
+  // Bałwan z robaczków: a snowman of e.parts (3, 2 or 1) snowballs with bug legs and feelers sticking out, a carrot
+  // nose, a red scarf; st 'throw': the right twig arm is up with a snowball in it
+  function drawSnowman(g, t, e) {
+    var n = e && e.parts ? e.parts : 3, st = e && e.st, w = Math.sin(t * 7) * 1.5, i;
+    var balls = n === 3 ? [[0, 6, 24], [0, -27, 17.5], [0, -52, 13.5]] : n === 2 ? [[0, 6, 24], [0, -27, 16]] : [[0, 8, 20]];
+    var top = balls[balls.length - 1], mid = balls[balls.length > 1 ? 1 : 0];
+    for (i = 0; i < balls.length; i++) {   // bug legs out of every ball
+      var b = balls[i], lr = b[2];
+      [-1, 1].forEach(function (s) { line(g, [s * lr * 0.8, b[1] + lr * 0.25, s * (lr + 6), b[1] + lr * 0.25 + 3 + (s > 0 ? w : -w), s * (lr + 8), b[1] + lr * 0.25 + 9], 1.8); });
+    }
+    if (st === 'throw') { line(g, [mid[2] * 0.8, mid[1] - 2, mid[2] + 14, mid[1] - 22, mid[2] + 17, mid[1] - 32], 2.6, '#7a4a26'); ball(g, mid[2] + 17, mid[1] - 38, 7.5, '#fff', 1.8); }
+    else line(g, [mid[2] * 0.85, mid[1], mid[2] + 15, mid[1] - 8 + w, mid[2] + 21, mid[1] - 14 + w], 2.6, '#7a4a26');
+    line(g, [-mid[2] * 0.85, mid[1], -mid[2] - 15, mid[1] - 8 - w, -mid[2] - 21, mid[1] - 4 - w], 2.6, '#7a4a26');
+    for (i = 0; i < balls.length; i++) {
+      var q = balls[i];
+      ball(g, q[0], q[1], q[2], '#fbfdff', 2.3);
+      g.save(); g.beginPath(); g.arc(q[0], q[1], q[2], 0, TAU); g.clip(); ell(g, q[0] + q[2] * 0.3, q[1] + q[2] * 0.5, q[2] * 0.9, q[2] * 0.5, '#dbe9f6', 0); g.restore();
+      if (q !== top) {   // a little bug peeking out of the snow
+        ball(g, q[0] - q[2] * 0.35, q[1] + q[2] * 0.1, 4, '#8a3f2c', 1.3); eye(g, q[0] - q[2] * 0.3, q[1] + q[2] * 0.05, 1.3);
+        ball(g, q[0] + q[2] * 0.45, q[1] - q[2] * 0.35, 3.4, '#3d8a6a', 1.2); ball(g, q[0] + q[2] * 0.5, q[1] - q[2] * 0.38, 1, INK, 0);
+      }
+    }
+    // the scarf between the head and the ball under it
+    if (balls.length > 1) { var sy = top[1] + top[2] * 0.82; rrPath(g, -top[2] * 0.95, sy - 4, top[2] * 1.9, 8, 4); g.fillStyle = '#e2533f'; g.fill(); outline(g, 1.6); rrPath(g, top[2] * 0.3, sy, 7, 15, 3); g.fillStyle = '#c93f2e'; g.fill(); outline(g, 1.6); }
+    // the face: feelers, coal eyes, a carrot nose, a smile of coal
+    var hx = top[0], hy = top[1], r = top[2];
+    line(g, [hx - r * 0.35, hy - r * 0.85, hx - r * 0.6, hy - r * 1.6], 1.6); line(g, [hx + r * 0.35, hy - r * 0.85, hx + r * 0.6, hy - r * 1.6], 1.6);
+    ball(g, hx - r * 0.6, hy - r * 1.6, 2.4, '#3a2c1a', 1.1); ball(g, hx + r * 0.6, hy - r * 1.6, 2.4, '#3a2c1a', 1.1);
+    if (st === 'rest') { line(g, [hx - r * 0.5, hy - r * 0.25, hx - r * 0.15, hy - r * 0.25], 2); line(g, [hx + r * 0.2, hy - r * 0.25, hx + r * 0.55, hy - r * 0.25], 2); }
+    else { ball(g, hx - r * 0.32, hy - r * 0.25, 2.4, '#2a2a3a', 0); ball(g, hx + r * 0.38, hy - r * 0.25, 2.4, '#2a2a3a', 0); }
+    g.beginPath(); g.moveTo(hx + 1, hy - r * 0.02 - 2.2); g.lineTo(hx + r * 0.95, hy + 1); g.lineTo(hx + 1, hy + 2.2); g.closePath(); g.fillStyle = '#f08a24'; g.fill(); outline(g, 1.3);
+    for (i = 0; i < 5; i++) ball(g, hx - r * 0.42 + i * r * 0.21, hy + r * 0.45 + Math.sin(i / 4 * Math.PI) * r * 0.12, 1.2, '#2a2a3a', 0);
+  }
   // ---------- weapons, pickups, icons ----------
   // col: a golden spike for the super-weapon
   function drawSpike(g, col) { g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, -2.6); g.lineTo(-4, 0); g.lineTo(-6, 2.6); g.closePath(); g.fillStyle = col || '#8a5a33'; g.fill(); outline(g, 1.2); }
@@ -809,6 +985,24 @@
     g.beginPath(); g.arc(8, -3, 5, -Math.PI * 0.9, Math.PI * 0.6); g.lineWidth = 2.4; g.strokeStyle = '#a8742a'; g.lineCap = 'round'; g.stroke();
     ball(g, -4, 10, 1.6, '#c99e5c', 0); ball(g, 8, 9, 1.4, '#c99e5c', 0);
   }
+  // Nocny las (crown 3): the light going out: a dark disc with a small fading ring of light and a firefly
+  function drawDimIcon(g, t) {
+    ball(g, 0, 0, 13, '#24305c', 1.6);
+    g.globalAlpha *= 0.5; ball(g, 0, 0, 9, '#fff27a', 0); g.globalAlpha /= 0.5;
+    g.setLineDash([3, 3]); g.beginPath(); g.arc(0, 0, 9, 0, TAU); g.lineWidth = 1.6; g.strokeStyle = '#fff27a'; g.stroke(); g.setLineDash([]);
+    g.save(); g.translate(1, 1); g.scale(0.8, 0.8); drawFirefly(g, t || 0); g.restore();
+  }
+  // Zima (crown 3): a gust: white wind lines and a snowflake
+  function drawGustIcon(g) {
+    line(g, [-13, -6, 3, -6], 2.8, '#9fc3e6'); line(g, [-10, 0, 9, 0], 2.8, '#7aa8d8'); line(g, [-13, 6, 1, 6], 2.8, '#9fc3e6');
+    g.beginPath(); g.arc(7, -3, 5, -Math.PI * 0.9, Math.PI * 0.6); g.lineWidth = 2.4; g.strokeStyle = '#5a8cc4'; g.lineCap = 'round'; g.stroke();
+    for (var i = 0; i < 3; i++) { var a = i * Math.PI / 3; line(g, [9 + Math.cos(a) * 4, 9 + Math.sin(a) * 4, 9 - Math.cos(a) * 4, 9 - Math.sin(a) * 4], 1.6, '#5a8cc4'); }
+  }
+  // a snowball (Bałwan's throw and the album)
+  function drawSnowball(g, r) {
+    ball(g, 0, 0, r, '#fbfdff', 1.8);
+    ell(g, r * 0.25, r * 0.35, r * 0.6, r * 0.35, '#dbe9f6', 0); ball(g, -r * 0.35, -r * 0.35, r * 0.22, '#fff', 0);
+  }
   // an antlion's funnel in the sand, centre at (0,0): rings darker towards the middle, sand sliding in (k: 0..1 grown)
   function drawFunnelPic(g, r, t, k) {
     var rx = r * k, ry = rx * 0.62, i;
@@ -901,11 +1095,15 @@
     tw_puddle: function (g, t) { g.translate(0, 2); drawPuddle(g, 14, t || 0); },
     tw_sprinkler: function (g, t) { g.translate(0, 6); drawSprinkler(g, 16, t || 0); },
     tw_storm: function (g) { drawStormIcon(g); },
+    tw_dim: function (g, t) { drawDimIcon(g, t); },
+    tw_gust: function (g) { drawGustIcon(g); },
     boss_kret: function (g) { g.translate(-3, -1); g.scale(0.36, 0.36); drawMole(g, 0, null); },
     boss_dzik: function (g) { g.translate(-3, -1); g.scale(0.33, 0.33); drawBoar(g, 0, null); },
     boss_ropucha: function (g) { g.translate(0, 1); g.scale(0.36, 0.36); drawToad(g, 0, null); },
     boss_gasienica: function (g) { g.translate(-1, 3); g.scale(0.4, 0.4); drawCatHead(g, 0, null); },
     boss_skorpion: function (g) { g.translate(2, 4); g.scale(0.3, 0.3); drawScorpion(g, 0, null); },
+    boss_sowa: function (g) { g.translate(0, 2); g.scale(0.36, 0.36); drawOwl(g, 0, null); },
+    boss_balwan: function (g) { g.translate(0, 9); g.scale(0.27, 0.27); drawSnowman(g, 0, null); },
     wir: function (g, t) { g.translate(0, 8); drawWhirl(g, t || 0, 11); },
     kaluza: function (g) { ell(g, 0, 4, 12, 6, '#8fcdf0', 1.6); g.translate(0, -4); drawDrop(g, '#58b6ee', 4.5); },
     ogon: function (g) { drawTail(g); line(g, [-2, -12, 4, -14], 1.5, '#b8935a'); line(g, [8, 2, 13, 5], 1.5, '#b8935a'); },
@@ -1258,7 +1456,15 @@
     // Pustynia (ai 'pit': digs a sand funnel, see FUNNEL)
     antlion: { hp: 20, spd: 34, dmg: 9, xp: 3, r: 11, kb: 0.6, ai: 'pit', draw: drawAntlion, n: 'Mrówkolew', en: 'antlion' },
     scarab: { hp: 34, spd: 34, dmg: 10, xp: 4, r: 12, kb: 0.35, ai: 'dash', draw: drawScarab, n: 'Skarabeusz', en: 'scarab beetle' },
-    locust: { hp: 5, spd: 82, dmg: 5, xp: 1, r: 8, kb: 1, wob: 0.8, air: true, draw: drawLocust, n: 'Szarańcza', en: 'locust' }
+    locust: { hp: 5, spd: 82, dmg: 5, xp: 1, r: 8, kb: 1, wob: 0.8, air: true, draw: drawLocust, n: 'Szarańcza', en: 'locust' },
+    // Nocny las (glow: seen in the dark and lights a little round it, LIGHT.glow)
+    moth: { hp: 5, spd: 70, dmg: 5, xp: 1, r: 9, kb: 1, wob: 1.2, air: true, draw: drawMoth, n: 'Ćma', en: 'moth' },
+    cricket: { hp: 16, spd: 40, dmg: 8, xp: 2, r: 10, kb: 0.7, ai: 'dash', draw: drawCricket, n: 'Świerszcz', en: 'cricket' },
+    glow: { hp: 30, spd: 30, dmg: 10, xp: 4, r: 12, kb: 0.4, glow: true, draw: drawGlowbug, n: 'Świecący żuk', en: 'glowing beetle' },
+    // Zima (ai 'skate': slides on the ice, ICE)
+    flea: { hp: 4, spd: 70, dmg: 4, xp: 1, r: 7, kb: 1.1, draw: drawFlea, n: 'Pchła śnieżna', en: 'snow flea' },
+    icebug: { hp: 28, spd: 44, dmg: 10, xp: 3, r: 12, kb: 0.5, ai: 'skate', draw: drawIceBeetle, n: 'Lodowy żuk', en: 'ice beetle' },
+    gnat: { hp: 6, spd: 62, dmg: 5, xp: 1, r: 8, kb: 1, wob: 1, air: true, draw: drawGnat, n: 'Zimówka', en: 'winter gnat' }
   };
   // stronger bugs: the same bug in another colour, a bit bigger
   var TIERS = {
@@ -1272,7 +1478,9 @@
     // segs: body segments (radius segR, each a bit smaller), gap: units between them along the head's path
     // sc: drawn bigger than its pictures (they are drawn at sc 1)
     gasienica: { name: 'Wielka Gąsienica', en: 'giant caterpillar', hp: 1600, r: 28, sc: 1.18, dmg: 20, spd: 52, draw: drawCatHead, segs: 9, segR: 23, gap: 27 },
-    skorpion: { name: 'Skorpion', en: 'scorpion', hp: 1700, r: 38, sc: 1.3, dmg: 22, spd: 54, draw: drawScorpion }
+    skorpion: { name: 'Skorpion', en: 'scorpion', hp: 1700, r: 38, sc: 1.3, dmg: 22, spd: 54, draw: drawScorpion },
+    sowa: { name: 'Sowa', en: 'owl', hp: 1500, r: 32, sc: 1.2, dmg: 22, spd: 60, draw: drawOwl },
+    balwan: { name: 'Bałwan z robaczków', en: 'bug snowman', hp: 1700, r: 34, sc: 1.15, dmg: 22, spd: 44, draw: drawSnowman }
   };
   // spawn: [kind, from second, weight]; mul: bug health, rate: how many come, hurt: how much they hurt; saved: the win title
   // (its own words, as the land names differ in gender)
@@ -1287,7 +1495,12 @@
     { id: 'ogrod', name: 'Ogródek', saved: 'Ogródek obroniony!', mul: 1.95, rate: 1.34, hurt: 1.32, music: 'cozy', ground: '#a3d57c', patch: '#96cb6f', decor: ['tuft', 'sprout', 'daisy', 'clover', 'sprout'], obst: true,
       spawn: [['ant', 0, 2.2], ['aphid', 0, 2.2], ['caterp', 30, 1.2], ['snail', 60, 0.7], ['chafer', 90, 1.2], ['beetle', 140, 1], ['bee', 180, 1]], swarm: 'aphid', elite: 'chafer', eliteName: 'Wielki Chrabąszcz', boss: 'gasienica', warn: 'mszyce, gąsienice i chrabąszcze; grządki i płotki zagradzają drogę' },
     { id: 'pustynia', name: 'Pustynia', saved: 'Pustynia obroniona!', mul: 1.75, rate: 1.2, hurt: 1.15, music: 'sky', ground: '#f2d69e', patch: '#e9c98a', decor: ['ripple', 'cactus', 'stone', 'shrub', 'ripple'],
-      spawn: [['ant', 0, 2.2], ['locust', 0, 1.6], ['antlion', 25, 1.1], ['scarab', 60, 1.1], ['spider', 100, 0.8], ['fly', 140, 1]], swarm: 'locust', elite: 'scarab', eliteName: 'Wielki Skarabeusz', boss: 'skorpion', warn: 'szarańczę i mrówkolwy: ich lejki wciągają w piasek' }
+      spawn: [['ant', 0, 2.2], ['locust', 0, 1.6], ['antlion', 25, 1.1], ['scarab', 60, 1.1], ['spider', 100, 0.8], ['fly', 140, 1]], swarm: 'locust', elite: 'scarab', eliteName: 'Wielki Skarabeusz', boss: 'skorpion', warn: 'szarańczę i mrówkolwy: ich lejki wciągają w piasek' },
+    // dark: night, only a circle of light round the hero (LIGHT); ice: the hero slides (ICE)
+    { id: 'noc', name: 'Nocny las', saved: 'Nocny las obroniony!', mul: 1.75, rate: 1.15, hurt: 1.25, music: 'calm', ground: '#557f68', patch: '#4b745e', decor: ['nshroom', 'fern', 'moss', 'leaf', 'fern'], dark: true,
+      spawn: [['ant', 0, 2], ['moth', 0, 2.2], ['cricket', 30, 1.1], ['glow', 60, 1], ['spider', 100, 0.8], ['mosq', 140, 1]], swarm: 'moth', elite: 'glow', eliteName: 'Wielki Świecący Żuk', boss: 'sowa', warn: 'ciemność: widać tylko oczy robaczków; łap świetliki, będzie jaśniej' },
+    { id: 'zima', name: 'Zima', saved: 'Zima obroniona!', mul: 1.8, rate: 1.2, hurt: 1.15, music: 'water', ground: '#e4f0fa', patch: '#d0e4f5', decor: ['drift', 'twig', 'sparkle', 'drift', 'pebble'], ice: true, tint: '#4a5f9a',
+      spawn: [['flea', 0, 2.4], ['gnat', 0, 1.6], ['icebug', 30, 1.1], ['beetle', 90, 0.9], ['spider', 130, 0.8], ['ant', 160, 1]], swarm: 'flea', elite: 'icebug', eliteName: 'Wielki Lodowy Żuk', boss: 'balwan', warn: 'lód: ślisko, hamuj wcześniej; pchły śnieżne i lodowe żuki' }
   ];
 
   // a sticker for every land and crown: 'k' + arena id + crown, e.g. 'klas2'
@@ -1315,7 +1528,8 @@
       { id: 'b2500', stat: 'bugs', at: 2500, tier: 2, text: '2500 robaczków' },
       { id: 'e10', stat: 'evos', at: 10, tier: 2, text: '10 super-broni' },
       { id: 'all', stat: 'arenas', at: 3, tier: 2, text: 'Trzy krainy' },   // 'Wszystkie trzy krainy' before 2.64 (5 lands)
-      { id: 'all5', stat: 'arenas', at: ARENAS.length, tier: 3, text: 'Wszystkie krainy' },
+      { id: 'all5', stat: 'arenas', at: 5, tier: 2, text: 'Pięć krain' },   // 'Wszystkie krainy' in 2.64 (then 5 lands)
+      { id: 'all7', stat: 'arenas', at: ARENAS.length, tier: 3, text: 'Wszystkie krainy' },
       { id: 'k27', stat: 'kinds', at: 27, tier: 2, text: '27 robaczków w albumie' },   // every album entry of v2.39
       { id: 'long3', stat: 'long', at: 180, tier: 3, text: '3 minuty dłużej' },
       { id: 'n300', stat: 'seeds', at: 300, tier: 1, text: '300 nasionek' },
@@ -1323,7 +1537,8 @@
       { id: 'kr1', stat: 'crowns', at: 1, tier: 1, text: 'Pierwsza korona' },
       { id: 'kr5', stat: 'crowns', at: 5, tier: 2, text: '5 koron' },
       { id: 'kr9', stat: 'crowns', at: 9, tier: 2, text: '9 koron' },   // 'Wszystkie korony' before 2.64 (then 3 lands x 3)
-      { id: 'kr15', stat: 'crowns', at: ARENAS.length * CROWNS.length, tier: 3, text: 'Wszystkie korony' }
+      { id: 'kr15', stat: 'crowns', at: 15, tier: 2, text: '15 koron' },   // 'Wszystkie korony' in 2.64 (then 5 lands x 3)
+      { id: 'kr21', stat: 'crowns', at: ARENAS.length * CROWNS.length, tier: 3, text: 'Wszystkie korony' }
     ],
     quests: [
       { id: 'bugs', stat: 'bugs', n: [100, 200], text: 'Przegoń {n} robaczków w Obrońcach łąki' },
@@ -1335,6 +1550,8 @@
       { id: 'ropucha', emoji: '🐸', name: 'Ropucha przegoniona' },
       { id: 'gasienica', emoji: '🐛', name: 'Wielka Gąsienica przegoniona' },
       { id: 'skorpion', emoji: '🦂', name: 'Skorpion przegoniony' },
+      { id: 'sowa', emoji: '🦉', name: 'Sowa przegoniona' },
+      { id: 'balwan', emoji: '⛄', name: 'Bałwan z robaczków przegoniony' },
       { id: 'krolik', emoji: '🐰', name: 'Królik w drużynie' },
       { id: 'zolw', emoji: '🐢', name: 'Żółw w drużynie' },
       { id: 'wiewiorka', emoji: '🐿️', name: 'Wiewiórka w drużynie' },
@@ -1578,10 +1795,14 @@
           // twist on the ground, blog how often each new boss attack came (tests), kPaid / kBonus the crown's seeds
           crown: crown || 0, K: K, eliteAt: ELITE_AT.concat(K.elite).sort(function (a, b) { return a - b; }),
           haz: [], hazT: TWISTS[arena.id] && K.twist ? TWISTS[arena.id].from : Infinity, hazSlow: 1, hazSaid: false, stingT: 0, mounds: [],
-          blog: { mound2: 0, double: 0, splash: 0, haz: 0, sting: 0, slowed: 0, hatched: 0, hairs: 0, triple: 0, pits: 0, inPit: 0, storm: 0, silk: 0 }, kPaid: false, kBonus: 0, kNew: false,
+          blog: { mound2: 0, double: 0, splash: 0, haz: 0, sting: 0, slowed: 0, hatched: 0, hairs: 0, triple: 0, pits: 0, inPit: 0, storm: 0, silk: 0, flies: 0, hoot: 0, swoop: 0, feathers: 0, snowballs: 0, snowHit: 0, split: 0 }, kPaid: false, kBonus: 0, kNew: false,
           // Ogródek: obs = the garden things per square (made when first needed), obsSalt = this run's garden;
           // Pustynia: funnels, storm (crown 3); driftX / driftY = the pull and wind on the hero, funSlow, silk (s left)
           obs: {}, obsSalt: (Math.random() * 1e6) | 0, funnels: [], storm: null, driftX: 0, driftY: 0, funSlow: 1, silk: 0,
+          // Nocny las: lightR = the light's radius now, boostT = s of a caught firefly left, scare = s of Sowa's hoot left,
+          // dimT = s since the last firefly (crown 3), flies = the wild fireflies, flyT = s to the next one;
+          // Zima: vx / vy = the hero's sliding speed, snow = Bałwan's snowballs in the air
+          lightR: LIGHT.r, boostT: 0, scare: 0, dimT: 0, dimK: 1, flies: [], flyT: 1.5, vx: 0, vy: 0, snow: [],
           hero: hero, look: looks[hero.id], arena: arena, t: 0, x: 0, y: 0, hp: hero.hp, maxHp: hero.hp, face: 1, ax: 1, ay: 0, walk: 0, moving: false, inv: 0, ouch: 0,
           lvl: 1, xp: 0, need: needFor(1), kills: 0, ups: {}, order: [], cd: {}, orbA: 0,
           en: [], shots: [], eshots: [], gems: [], drops: [], fx: [], lobs: [], zones: [], seen: {},
@@ -1814,7 +2035,7 @@
         sfx('pop', 70);
         if (e.boss) {
           if (e.segs) e.segs.forEach(function (sg) { sg.dead = true; fx({ k: 'puff', x: sg.x, y: sg.y, d: 0.45, r: sg.r }); });
-          R.funnels = []; R.storm = null;
+          R.funnels = []; R.storm = null; R.snow = [];
           R.boss = null; R.mounds = []; R.won = true; R.winT = R.t; R.firstWin = !save.won[R.arena.id]; state = 'win'; R.endT = 0; sfx('win');
           R.seeds += SEED.boss; seedBurst(e.x, e.y, SEED.boss);   // the boss's seeds count at once (the run stops here)
           return;
@@ -1929,10 +2150,12 @@
         }
         if (R.tr === 'kopacz') { R.holeT -= dt; if (R.holeT <= 0) digHole(); }
       }
+      // Nocny las: the weapons aim only at bugs in the light (+ LIGHT.aim); touch weapons still hit everything
+      function lit(e) { if (!R.arena.dark) return true; var dx = e.x - R.x, dy = e.y - R.y, m = R.lightR + LIGHT.aim; return dx * dx + dy * dy < m * m; }
       function nearest(maxD) {
         var best = null, bd = maxD * maxD;
         for (var i = 0; i < R.en.length; i++) {
-          var e = R.en[i]; if (e.born < BORN || e.invuln) continue;
+          var e = R.en[i]; if (e.born < BORN || e.invuln || !lit(e)) continue;
           var dx = e.x - R.x, dy = e.y - R.y, d2 = dx * dx + dy * dy;
           if (d2 < bd) { bd = d2; best = e; }
         }
@@ -1940,7 +2163,7 @@
       }
       function inRange(maxD) {
         var m2 = maxD * maxD;
-        return R.en.filter(function (e) { var dx = e.x - R.x, dy = e.y - R.y; return e.born >= BORN && !e.invuln && dx * dx + dy * dy < m2; });
+        return R.en.filter(function (e) { var dx = e.x - R.x, dy = e.y - R.y; return e.born >= BORN && !e.invuln && dx * dx + dy * dy < m2 && lit(e); });
       }
       function blast(x, y, rad, dmg, kb) {
         for (var i = R.en.length - 1; i >= 0; i--) {
@@ -2071,7 +2294,7 @@
       function nearestTo(x, y, maxD, skip) {
         var best = null, bd = maxD * maxD;
         for (var i = 0; i < R.en.length; i++) {
-          var e = R.en[i]; if (e.born < BORN || e.invuln || e.dead || (skip && skip[e.id])) continue;
+          var e = R.en[i]; if (e.born < BORN || e.invuln || e.dead || (skip && skip[e.id]) || !lit(e)) continue;
           var dx = e.x - x, dy = e.y - y, d2 = dx * dx + dy * dy;
           if (d2 < bd) { bd = d2; best = e; }
         }
@@ -2330,6 +2553,48 @@
               fx({ k: 'ring', x: e.x, y: e.y, d: 0.4, r: 60, col: '#c99e5c' }); fx({ k: 'puff', x: e.x, y: e.y, d: 0.4, r: 24 }); R.shake = 0.2; sfx('hit', 100);
             }
           } else if (e.stT <= 0) { e.st = 'walk'; e.stT = 3.4 * W; }
+        } else if (e.kind === 'sowa') {
+          // flies off to a perch in the dark past the edge of the light (only its eyes glow there: find it!), then swoops
+          // at the hero along a red lane (it follows the hero, then stays put for OWL.lock s) and rests where it lands;
+          // every third time it hoots instead: the light shrinks for a moment. Korony: the hoot also throws feathers
+          if (e.st === 'walk') owlPerch(e);
+          if (e.st === 'fly') {
+            var px = e.px - e.x, py = e.py - e.y, pd = Math.hypot(px, py);
+            if (pd > 6) { vx = px / pd * OWL.fly; vy = py / pd * OWL.fly; }
+            e.h += (22 - e.h) * Math.min(1, dt * 4);
+            if (pd < 10 || e.stT <= 0) { e.st = 'perch'; e.stT = 2.2 * W; }
+          } else if (e.st === 'perch') {
+            e.h += (0 - e.h) * Math.min(1, dt * 5);
+            if (e.stT <= 0 || d < OWL.near) {
+              e.n = (e.n || 0) + 1;
+              if (e.n % 3 === 0) { e.st = 'hootaim'; e.stT = OWL.hoot; }
+              else { e.st = 'aim'; e.stT = e.aimD = OWL.aim; e.dx = ux; e.dy = uy; }
+            }
+          } else if (e.st === 'aim') {
+            if (e.stT > OWL.lock) { e.dx = ux; e.dy = uy; }
+            e.h += (14 - e.h) * Math.min(1, dt * 5);
+            if (e.stT <= 0) { e.st = 'swoop'; e.stT = OWL.len / OWL.swoop; R.blog.swoop++; sfx('whoosh'); }
+          } else if (e.st === 'swoop') {
+            vx = e.dx * OWL.swoop; vy = e.dy * OWL.swoop; e.h += (6 - e.h) * Math.min(1, dt * 6);
+            if (e.stT <= 0) { e.st = 'rest'; e.stT = 1.3; }
+          } else if (e.st === 'hootaim') {
+            if (e.stT <= 0) { owlHoot(e); e.st = 'rest'; e.stT = 0.9; }
+          } else {
+            e.h += (0 - e.h) * Math.min(1, dt * 6);
+            if (e.stT <= 0) owlPerch(e);
+          }
+        } else if (e.kind === 'balwan') {
+          // waddles up and throws a snowball at a red ring where the hero is going (it lands after SNOWMAN.fly s);
+          // korony: three at once, and a ball of it breaks into bugs at 2/3 and 1/3 of its health
+          var parts = e.hp > e.maxHp * 2 / 3 ? 3 : e.hp > e.maxHp / 3 ? 2 : 1;
+          if (parts < (e.parts || 3)) snowBreak(e, parts);
+          if (e.st === 'walk') {
+            var roll = d > SNOWMAN.roll ? SNOWMAN.rollK : 1;   // far away it rolls on its bottom ball, much faster
+            vx = ux * e.spd * roll; vy = uy * e.spd * roll;
+            if (e.stT <= 0 && d < SNOWMAN.reach + 80) { e.st = 'throw'; e.stT = SNOWMAN.throwT; }
+          } else if (e.st === 'throw') {
+            if (e.stT <= 0) { snowThrow(e); e.st = 'rest'; e.stT = 0.6; }
+          } else if (e.stT <= 0) { e.st = 'walk'; e.stT = 2 * W; }
         } else {
           if (e.st === 'walk') {   // the toad sits and waits
             if (e.stT <= 0) { e.st = 'jump'; e.stT = e.jd = 0.95; e.jx = e.x; e.jy = e.y; e.tx = R.x; e.ty = R.y; e.invuln = true; e.splash = K.boss ? 92 : 64; sfx('jump'); }
@@ -2346,6 +2611,55 @@
           }
         }
         return [vx, vy];
+      }
+      // ---------- Sowa ----------
+      // a perch in the dark: OWL.perch units past the edge of the light, roughly on the owl's side of the hero
+      function owlPerch(e) {
+        var a = Math.atan2(e.y - R.y, e.x - R.x) + rnd(-1.1, 1.1), r = R.lightR + OWL.perch;
+        e.px = R.x + clamp(Math.cos(a) * r, -(LW / 2 - 45), LW / 2 - 45); e.py = R.y + clamp(Math.sin(a) * r * 0.8, -(LH / 2 - 90), LH / 2 - 60);
+        e.st = 'fly'; e.stT = 3.5;
+      }
+      // the hoot: rings of sound, "Hu! Hu!", the light shrinks (LIGHT.scare) for a moment; korony: a ring of feathers
+      function owlHoot(e) {
+        R.scare = LIGHT.scareT; R.blog.hoot++;
+        fx({ k: 'hoot', x: e.x, y: e.y - 20, d: 1.1 });
+        sfx('jump', 200);
+        if (R.K.boss) { ring(e, 10, 115, 12, 'feather'); R.blog.feathers++; }
+      }
+      // ---------- Bałwan z robaczków ----------
+      // a snowball (korony: three) towards where the hero will be in a moment; the ring shows where it lands
+      function snowThrow(e) {
+        var tx = R.x + R.vx * 0.35, ty = R.y + R.vy * 0.35, dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy) || 1;
+        if (d > SNOWMAN.reach) { tx = e.x + dx / d * SNOWMAN.reach; ty = e.y + dy / d * SNOWMAN.reach; }
+        var list = [[tx, ty]];
+        if (R.K.boss) { var nx = -dy / d * 85, ny = dx / d * 85; list.push([tx + nx, ty + ny], [tx - nx, ty - ny]); }
+        var hy = e.y - (e.parts === 1 ? 30 : 60) * e.sc;
+        list.forEach(function (p) { R.snow.push({ sx: e.x + e.face * 20, sy: hy, tx: p[0], ty: p[1], t: 0, d: SNOWMAN.fly, dmg: e.dmg * 1.1 }); });
+        R.blog.snowballs += list.length;
+        sfx('whoosh', 100);
+      }
+      function snowStep(dt) {
+        for (var i = R.snow.length - 1; i >= 0; i--) {
+          var s = R.snow[i]; s.t += dt;
+          if (s.t < s.d) continue;
+          R.snow.splice(i, 1);
+          if (Math.hypot(R.x - s.tx, R.y - s.ty) < SNOWMAN.rad + 6) { R.blog.snowHit++; damageHero(s.dmg); }
+          fx({ k: 'ring', x: s.tx, y: s.ty, d: 0.35, r: SNOWMAN.rad, col: '#fff' }); fx({ k: 'puff', x: s.tx, y: s.ty, d: 0.4, r: 18 });
+          sfx('hit', 120);
+        }
+      }
+      // a ball of the snowman breaks off (it gets smaller); korony: it falls apart into bugs
+      function snowBreak(e, parts) {
+        e.parts = parts; e.r = e.d.r * (0.55 + 0.15 * parts);
+        fx({ k: 'puff', x: e.x, y: e.y - 40, d: 0.5, r: 30 }); fx({ k: 'ring', x: e.x, y: e.y, d: 0.45, r: 70, col: '#fff' });
+        R.shake = Math.max(R.shake, 0.2); sfx('pop');
+        if (!R.K.boss) return;
+        R.blog.split++;
+        for (var i = 0; i < SNOWMAN.split && R.en.length < MAX_ENEMIES + 20; i++) {
+          var a = i * TAU / SNOWMAN.split, b = makeEnemy(i % 2 ? 'icebug' : 'flea', e.x + Math.cos(a) * 30, e.y + Math.sin(a) * 22, rollTier());
+          b.kx = Math.cos(a) * 160; b.ky = Math.sin(a) * 120;
+        }
+        banner('Bałwan się sypie!', 1.6);
       }
       // ---------- Wielka Gąsienica's body ----------
       // the segments are boss parts in R.en (seg: true, head: the boss); the head keeps its path (trail, a point every
@@ -2444,6 +2758,10 @@
             else { vx = -uy * e.spd * 0.5; vy = ux * e.spd * 0.5; }
             e.cd -= dt;
             if (e.cd <= 0 && d < 270) { e.cd = 3.2; R.eshots.push({ k: 'web', x: e.x, y: e.y, vx: ux * 95, vy: uy * 95, r: 6, dmg: 8, life: 3.4 }); }
+          } else if (e.ai === 'skate') {   // the ice beetle: its speed turns to the hero slowly, so it slides past and back
+            var sk = 1 - Math.exp(-1.5 * dt);
+            e.vx = (e.vx || 0) + (ux * e.spd * 1.5 - (e.vx || 0)) * sk; e.vy = (e.vy || 0) + (uy * e.spd * 1.5 - (e.vy || 0)) * sk;
+            vx = e.vx; vy = e.vy;
           } else if (e.ai === 'pit') {   // the antlion: walks up, digs a funnel near the hero and sits in it (FUNNEL)
             e.stT -= dt;
             if (e.st === 'go') {
@@ -2473,14 +2791,14 @@
             }
           }
           if (e.segs) catTrail(e, dt);
-          if (Math.abs(dx) > 3) e.face = (e.st === 'charge' || e.st === 'dash' || e.st === 'lunge' ? e.dx : e.st === 'aim' && e.tx != null ? e.tx - e.x : dx) >= 0 ? 1 : -1;
+          if (Math.abs(dx) > 3) e.face = (e.st === 'charge' || e.st === 'dash' || e.st === 'lunge' || e.st === 'swoop' ? e.dx : e.st === 'aim' && e.tx != null ? e.tx - e.x : dx) >= 0 ? 1 : -1;
           // lost far behind: come back from the edge of the screen
           if (!e.boss && (Math.abs(dx) > v[0] + far || Math.abs(dy) > v[1] + far)) {
             var p = spawnPos(); e.x = p[0]; e.y = p[1]; e.born = 0; e.det = null;
             if (!e.d.air) pushOut(e, e.r, e.r * 0.6);
             if (e.ai === 'pit' && e.st !== 'go') { e.st = 'go'; e.cd = FUNNEL.cd; e.kb = e.d.kb; }   // its funnel stays behind and fills in
           }
-          if (d < e.r + 9 && !e.invuln && e.st !== 'under') damageHero(e.dmg * (e.st === 'charge' || e.st === 'lunge' ? 1.3 : 1));
+          if (d < e.r + 9 && !e.invuln && e.st !== 'under') damageHero(e.dmg * (e.st === 'charge' || e.st === 'lunge' || e.st === 'swoop' ? 1.3 : 1));
         }
         // bugs do not stand on one another
         var en = R.en, len = en.length;
@@ -2616,11 +2934,53 @@
           R.funSlow = FUNNEL.slow; R.blog.inPit += dt;
         }
       }
+      // ---------- Nocny las: the light and the wild fireflies (LIGHT) ----------
+      // the light grows with the hero's own firefly and a caught one, shrinks while Sowa's hoot scares it and (crown 3)
+      // fades by itself after the last firefly; it follows its target smoothly
+      function lightStep(dt) {
+        if (!R.arena.dark) return;
+        if (R.boostT > 0) R.boostT -= dt;
+        if (R.scare > 0) R.scare -= dt;
+        var T = TWISTS[R.arena.id], k = 1;
+        if (R.K.twist && T && T.dim && R.t >= T.from) {
+          if (!R.hazSaid) { R.hazSaid = true; banner(T.warn, 2.4, CROWN_TINT); R.blog.haz++; }
+          R.dimT += dt; k = Math.max(T.min, 1 - R.dimT / T.fade * (1 - T.min));
+        }
+        R.dimK = k;
+        var own = upLv('burza') ? LIGHT.burza : upLv('swietlik') ? LIGHT.fly : 0;
+        var tgt = LIGHT.r * (1 + own) * k * (R.boostT > 0 ? LIGHT.boost : 1) * (R.scare > 0 ? LIGHT.scare : 1);
+        R.lightR += (tgt - R.lightR) * (1 - Math.exp(-(R.scare > 0 && tgt < R.lightR ? 10 : 3) * dt));
+        // wild fireflies: a new one now and then, they wander slowly and come a little towards the hero when close
+        R.flyT -= dt;
+        if (R.flyT <= 0) { R.flyT = LIGHT.every; if (R.flies.length < LIGHT.max) spawnFly(); }
+        for (var i = R.flies.length - 1; i >= 0; i--) {
+          var f = R.flies[i], dx = R.x - f.x, dy = R.y - 14 - f.y, d = Math.hypot(dx, dy) || 1;
+          f.t += dt; f.a += Math.sin(f.t * 1.3 + f.ph) * dt * 1.6;
+          f.x += Math.cos(f.a) * 16 * dt; f.y += Math.sin(f.a) * 12 * dt;
+          if (d < 70) { f.x += dx / d * 30 * dt; f.y += dy / d * 30 * dt; }
+          if (d < LIGHT.touch) { R.flies.splice(i, 1); catchFly(f); continue; }
+          if (f.t > LIGHT.life || d > 700) R.flies.splice(i, 1);
+        }
+      }
+      // a wild firefly somewhere in the dark around the hero (near: right next to it, the test hook)
+      function spawnFly(near) {
+        var a = rnd(0, TAU), d = near ? 60 : rnd(LIGHT.dist[0], LIGHT.dist[1]);
+        var f = { x: R.x + Math.cos(a) * d, y: R.y - 14 + Math.sin(a) * d * 0.8, t: 0, a: rnd(0, TAU), ph: rnd(0, 6) };
+        R.flies.push(f);
+        return f;
+      }
+      function catchFly(f) {
+        R.boostT = Math.min(LIGHT.boostMax, Math.max(0, R.boostT) + LIGHT.boostT); R.dimT = 0; R.blog.flies++;
+        fx({ k: 'ring', x: R.x, y: R.y - 12, d: 0.5, r: 90, col: '#fff27a' });
+        if (R.blog.flies === 1) banner('Świetlik świeci! Jaśniej!', 1.8, GOLD);
+        sfx('star', 120);
+      }
       // ---------- korony: the crown-3 twist of the land (TWISTS) ----------
       // a new one ahead of the hero (near: right next to it and already awake, the test hook)
       function spawnHazard(near) {
         var T = TWISTS[R.arena.id]; if (!T) return false;
         if (T.storm) { startStorm(T); return true; }
+        if (T.dim) { R.dimT = T.fade; if (!R.hazSaid) { R.hazSaid = true; banner(T.warn, 2.4, CROWN_TINT); } R.blog.haz++; return true; }   // the light is faded at once
         var a = near ? rnd(0, TAU) : Math.atan2(R.ay, R.ax) + rnd(-1.1, 1.1), d = near ? 50 : rnd(T.dist[0], T.dist[1]);
         var h = { x: R.x + Math.cos(a) * d, y: R.y + Math.sin(a) * d * 0.8, t: near ? T.warm : 0, hatchT: T.hatch ? rnd(1, T.hatch) : 0 };
         pushOut(h, T.rad * 0.7);   // Ogródek: not on a garden bed
@@ -2653,6 +3013,7 @@
         R.hazSlow = 1;
         if (!T || !R.K.twist) return;
         if (T.storm) { stormStep(T, dt); return; }
+        if (T.dim) return;   // Nocny las: in lightStep
         if (R.t >= R.hazT) { R.hazT = R.t + T.every; if (R.haz.length < T.max) spawnHazard(); }
         if (R.stingT > 0) R.stingT -= dt;
         for (i = R.haz.length - 1; i >= 0; i--) {
@@ -2783,9 +3144,16 @@
         R.moving = !!(mx || my) && !(R.shell > 0);   // in the shell (Skorupa) the hero cannot walk
         // korony: webs, puddles and sprinklers slow the hero; Pustynia: funnels; Ogródek: Wielka Gąsienica's silk
         var slow = R.hazSlow * R.funSlow * (R.silk > 0 ? SILK.slow : 1);
+        var sp = R.spd * (R.dash > 0 ? 1 + DASH.k : 1) * slow;
+        if (R.arena.ice) {   // Zima: the speed turns to where the child steers (ICE), and glides on when nobody steers
+          var tx = R.moving ? mx * sp : 0, ty = R.moving ? my * sp : 0;
+          var gr = R.moving ? ICE.grip * (R.vx * tx + R.vy * ty < 0 ? ICE.turn : 1) : ICE.slide, gk = 1 - Math.exp(-gr * dt);
+          R.vx += (tx - R.vx) * gk; R.vy += (ty - R.vy) * gk;
+          R.x += R.vx * dt; R.y += R.vy * dt;
+        } else if (R.moving) { R.vx = mx * sp; R.vy = my * sp; R.x += R.vx * dt; R.y += R.vy * dt; }
+        else R.vx = R.vy = 0;
         if (R.moving) {
-          var sp = R.spd * (R.dash > 0 ? 1 + DASH.k : 1) * slow;
-          R.x += mx * sp * dt; R.y += my * sp * dt; R.walk += dt * (R.dash > 0 ? 20 : 14);
+          R.walk += dt * (R.dash > 0 ? 20 : 14);
           var ml = Math.hypot(mx, my); R.ax = mx / ml; R.ay = my / ml;
           if (Math.abs(mx) > 0.15) R.face = mx > 0 ? 1 : -1;
         }
@@ -2809,6 +3177,8 @@
         shots(dt);
         pickups(dt);
         funnels(dt);
+        snowStep(dt);
+        lightStep(dt);
         if (state === 'run') hazards(dt);
         if (state === 'run') events(dt);
         if (state === 'run' && R.pending.length) openChoice();
@@ -2843,13 +3213,23 @@
           ball(g, 0, -18, 1.6, '#f7b6cf', 0);
         },
         stone: function () { ell(g, 0, -2, 6.5, 4, '#c9a27a', 0); ell(g, -1.5, -3.5, 3, 1.4, '#e2c39c', 0); },
+        nshroom: function () {   // Nocny las: little glowing mushrooms
+          g.globalAlpha = 0.35; ball(g, 0, -7, 11, '#9fe8ff', 0); g.globalAlpha = 1;
+          g.fillStyle = '#e9f2f6'; g.fillRect(-1.6, -6, 3.2, 6); g.beginPath(); g.arc(0, -6, 5.5, Math.PI, 0); g.closePath(); g.fillStyle = '#7fd6f0'; g.fill();
+          g.fillStyle = '#e9f2f6'; g.fillRect(5, -3.5, 2.2, 3.5); g.beginPath(); g.arc(6.1, -3.5, 3.4, Math.PI, 0); g.closePath(); g.fillStyle = '#9fe8ff'; g.fill();
+        },
+        moss: function () { ball(g, -4, -2, 4, '#3f6b52', 0); ball(g, 2, -3, 5, '#467a5c', 0); ball(g, 7, -1, 3, '#3f6b52', 0); },
+        drift: function () { ell(g, 0, -2, 16, 6, '#f7fbff', 0); ell(g, 3, 0, 12, 3.2, '#c6dcf0', 0); },   // Zima: a little snow drift
+        twig: function () { line(g, [-8, 0, 7, -3], 1.8, '#8a6a4a'); line(g, [0, -1.5, 3, -7], 1.4, '#8a6a4a'); ball(g, 3, -7.5, 1.6, '#fff', 0); },
+        sparkle: function () { star(g, 0, -3, 3.4, '#fff', 0); g.globalAlpha = 0.6; star(g, 9, 2, 2.2, '#bfe3fa', 0); g.globalAlpha = 1; },
         shrub: function () { line(g, [-5, 0, -8, -6], 1.5, '#b59a52'); line(g, [0, 0, 0, -8], 1.5, '#a68a44'); line(g, [5, 0, 8, -6], 1.5, '#b59a52'); line(g, [-2, -4, -5, -9], 1.2, '#b59a52'); }
       };
       function drawGround(cx, cy) {
         var A = R ? R.arena : ARENAS[save.arena], tk = R ? R.K.tint : crownSel(save.arena) ? CROWNS[crownSel(save.arena) - 1].tint : 0;
-        g.fillStyle = tk ? mixCol(A.ground, CROWN_TINT, tk) : A.ground; g.fillRect(0, 0, LW + 1, LH + 1);   // korony: darker, redder
+        var TC = A.tint || CROWN_TINT;   // Zima: the snow turns a colder blue instead of red
+        g.fillStyle = tk ? mixCol(A.ground, TC, tk) : A.ground; g.fillRect(0, 0, LW + 1, LH + 1);   // korony: darker, redder
         var C = 96, x0 = Math.floor(cx / C) - 1, x1 = Math.floor((cx + LW) / C) + 1, y0 = Math.floor(cy / C) - 1, y1 = Math.floor((cy + LH) / C) + 1, ix, iy, k;
-        g.fillStyle = tk ? mixCol(A.patch, CROWN_TINT, tk) : A.patch;
+        g.fillStyle = tk ? mixCol(A.patch, TC, tk) : A.patch;
         for (iy = y0; iy <= y1; iy++) for (ix = x0; ix <= x1; ix++) {
           if (cellRnd(ix, iy, 0) < 0.45) { g.beginPath(); g.ellipse(ix * C + cellRnd(ix, iy, 1) * C - cx, iy * C + cellRnd(ix, iy, 2) * C - cy, 30 + cellRnd(ix, iy, 3) * 26, 16 + cellRnd(ix, iy, 4) * 12, 0, 0, TAU); g.fill(); }
         }
@@ -2890,7 +3270,8 @@
         if (pit) { air = -e.r * (lion ? 0.15 : 0.45) / e.sc; g.save(); g.beginPath(); g.rect(e.x - 80, e.y - 160, 160, 162 + (lion ? 3 : 0)); g.clip(); }
         else if (born < 1) { g.fillStyle = 'rgba(138,90,51,.5)'; g.beginPath(); g.ellipse(e.x, e.y + e.r * 0.6, e.r * 1.2, e.r * 0.45, 0, 0, TAU); g.fill(); }
         else shadow(e.x, e.y + e.r * 0.9 * (e.boss ? 0.8 : 1), e.r * (e.h ? Math.max(0.4, 1 - e.h / 200) : 1));
-        g.save(); g.translate(e.x, e.y - air * e.sc - (e.h || 0));
+        var hop = e.kind === 'cricket' && e.st === 'dash' ? Math.sin(clamp(1 - e.stT / 0.6, 0, 1) * Math.PI) * 16 : 0;   // the cricket's leap
+        g.save(); g.translate(e.x, e.y - air * e.sc - (e.h || 0) - hop);
         if (e.st === 'aim' && !reduced) g.translate(Math.sin(e.t * 50) * 1.5, 0);
         if (e.st === 'dig' && e.boss) sc *= 0.5 + 0.5 * clamp(e.stT / 0.6, 0, 1);
         if (e.flash > 0) sc *= 1.12;
@@ -3032,6 +3413,7 @@
         }
         if (R.ev) drawEvent(R.ev);
         // szyszki: where they will land
+        drawSnow(true);   // Zima: where Bałwan's snowballs land
         for (i = 0; i < R.lobs.length; i++) { s = R.lobs[i]; if (s.t > 0) { g.globalAlpha = 0.25; ball(g, s.tx, s.ty, 8 + s.rad * 0.25 * s.t / s.d, '#8a5a33', 0); g.globalAlpha = 1; } }
         // everybody and the garden things, the lower on the screen the later (a bug by its feet; a flying bug over a
         // garden thing comes after it)
@@ -3076,20 +3458,8 @@
           if (s.fall) { g.scale(1.35, 1.35); drawCone(g, '#b47838'); } else { g.rotate(q * 9); drawCone(g); }
           g.restore();
         }
-        for (i = 0; i < R.eshots.length; i++) {
-          s = R.eshots[i];
-          if (s.k === 'web') { ball(g, s.x, s.y, 6, '#f4f6fb', 1.5); line(g, [s.x - 4, s.y, s.x + 4, s.y], 1, '#aab4c8'); line(g, [s.x, s.y - 4, s.x, s.y + 4], 1, '#aab4c8'); }
-          else if (s.k === 'clod') ball(g, s.x, s.y, 6, '#8a5a33', 1.5);
-          else if (s.k === 'sand') { ball(g, s.x, s.y, 6, '#e3b96e', 1.5); ball(g, s.x - 1.5, s.y - 1.5, 1.6, '#f8e4b8', 0); }
-          else if (s.k === 'silk') {   // a sticky white ball with threads
-            g.globalAlpha = 0.5; ball(g, s.x, s.y, 10, '#fff', 0); g.globalAlpha = 1;
-            ball(g, s.x, s.y, 6.5, '#fbfbf4', 1.5); line(g, [s.x - 5, s.y - 2, s.x + 5, s.y + 2], 1, '#c7cbd8'); line(g, [s.x - 3, s.y + 4, s.x + 3, s.y - 4], 1, '#c7cbd8');
-          } else if (s.k === 'hair') {   // a stiff caterpillar hair flying sideways
-            g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
-            g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -3); g.lineTo(-4, 0); g.lineTo(-6, 3); g.closePath(); g.fillStyle = '#e8f5c0'; g.fill(); outline(g, 1.3); g.restore();
-          }
-          else { g.save(); g.translate(s.x, s.y); drawDrop(g, '#58b6ee', 5); g.restore(); }
-        }
+        if (!R.arena.dark) drawEshots();   // Nocny las: over the dark (drawLit)
+        drawSnow(false);
         for (i = 0; i < R.fx.length; i++) {
           s = R.fx[i]; var kk = s.t / s.d;
           if (s.k === 'puff') {
@@ -3113,6 +3483,46 @@
             g.beginPath(); g.moveTo(s.x, s.y); g.quadraticCurveTo(smx, smy, s.x2, s.y2); g.lineWidth = 9; g.strokeStyle = INK; g.lineCap = 'round'; g.stroke();
             g.lineWidth = 5; g.strokeStyle = '#a8642a'; g.stroke(); g.globalAlpha = 1;
           }
+        }
+      }
+      // the bugs' shots (spit, clods, silk, feathers...)
+      function drawEshots() {
+        var i, s;
+        for (i = 0; i < R.eshots.length; i++) {
+          s = R.eshots[i];
+          if (s.k === 'web') { ball(g, s.x, s.y, 6, '#f4f6fb', 1.5); line(g, [s.x - 4, s.y, s.x + 4, s.y], 1, '#aab4c8'); line(g, [s.x, s.y - 4, s.x, s.y + 4], 1, '#aab4c8'); }
+          else if (s.k === 'clod') ball(g, s.x, s.y, 6, '#8a5a33', 1.5);
+          else if (s.k === 'sand') { ball(g, s.x, s.y, 6, '#e3b96e', 1.5); ball(g, s.x - 1.5, s.y - 1.5, 1.6, '#f8e4b8', 0); }
+          else if (s.k === 'silk') {   // a sticky white ball with threads
+            g.globalAlpha = 0.5; ball(g, s.x, s.y, 10, '#fff', 0); g.globalAlpha = 1;
+            ball(g, s.x, s.y, 6.5, '#fbfbf4', 1.5); line(g, [s.x - 5, s.y - 2, s.x + 5, s.y + 2], 1, '#c7cbd8'); line(g, [s.x - 3, s.y + 4, s.x + 3, s.y - 4], 1, '#c7cbd8');
+          } else if (s.k === 'hair') {   // a stiff caterpillar hair flying sideways
+            g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
+            g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -3); g.lineTo(-4, 0); g.lineTo(-6, 3); g.closePath(); g.fillStyle = '#e8f5c0'; g.fill(); outline(g, 1.3); g.restore();
+          }
+          else if (s.k === 'feather') {   // Sowa's feather (korony)
+            g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
+            g.beginPath(); g.moveTo(10, 0); g.quadraticCurveTo(0, -6, -9, -1); g.lineTo(-9, 1); g.quadraticCurveTo(0, 6, 10, 0); g.closePath(); g.fillStyle = '#f1e2c4'; g.fill(); outline(g, 1.3);
+            line(g, [-11, 0, 9, 0], 1.2, OWL_C[2]); g.restore();
+          }
+          else { g.save(); g.translate(s.x, s.y); drawDrop(g, '#58b6ee', 5); g.restore(); }
+        }
+      }
+      // Zima: Bałwan's snowballs: the ring where each lands (dashed, then solid with "!" just before), the ball in the air
+      function drawSnow(rings) {
+        for (var i = 0; rings && i < R.snow.length; i++) {
+          var s = R.snow[i], q = s.t / s.d, lk = s.d - s.t < 0.35, rad = SNOWMAN.rad;
+          g.fillStyle = 'rgba(207,65,45,' + (lk ? 0.3 : 0.12) + ')'; g.beginPath(); g.ellipse(s.tx, s.ty, rad, rad * 0.7, 0, 0, TAU); g.fill();
+          g.fillStyle = 'rgba(207,65,45,.2)'; g.beginPath(); g.ellipse(s.tx, s.ty, rad * q, rad * 0.7 * q, 0, 0, TAU); g.fill();
+          g.strokeStyle = RED; g.lineWidth = lk ? 4 : 2.5; if (!lk) g.setLineDash([7, 6]);
+          g.beginPath(); g.ellipse(s.tx, s.ty, rad, rad * 0.7, 0, 0, TAU); g.stroke(); g.setLineDash([]);
+          if (lk) text('!', s.tx, s.ty - 2, 26, RED, 'center', 5);
+        }
+        for (i = 0; !rings && i < R.snow.length; i++) {
+          s = R.snow[i]; q = s.t / s.d;
+          var x = s.sx + (s.tx - s.sx) * q, y = s.sy + (s.ty - s.sy) * q - Math.sin(q * Math.PI) * 90;
+          shadow(s.tx + (x - s.tx) * 0.2, s.ty, 6 + 6 * q);
+          g.save(); g.translate(x, y); g.rotate(q * 6); drawSnowball(g, 8); g.restore();
         }
       }
       // a meadow event on the ground: bobbing, blinking in its last seconds; the ladybug's web has a progress ring
@@ -3243,6 +3653,11 @@
           g.save(); g.translate(LW / 2 - 12, my); g.scale(0.85, 0.85); drawMagnet(g); g.restore();
           text(Math.ceil(R.magT - R.t) + ' s', LW / 2 + 2, my - 1, 17, RED, 'left', 4);
         }
+        if (R.arena.dark && R.boostT > 0 && state === 'run') {   // Nocny las: a caught firefly, seconds of more light left
+          var fy = 70 + (R.freeze > 0 ? 26 : 0) + (R.t < R.magT ? 26 : 0);
+          g.save(); g.translate(LW / 2 - 12, fy); drawFirefly(g, clock); g.restore();
+          text(Math.ceil(R.boostT) + ' s', LW / 2 + 2, fy - 1, 17, '#b88a00', 'left', 4);
+        }
         rr(LW - 44, 20, 34, 34, 9); g.fillStyle = '#fff'; g.fill(); outline(g, 2);
         g.fillStyle = INK; g.fillRect(LW - 33, 29, 4.5, 16); g.fillRect(LW - 24.5, 29, 4.5, 16);
         // boss
@@ -3267,6 +3682,7 @@
           g.globalAlpha = clamp((6 - R.t) / 0.8, 0, 1);
           text('Przeciągnij palcem, żeby biegać', LW / 2, LH * 0.7, Math.min(24, LW / 16), INK, 'center', 6);
           text(heroName(R.hero) + ' atakuje ' + (heroFem(R.hero) ? 'sama' : 'sam') + '!', LW / 2, LH * 0.7 + 28, Math.min(20, LW / 19), PURPLE, 'center', 5);
+          if (R.arena.dark || R.arena.ice) text(R.arena.dark ? 'Łap świetliki, będzie jaśniej!' : 'Ślisko! Hamuj wcześniej.', LW / 2, LH * 0.7 + 54, Math.min(20, LW / 19), R.arena.dark ? '#b88a00' : '#2a6fc0', 'center', 5);
           g.globalAlpha = 1;
         }
         if (state === 'win') text('Brawo! ' + R.arena.saved, LW / 2, LH * 0.3, Math.min(38, LW / 10), GOLD, 'center', 8);
@@ -3277,18 +3693,106 @@
         }
       }
       // Pustynia (crown 3): the sandstorm hides everything but a circle around the hero; sand streaks blow with the wind
+      // ---------- Nocny las: the dark ----------
+      // an own canvas: filled dark, the lights cut out of it (soft round holes), then laid over the world. Lights: the
+      // hero's (R.lightR, it shines a bit past the aiming range), each wild firefly, each glowing beetle
+      var dk = null, dg = null;
+      function drawDark(cx, cy) {
+        if (!dk || dk.width !== cv.width || dk.height !== cv.height) { dk = dk || document.createElement('canvas'); dk.width = cv.width; dk.height = cv.height; dg = dk.getContext('2d'); }
+        dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalCompositeOperation = 'source-over';
+        dg.clearRect(0, 0, dk.width, dk.height);
+        dg.fillStyle = 'rgba(14,18,48,.9)'; dg.fillRect(0, 0, dk.width, dk.height);
+        dg.setTransform(DPR * S, 0, 0, DPR * S, 0, 0); dg.globalCompositeOperation = 'destination-out';
+        function hole(x, y, r, a) {
+          var gr = dg.createRadialGradient(x, y, r * 0.55, x, y, r);
+          gr.addColorStop(0, 'rgba(0,0,0,' + a + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+          dg.fillStyle = gr; dg.beginPath(); dg.arc(x, y, r, 0, TAU); dg.fill();
+          dg.fillStyle = 'rgba(0,0,0,' + a + ')'; dg.beginPath(); dg.arc(x, y, r * 0.56, 0, TAU); dg.fill();
+        }
+        hole(R.x - cx, R.y - 12 - cy, R.lightR * 1.2, 1);
+        var i, f, e;
+        for (i = 0; i < R.flies.length; i++) { f = R.flies[i]; hole(f.x - cx, f.y - cy, 40, 0.75); }
+        for (i = 0; i < R.en.length; i++) { e = R.en[i]; if (e.d.glow && !e.dead) hole(e.x - cx, e.y - cy, LIGHT.glow * e.sc, 0.7); }
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(dk, 0, 0); g.restore();
+        // a warm glow at the edge of the light
+        var hx = R.x - cx, hy = R.y - 12 - cy, wr = g.createRadialGradient(hx, hy, R.lightR * 0.5, hx, hy, R.lightR * 1.2);
+        wr.addColorStop(0, 'rgba(255,236,150,0)'); wr.addColorStop(0.7, 'rgba(255,236,150,.10)'); wr.addColorStop(1, 'rgba(255,236,150,0)');
+        g.fillStyle = wr; g.beginPath(); g.arc(hx, hy, R.lightR * 1.2, 0, TAU); g.fill();
+      }
+      // over the dark (world units): the wild fireflies, the bugs' glowing eyes (only where it is dark), glowing beetles
+      // whole, Sowa's eyes and its lane, every shot of the bugs, the hoot, the meadow event
+      function drawLit() {
+        var i, f, e;
+        for (i = 0; i < R.flies.length; i++) {
+          f = R.flies[i]; var fa = clamp((LIGHT.life - f.t) / 2, 0, 1);
+          if (fa < 1 && Math.floor(f.t * 8) % 2) continue;   // blinking before it flies away
+          g.save(); g.translate(f.x, f.y + Math.sin(clock * 2.5 + f.ph) * 3); g.scale(1.35, 1.35); drawFirefly(g, clock * 1.3 + f.ph); g.restore();
+        }
+        for (i = 0; i < R.gems.length; i++) {   // dew twinkles in the dark
+          f = R.gems[i]; var gd = Math.hypot(f.x - R.x, f.y - R.y), ga = clamp((gd - R.lightR * 0.8) / (R.lightR * 0.4), 0, 1);
+          if (ga <= 0 || Math.abs(f.x - R.x) > LW / 2 + 20 || Math.abs(f.y - R.y) > LH / 2 + 20) continue;
+          g.globalAlpha = ga * (0.45 + 0.35 * Math.sin(clock * 5 + f.t * 3)); star(g, f.x, f.y, f.v >= 3 ? 4 : 3, f.v >= 15 ? '#ffd23a' : '#bfe8ff', 0); g.globalAlpha = 1;
+        }
+        for (i = 0; i < R.en.length; i++) {
+          e = R.en[i]; if (e.dead || e.born < BORN || e.seg) continue;
+          var d = Math.hypot(e.x - R.x, e.y - R.y), a = clamp((d - R.lightR * 0.75) / (R.lightR * 0.4), 0, 1);
+          if (a <= 0) continue;
+          if (e.d.glow) { drawEnemy(e); continue; }
+          if (e.boss) { owlEyes(e, a); continue; }
+          if ((clock * 0.6 + e.id * 0.37) % 3.4 < 0.12) continue;   // a blink
+          var air = e.d.air ? 10 + Math.sin(e.t * 6) * 2.5 : 0, er = Math.max(1.6, e.r * 0.2), ex = e.x + e.face * e.r * 0.45, ey = e.y - e.r * 0.25 - air * e.sc;
+          g.globalAlpha = a * 0.35; ball(g, ex, ey, er * 3.2, '#fff27a', 0);
+          g.globalAlpha = a; ball(g, ex - er * 1.2, ey, er, e.tier === 3 ? '#ff9a7a' : '#fff27a', 0); ball(g, ex + er * 1.2, ey, er, e.tier === 3 ? '#ff9a7a' : '#fff27a', 0);
+          g.globalAlpha = 1;
+        }
+        if (R.boss && R.boss.kind === 'sowa') owlLane(R.boss);
+        drawEshots();
+        for (i = 0; i < R.fx.length; i++) {
+          f = R.fx[i]; if (f.k !== 'hoot') continue;
+          var k = f.t / f.d;
+          g.globalAlpha = 1 - k; g.lineWidth = 4; g.strokeStyle = '#fff6c8';
+          for (var j = 0; j < 3; j++) { var rr2 = 30 + ((k * 3 + j / 3) % 1) * 150; g.beginPath(); g.arc(f.x, f.y, rr2, -0.9, 0.9); g.stroke(); g.beginPath(); g.arc(f.x, f.y, rr2, Math.PI - 0.9, Math.PI + 0.9); g.stroke(); }
+          text('Hu! Hu!', f.x, f.y - 50 - k * 20, 26, '#fff6c8', 'center', 0);
+          g.globalAlpha = 1;
+        }
+        if (R.ev) drawEvent(R.ev);
+      }
+      // Sowa in the dark: two big yellow eyes where its face is (a = how dark it is there)
+      function owlEyes(e, a) {
+        var sc = e.sc, y = e.y - (e.h || 0) - 12 * sc, rest = e.st === 'rest';
+        g.globalAlpha = a * 0.4; ball(g, e.x - 10 * sc, y, 16 * sc, '#fff27a', 0); ball(g, e.x + 10 * sc, y, 16 * sc, '#fff27a', 0);
+        g.globalAlpha = a;
+        if (rest) { line(g, [e.x - 15 * sc, y, e.x - 5 * sc, y], 3, '#ffd23a'); line(g, [e.x + 5 * sc, y, e.x + 15 * sc, y], 3, '#ffd23a'); }
+        else { ball(g, e.x - 10 * sc, y, 8 * sc, '#ffd23a', 1.6); ball(g, e.x + 10 * sc, y, 8 * sc, '#ffd23a', 1.6); ball(g, e.x - 9 * sc, y, 4 * sc, INK, 0); ball(g, e.x + 11 * sc, y, 4 * sc, INK, 0); }
+        g.globalAlpha = 1;
+      }
+      // Sowa's swoop lane: from the owl through the hero (follows the hero, solid and still for the last OWL.lock s)
+      function owlLane(e) {
+        if (e.st !== 'aim') return;
+        var lk = e.stT <= OWL.lock;
+        g.save(); g.translate(e.x, e.y); g.rotate(Math.atan2(e.dy, e.dx));
+        var L = OWL.len, wd = 30;
+        g.beginPath(); g.moveTo(0, -wd); g.lineTo(L - 30, -wd); g.lineTo(L - 30, -wd - 9); g.lineTo(L, 0); g.lineTo(L - 30, wd + 9); g.lineTo(L - 30, wd); g.lineTo(0, wd); g.closePath();
+        g.fillStyle = 'rgba(207,65,45,' + (lk ? 0.34 : 0.2) + ')'; g.fill();
+        if (!lk) g.setLineDash([9, 7]); g.lineWidth = lk ? 4 : 2.5; g.strokeStyle = 'rgba(240,90,70,.95)'; g.stroke(); g.setLineDash([]);
+        g.restore();
+        if (lk) text('!', e.x, e.y - (e.h || 0) - 58 * e.sc, 30, RED, 'center', 5);
+      }
+      // Zima (crown 3): the gust is the same without the haze (view 0), white streaks over a light veil of snow
       function drawStorm(hx, hy) {
-        var k = stormK(), T = TWISTS[R.arena.id], i;
+        var k = stormK(), T = TWISTS[R.arena.id], i, C = T.col;
         if (k <= 0) return;
-        var r0 = T.view * 0.7, r1 = T.view * 1.35 + (1 - k) * 500, gr = g.createRadialGradient(hx, hy, r0, hx, hy, r1);
-        gr.addColorStop(0, 'rgba(232,196,130,0)'); gr.addColorStop(1, 'rgba(222,182,112,' + (0.94 * k).toFixed(3) + ')');
-        g.fillStyle = gr; g.fillRect(0, 0, LW + 1, LH + 1);
+        if (T.view) {
+          var hz = T.haze, r0 = T.view * 0.7, r1 = T.view * 1.35 + (1 - k) * 500, gr = g.createRadialGradient(hx, hy, r0, hx, hy, r1);
+          gr.addColorStop(0, 'rgba(' + hz + ',0)'); gr.addColorStop(1, 'rgba(' + hz + ',' + (0.94 * k).toFixed(3) + ')');
+          g.fillStyle = gr; g.fillRect(0, 0, LW + 1, LH + 1);
+        } else { g.globalAlpha = 0.18 * k; g.fillStyle = '#fff'; g.fillRect(0, 0, LW + 1, LH + 1); g.globalAlpha = 1; }
         var c = Math.cos(R.storm.a), sn = Math.sin(R.storm.a), W2 = LW + 160, H2 = LH + 160, t = reduced ? 0 : clock;
         g.lineCap = 'round';
         for (i = 0; i < 46; i++) {
           var px = ((cellRnd(i, 1, 90) * W2 + c * t * 260) % W2 + W2) % W2 - 80, py = ((cellRnd(i, 2, 91) * H2 + sn * t * 260) % H2 + H2) % H2 - 80;
           var len = 14 + cellRnd(i, 3, 92) * 22;
-          g.globalAlpha = k * (0.35 + 0.4 * cellRnd(i, 4, 93)); g.lineWidth = 1.6 + cellRnd(i, 5, 94) * 1.6; g.strokeStyle = i % 3 ? '#fff3d6' : '#b8894a';
+          g.globalAlpha = k * (0.35 + 0.4 * cellRnd(i, 4, 93)); g.lineWidth = 1.6 + cellRnd(i, 5, 94) * 1.6; g.strokeStyle = i % 3 ? C[0] : C[1];
           g.beginPath(); g.moveTo(px, py); g.lineTo(px - c * len, py - sn * len); g.stroke();
         }
         g.globalAlpha = 1;
@@ -3300,6 +3804,10 @@
         var cx = R.x - LW / 2 + (sh ? rnd(-sh, sh) : 0), cy = R.y - LH / 2 + (sh ? rnd(-sh, sh) : 0);
         drawGround(cx, cy);
         g.save(); g.translate(-cx, -cy); drawWorld(); g.restore();
+        if (R.arena.dark) {   // Nocny las: the dark over everything but the lights, then what must be seen in it
+          drawDark(cx, cy);
+          g.save(); g.translate(-cx, -cy); drawLit(); g.restore();
+        }
         if (R.storm) drawStorm(R.x - cx, R.y - cy - 12);
         drawHud();
       }
@@ -4117,7 +4625,14 @@
           var e = makeEnemy('antlion', R.x + (dx == null ? 90 : dx), R.y + (dy == null ? 0 : dy), 1); e.born = BORN; digFunnel(e);
           return true;
         },
-        storm: function () { return R ? R.storm : null; }
+        storm: function () { return R ? R.storm : null; },
+        // Nocny las: the light now ({ r, boost, scare, dim, aim }), the wild fireflies, a firefly next to the hero
+        light: function () { return R ? { r: R.lightR, boost: R.boostT, scare: R.scare, dim: R.dimK, aim: R.arena.dark ? R.lightR + LIGHT.aim : Infinity, dark: !!R.arena.dark } : null; },
+        flies: function () { return R ? R.flies.map(function (f) { return { x: Math.round(f.x), y: Math.round(f.y), t: f.t }; }) : []; },
+        fly: function () { return !!R && state === 'run' && R.arena.dark && !!spawnFly(true); },
+        // Zima: the hero's sliding speed; Bałwan's snowballs in the air
+        ice: function () { return R ? { vx: R.vx, vy: R.vy, on: !!R.arena.ice } : null; },
+        snow: function () { return R ? R.snow.map(function (b) { return { tx: Math.round(b.tx), ty: Math.round(b.ty), t: b.t, d: b.d }; }) : []; }
       };
 
       return {
