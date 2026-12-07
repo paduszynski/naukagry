@@ -759,6 +759,7 @@
     '.og-sec{font-size:1.25rem;color:#7a4fc4;margin:10px 4px 4px}',
     '.og-muted{color:#5a6690;font-size:1.05rem;margin:6px 4px;line-height:1.2}',
     '.og-row{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid #d4def0;border-radius:14px;padding:6px 8px;margin:6px 0}',
+    '.og-row.og-hl{border-color:#3f86d8;animation:ogglow 1s ease 3}',
     '.og-row img{width:56px;height:56px;flex:none}',
     '.og-row .tx{flex:1;min-width:0;line-height:1.1}',
     '.og-row .tx b{font-weight:400;font-size:1.3rem;display:block}',
@@ -1542,7 +1543,7 @@
         var now = Date.now();
         if (z === 'ogrod') { for (var i = 0; i < plotCount(); i++) if (st.plots[i] && progress(st.plots[i], now) >= 1) return true; return !!(KR && st.farm.honey.n); }
         if (z === 'podworko') return !!(K && K.eggsWaiting(st));
-        if (z === 'laka') return !!(KR && (KR.milkWaiting(st) || KR.meadowReady(st, now) && st.farm.hay < KR.HAY_CAP));
+        if (z === 'laka') return !!(KR && (KR.milkWaiting(st) || KR.meadowReady(st, now) && st.farm.hay < KR.hayCap(st)));
         if (z === 'sad') return !!(KS && KS.waiting(st));
         if (z === 'kuchnia') return !!(KC && KC.readyCount(st, now) > 0);
         return false;
@@ -2219,7 +2220,7 @@
         } else if (zone === 'laka' && KR) {
           var F2 = st.farm, tip2 = '';
           if (KR.milkWaiting(st)) tip2 = 'Przytrzymaj krowę. Puść, gdy mleko jest w ramce!';
-          else if (KR.meadowReady(st, now) && F2.hay < KR.HAY_CAP) tip2 = 'Trawa urosła! Dotknij łąki i zgrab siano.';
+          else if (KR.meadowReady(st, now) && F2.hay < KR.hayCap(st)) tip2 = 'Trawa urosła! Dotknij łąki i zgrab siano.';
           else if (!F2.cow) tip2 = 'Kup krowę w Sklepie!';
           else if (!F2.hay) tip2 = (KR.herdSize(st) > 1 ? 'Krowy są głodne.' : 'Krowa jest głodna.') + ' Siano będzie, gdy trawa urośnie.';
           banner.hidden = !tip2; banner.textContent = tip2;
@@ -2438,7 +2439,7 @@
           KR.shopHerd(body, { st: st, add: addEl, bal: bal, open: zoneOpen('laka'), buy: function (k) { buyCow(k, render); } });
           var r5 = addEl(body, 'div', 'og-row');
           r5.innerHTML = '<img alt="" src="' + KR.hayPic(112) + '"><div class="tx"><b>Siano</b><small></small></div>';
-          r5.querySelector('small').textContent = 'Za darmo z łąki co 8 godzin. Na stogu: ' + st.farm.hay + ' z ' + KR.HAY_CAP + '.';
+          r5.querySelector('small').textContent = 'Za darmo z łąki co 8 godzin. Na stogu: ' + st.farm.hay + ' z ' + KR.hayCap(st) + '.';
         }
         // the Drzewka tab: fruit trees for the orchard, bought once each, and where the mushrooms come from
         function renderSad(body, bal) {
@@ -2516,6 +2517,11 @@
           addEl(body, 'p', 'og-muted', 'Potem ' + nx.w + ': ' + SEASONAL.filter(function (P) { return P.season === N.next; }).map(function (P) { return P.n; }).join(', ') + '.');
         }
         render();
+        // from the meadow's "+ krowa" sign: scroll to the first breed not on the meadow yet
+        if (tab === 'kury' && spot === 'laka') {
+          var cr = sh.body.querySelector('.og-row[data-breed]:not(.top)') || sh.body.querySelector('.og-row[data-breed]');
+          if (cr) { cr.scrollIntoView({ block: 'center' }); cr.classList.add('og-hl'); }
+        }
       }
       function buyHen(render) {
         if (st.farm.hens.length >= K.coopCap(st)) { toast('Kurnik jest pełny.'); return; }
@@ -2721,7 +2727,7 @@
             kinds.forEach(function (P) { card(grid, thumbUrl(P, 112, false), P.n, '', pantryN(P.k), ' have', P.k); });
             hyb.forEach(function (P) { card(grid, thumbUrl(P, 112, false), P.n, 'krzyżówka', pantryN(P.k), ' have'); });
             if (K && K.n2(st.farm.grain)) addEl(body, 'p', 'og-muted', 'W worku ' + K.n2(st.farm.grain) + ' ' + plural(K.n2(st.farm.grain), 'ziarno', 'ziarna', 'ziaren') + ' dla kur.');
-            if (KR && st.farm.hay) addEl(body, 'p', 'og-muted', 'Stóg siana dla krowy: ' + st.farm.hay + ' z ' + KR.HAY_CAP + '.');
+            if (KR && st.farm.hay) addEl(body, 'p', 'og-muted', 'Stóg siana dla krowy: ' + st.farm.hay + ' z ' + KR.hayCap(st) + '.');
             addEl(body, 'p', 'og-muted', 'Plony i jajka ze spiżarni oddajesz sąsiadom przy tablicy albo dajesz swoim zwierzątkom.');
             if (LK) {
               // Farma 6: where else the pantry goes (the cards above say it too)
@@ -3008,7 +3014,7 @@
         sfx: farmSfx, toast: toast, save: save, update: updateBar, particles: { push: function (q) { particles.push(q); } }, labels: { push: function (l) { labels.push(l); } },
         now: function () { return performance.now(); }, hours: hoursText,
         fly: function (url, x, y) { var br = bBook.getBoundingClientRect(), cr = cvWrap.getBoundingClientRect(); flyers.push({ url: url, x0: x, y0: y, x1: br.left + br.width / 2 - cr.left, y1: Math.min(H - 10, br.top - cr.top), s: 56, start: performance.now(), btn: bBook }); },
-        openShop: function (tab) { openShop(firstEmpty(), tab); }, stat: function (k, n, m) { ctx.stat(k, n, m); }, sticker: function (id) { ctx.sticker(id); },
+        openShop: function (tab, spot) { openShop(firstEmpty(), tab, spot); }, stat: function (k, n, m) { ctx.stat(k, n, m); }, sticker: function (id) { ctx.sticker(id); },
         goZone: function (z) { goZone(z); }, openBridge: function () { openBridge(); },
         openTrees: function (spot) { openShop(firstEmpty(), 'sad', spot); }, drawCan: drawCan,
         petIcon: function (k) { var f = favPets(k)[0]; return f ? { c: petCanvas(f, 64), name: f.name } : null; },

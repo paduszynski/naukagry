@@ -2,8 +2,10 @@
  * Farma: Łąka (the meadow with the cows and the bridge to the orchard) for the Farma game (games/ogrodek.js). Loaded
  * after farma-kury.js (it reuses its props) and before farma-sad.js (the orchard, which reuses the stream and bridge).
  * NG.farma.krowa = pure logic (no DOM: the Node economy test uses it), the drawings and scene(env) for the meadow.
- * Meadow: the grass grows back every HAY_EVERY; a tap rakes it into the haystack (hayN: HAY_N hay, one per cow with a
- * herd of 3 or 4; the stack holds HAY_CAP).
+ * Meadow: the grass grows back every HAY_EVERY; a tap rakes it into the haystack (hayN: HAY_N hay, two per cow with a
+ * herd of 2 or more; the stack holds hayCap: HAY_CAP, three per cow with a bigger herd). 2.66: a herd of 4 needs only two
+ * rakings a day. With 1 to 3 cows an empty spot with a "+ krowa" sign shows where the next cow will stand; a tap opens the
+ * shop at the meadow's rows.
  * Cows (2.60: a herd): up to HERD_MAX, each of another Polish breed (BREEDS: the child picks the colour in the shop),
  * bought with stars (COW_PRICES by the herd's size, never paid back). Every MILK_EVERY each cow eats one hay from the
  * stack and one milk waits in her udder (PAIL_CAP); a full udder or an empty stack makes her wait (c.w = 1) and banks
@@ -123,15 +125,17 @@
     if (now) wake(st.farm, now);
     return 1;
   }
-  // hay from one raking: HAY_N, a bigger herd gets one per cow (still at most what the stack holds)
-  function hayN(st) { return Math.max(HAY_N, herdSize(st)); }
+  // hay from one raking: HAY_N, a herd gets two per cow (still at most what the stack holds); the stack holds HAY_CAP,
+  // a bigger herd three per cow: so 4 cows (12 hay a day) are fed by raking twice a day
+  function hayN(st) { return Math.max(HAY_N, 2 * herdSize(st)); }
+  function hayCap(st) { return Math.max(HAY_CAP, 3 * herdSize(st)); }
   function grassGrow(st, now) { return clamp((now - st.farm.meadow.t) / HAY_EVERY, 0, 1); }
   function meadowReady(st, now) { return now - st.farm.meadow.t >= HAY_EVERY; }
   // rakes the meadow: -1 = not grown yet, 0 = the haystack is full (the grass waits), else the hay put on the stack
   function rake(st, now) {
     var F = st.farm;
     if (!meadowReady(st, now)) return -1;
-    var n = Math.min(hayN(st), HAY_CAP - F.hay);
+    var n = Math.min(hayN(st), hayCap(st) - F.hay);
     if (n <= 0) return 0;
     F.hay += n; F.meadow.t = now;
     wake(F, now);
@@ -540,7 +544,9 @@
       if (cowY > H - 150 * kk) cowY = H - 150 * kk;
       var stackX = portrait ? fx0 + 60 * kk : fx0 + fw * 0.2, stackY = sky + 150 * kk;
       L = { W: W, H: H, sky: sky, k: kk, portrait: portrait, sx: sx, sw: sw, fx0: fx0, fx1: fx1, cowX: cowX, cowY: cowY, stackX: stackX, stackY: stackY, n: n };
-      L.slots = herdSlots(Math.max(1, n), fw);
+      // 1 to 3 cows: one more slot, the empty spot with the "+ krowa" sign (L.plus = its index)
+      L.plus = n >= 1 && n < HERD_MAX ? n : -1;
+      L.slots = herdSlots(L.plus >= 0 ? n + 1 : Math.max(1, n), fw);
       var low = 0; L.slots.forEach(function (q) { low = Math.max(low, q.y + 44 * kk * q.s); });
       var gy1 = H - 10 * kk, gy0 = Math.min(low, gy1 - 90 * kk);
       var by = clamp(sky + (H - sky) * 0.74, gy0 + 30 * kk, H - 40 * kk);
@@ -701,13 +707,16 @@
         if (!env.reduced) for (var s = 0; s < 4; s++) sparkle(g, L.grass.x0 + (L.grass.x1 - L.grass.x0) * ((s + 0.5) / 4 + Math.sin(t * 0.7 + s) * 0.05), L.grass.y0 + (L.grass.y1 - L.grass.y0) * (0.3 + 0.2 * Math.sin(t + s * 2)), (4 + 2 * Math.sin(t * 4 + s)) * kk, 0.5 + 0.5 * Math.sin(t * 3 + s * 2));
       }
       // the haystack
-      g.save(); g.translate(L.stackX, L.stackY); g.scale(kk, kk); drawStack(g, F.hay, HAY_CAP); g.restore();
-      badge(L.stackX, L.stackY - (16 + 84 * Math.min(1, F.hay / HAY_CAP) + 34) * kk, F.hay + '/' + HAY_CAP, F.hay ? '#b07800' : '#cf412d');
+      g.save(); g.translate(L.stackX, L.stackY); g.scale(kk, kk); drawStack(g, F.hay, hayCap(st)); g.restore();
+      badge(L.stackX, L.stackY - (16 + 84 * Math.min(1, F.hay / hayCap(st)) + 34) * kk, F.hay + '/' + hayCap(st), F.hay ? '#b07800' : '#cf412d');
       // the cows, the ones further back first (or an empty spot with a "+" and a sign)
       var H2 = herd(st);
       if (H2.length) {
         var pf = milk ? clamp(fillNow(pt), 0, 1) : 0;
-        order().forEach(function (i) {
+        var ord = order();
+        if (L.plus >= 0) { ord.push(L.plus); ord.sort(function (a, b) { return L.slots[a].y - L.slots[b].y || a - b; }); }
+        ord.forEach(function (i) {
+          if (i === L.plus) { drawPlus(g, L.slots[i], t); return; }
           var c = H2[i], q = L.slots[i], a = anim(i), ks = kk * q.s, lift = a.hop >= 0 ? Math.sin(Math.PI * a.hop) * 10 * ks : 0, mine = milk && milk.i === i;
           g.save(); g.translate(q.x + 10 * ks, q.y + 3 * ks); g.scale(ks * 1.05, ks * 0.3); g.beginPath(); g.arc(0, 0, 80, 0, 7); g.fillStyle = 'rgba(29,47,111,.12)'; g.fill(); g.restore();
           g.save(); g.translate(q.x, q.y - lift); g.scale(ks, ks);
@@ -756,6 +765,25 @@
         return true;
       });
       if (K) K.butterflies(g, L.sx - L.sw, L.sky, L.cowY + 40 * kk, kk, t, env.reduced, se);
+    }
+    // the empty spot for the next cow: a dashed patch on the grass and a little sign "+ krowa"
+    // the sign's own scale: never tiny on a phone
+    function plusSc(q) { return Math.max(L.k * q.s * 1.1, 0.85); }
+    function drawPlus(g, q, t) {
+      var ks = L.k * q.s, ss = plusSc(q), bob = env.reduced ? 0 : Math.sin(t * 2.2) * 2 * ss;
+      g.save(); g.translate(q.x, q.y); g.scale(ks, ks);
+      g.setLineDash([8, 7]); g.beginPath(); g.ellipse(10, -4, 80, 16, 0, 0, 7); g.fillStyle = 'rgba(255,255,255,.3)'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = 'rgba(29,47,111,.45)'; g.stroke(); g.setLineDash([]);
+      g.restore();
+      g.save(); g.translate(q.x + 10 * ks, q.y - 2 * ks + bob); g.scale(ss, ss);
+      drawSign(g, ['+ krowa'], 92, L.k);
+      g.restore();
+    }
+    // the dashed patch or the sign (board 92 x 38 on a 30 high post)
+    function plusAt(x, y) {
+      if (L.plus < 0) return false;
+      var q = L.slots[L.plus], ks = L.k * q.s, ss = plusSc(q), cx = q.x + 10 * ks;
+      return x > q.x - 72 * ks && x < q.x + 92 * ks && y > q.y - 30 * ks && y < q.y + 22 * ks ||
+        x > cx - 52 * ss && x < cx + 52 * ss && y > q.y - 2 * ks - 74 * ss && y < q.y;
     }
     // the cows' indexes from the back to the front (drawing order; hits go the other way)
     function order() { var n = Math.min(herdSize(env.st), L.slots.length), o = []; for (var i = 0; i < n; i++) o.push(i); return o.sort(function (a, b) { return L.slots[a].y - L.slots[b].y || a - b; }); }
@@ -872,9 +900,10 @@
         env.labels.push({ x: q.x + 30 * kk * q.s, y: q.y - 148 * kk * q.s, text: c.name + ': ' + msg, life: 1.8 });
         return true;
       }
+      if (plusAt(x, y)) { env.sfx('tap'); env.openShop('kury', 'laka'); return true; }
       if (Math.abs(x - L.stackX) < 60 * kk && y > L.stackY - 110 * kk && y < L.stackY + 10 * kk) {
         var n0 = herdSize(st);
-        env.toast('Stóg siana: ' + F.hay + ' z ' + HAY_CAP + '.' + (n0 > 1 ? ' Krowy jedzą siano i dają mleko.' : n0 ? ' Krowa je siano i daje mleko.' : ' Siano zje krowa.'));
+        env.toast('Stóg siana: ' + F.hay + ' z ' + hayCap(st) + '.' + (n0 > 1 ? ' Krowy jedzą siano i dają mleko.' : n0 ? ' Krowa je siano i daje mleko.' : ' Siano zje krowa.'));
         env.sfx('tap'); return true;
       }
       var G = L.grass;
@@ -898,10 +927,11 @@
       var H2 = herd(env.st), gp = gaugeAt(0);
       return { cowX: L.slots[0].x, cowY: L.slots[0].y, k: L.k, stackX: L.stackX, stackY: L.stackY, grass: L.grass, bridgeX: L.sx, bridgeY: L.by, signX: L.signX, signY: L.signY,
         gauge: milk ? { x: milk.gx, y: milk.gy } : gp, milking: !!(milk && milk.hold), milkCow: milk ? milk.i : -1,
-        cows: H2.map(function (c, i) { var q = L.slots[i]; return { x: q.x, y: q.y, s: q.s, b: c.b, name: c.name, m: c.m }; }) };
+        cows: H2.map(function (c, i) { var q = L.slots[i]; return { x: q.x, y: q.y, s: q.s, b: c.b, name: c.name, m: c.m }; }),
+        plus: L.plus >= 0 ? { x: L.slots[L.plus].x, y: L.slots[L.plus].y, s: L.slots[L.plus].s } : null };
     }
-    // a cow (or the empty cow spot) under x, y: ogrodek.js lets the cow win a tap over the helper standing there
-    function hitCow(x, y) { if (!L) layout(); return cowAt(x, y) >= 0; }
+    // a cow (or the empty cow spot, or the "+ krowa" spot) under x, y: ogrodek.js lets it win a tap over the helper
+    function hitCow(x, y) { if (!L) layout(); return cowAt(x, y) >= 0 || plusAt(x, y); }
     return { layout: layout, bg: bg, draw: draw, tap: tap, down: down, up: up, reset: reset, spots: spots, hitCow: hitCow, noFence: true };
   }
 
@@ -911,7 +941,7 @@
     HONEY_EVERY: HONEY_EVERY, BRIDGE: BRIDGE, SAD_OPEN: SAD_OPEN, FILL_MS: FILL_MS, FILL_LO: FILL_LO, FILL_HI: FILL_HI,
     HERD_MAX: HERD_MAX, COW_PRICES: COW_PRICES, BREEDS: BREEDS,
     krowaInit: krowaInit, cowAdd: cowAdd, cowTick: cowTick, milkOne: milkOne, grassGrow: grassGrow, meadowReady: meadowReady, rake: rake,
-    herd: herd, herdSize: herdSize, hasBreed: hasBreed, breedOf: breedOf, cowPrice: cowPrice, milkWaiting: milkWaiting, hayN: hayN, shopHerd: shopHerd,
+    herd: herd, herdSize: herdSize, hasBreed: hasBreed, breedOf: breedOf, cowPrice: cowPrice, milkWaiting: milkWaiting, hayN: hayN, hayCap: hayCap, shopHerd: shopHerd,
     honeyCap: honeyCap, honeyTick: honeyTick, honeyCollect: honeyCollect,
     bridgeNeed: bridgeNeed, bridgeItemsDone: bridgeItemsDone, bridgeGive: bridgeGive, bridgeBuild: bridgeBuild, bridgeParts: bridgeParts,
     drawCow: drawCow, drawMilk: drawMilk, drawHoney: drawHoney, drawStack: drawStack,
