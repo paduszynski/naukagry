@@ -9,6 +9,10 @@
  * in save.up[k]; each bought one has an on/off switch (save.off[k] = true), and switched off the game plays
  * exactly as without it. Rod: wider green part of the line bar. Bait: shorter wait for a bite. Boat: more
  * rare fish in far water. Thermos: a longer trip (90 -> 105 -> 120 s).
+ * Farma 6: worms from the farm's compost (NG.farmWorms in games/farma-linki.js). With a tin waiting at the farm the
+ * start card offers it (switch save.worm, on by default); one tin is free bait for one trip: the pond's own rare fish
+ * (page 'rz') are WORM_RARE more common. The aquarium escapees and the bites stay as they are, and no stars ever come
+ * back, so worms add fun, not stars. Without a farm nothing changes.
  */
 (function () {
   'use strict';
@@ -130,6 +134,18 @@
       c.fillStyle = 'rgba(255,255,255,.45)'; rr(-31, -34, 6, 26, 3); c.fill();
       rr(-33, -80, 28, 16, 5); c.fillStyle = '#8e9bb8'; c.fill(); o();
     }
+  }
+
+  // how often kind K shows up at depth d (0 near .. 1 far); o: { hard, boat (upgrade value), worm (farm worms) }
+  var WORM_RARE = 0.4;
+  function kindWeight(K, d, o) {
+    var w = K.w;
+    if (K.tier === 2) w *= 0.5 + 1.0 * d;
+    if (K.tier === 3) w *= 0.3 + 1.4 * d;
+    if (o.hard && K.tier >= 2) w *= 1.3;
+    if (K.tier >= 2) w *= 1 + (o.boat || 0) / 100 * d;
+    if (o.worm && K.pg === 'rz') w *= 1 + WORM_RARE;   // worms: only the pond's own rare fish, never the aquarium ones
+    return w;
   }
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -362,8 +378,11 @@
       { id: 'first-rare', emoji: '✨', name: 'Pierwsza rzadka ryba' },
       { id: 'boot', emoji: '👢', name: 'Stary but' },
       { id: 'aquarium', emoji: '🐠', name: 'Rybka do akwarium' },
-      { id: 'page', emoji: '📖', name: 'Pełna strona księgi' }
+      { id: 'page', emoji: '📖', name: 'Pełna strona księgi' },
+      { id: 'worm', emoji: '🪱', name: 'Robaki z farmy' }
     ],
+    // the fish weights without DOM, for the Node economy test
+    core: { KINDS: KINDS, kindWeight: kindWeight, WORM_RARE: WORM_RARE },
 
     mount: function (el, ctx) {
       var save = ctx.load({ book: {}, diff: 'easy', trips: 0, total: 0, aq: 0 });
@@ -460,6 +479,7 @@
       var reel = null, holding = false, holdId = null, reelTick = 0, handleAng = 0;
       var flash = { text: '', t: 0, big: false };
       var panel = null, cardEl = null, bookEl = null, lastSummary = null, panelKind = 'start';
+      var wormNext = false;            // Farma 6: the next trip takes a tin of the farm's worms
 
       // ---------- layout ----------
       function layout() {
@@ -505,15 +525,8 @@
 
       // ---------- fish shadows ----------
       function rollKind(d) {
-        var hard = save.diff === 'hard';
-        return pick(FISH, function (K) {
-          var w = K.w;
-          if (K.tier === 2) w *= 0.5 + 1.0 * d;
-          if (K.tier === 3) w *= 0.3 + 1.4 * d;
-          if (hard && K.tier >= 2) w *= 1.3;
-          if (K.tier >= 2) w *= 1 + upV('boat') / 100 * d;
-          return w;
-        });
+        var o = { hard: save.diff === 'hard', boat: upV('boat'), worm: !!(trip && trip.worm) };
+        return pick(FISH, function (K) { return kindWeight(K, d, o); });
       }
       function wantShadows() { return W > 700 ? 6 : 5; }
       function spawnShadow(fromEdge, K, at) {
@@ -588,7 +601,10 @@
       function startTrip() {
         // shadows keep the kind they were rolled with: roll again so a boat bought or switched does count
         shadows.forEach(function (s) { if (s.state === 'swim') s.K = rollKind(s.home); });
-        trip = { left: tripLen(), len: tripLen(), fish: 0, items: [], newKinds: 0, aqSent: 0, timeUp: false };
+        trip = { left: tripLen(), len: tripLen(), fish: 0, items: [], newKinds: 0, aqSent: 0, timeUp: false, worm: wormNext };
+        wormNext = false;
+        // shadows were rolled before the tin was opened: roll the swimming ones again with the worms
+        if (trip.worm) shadows.forEach(function (s) { if (s.state === 'swim') s.K = rollKind(s.home); });
         bob = null; aim = null; target = null; reel = null; holding = false;
         setPhase('idle');
         say('Dotknij wody, żeby zarzucić!');
@@ -799,7 +815,7 @@
           b1.textContent = 'Do kosza';
           b1.onclick = function () { ctx.sfx('place'); done(); };
         } else {
-          if (K.tier >= 2) card.appendChild(el2('p', null, K.tier === 3 ? 'Wow! To bardzo rzadka ryba!' : 'Rzadka ryba!'));
+          if (K.tier >= 2) card.appendChild(el2('p', null, (K.tier === 3 ? 'Wow! To bardzo rzadka ryba!' : 'Rzadka ryba!') + (trip && trip.worm && K.pg === 'rz' ? ' Na robaka z Twojej farmy!' : '')));
           b1.textContent = 'Wypuść i łów dalej';
           b1.onclick = function () { ctx.sfx('splash'); done(); };
         }
@@ -824,7 +840,7 @@
         lastSummary = {
           fish: trip.fish,
           list: order.map(function (k) { return KB[k].pl + (counts[k] > 1 ? ' ×' + counts[k] : ''); }).join(', '),
-          newKinds: trip.newKinds, aqSent: trip.aqSent
+          newKinds: trip.newKinds, aqSent: trip.aqSent, worm: !!trip.worm
         };
         if (trip.fish) ctx.sfx('win');
         trip = null;
@@ -848,17 +864,27 @@
         setPhase(kind === 'end' ? 'over' : 'menu');
         var diffLine = save.diff === 'hard' ? 'Trudniej: krótkie branie, węższy zielony pasek, więcej rzadkich ryb.' : 'Łatwo: długie branie i szeroki zielony pasek.';
         var bookLine = { text: 'Księga stawu: ' + bookCount() + ' / ' + KINDS.length, muted: true };
+        // Farma 6: a tin of worms from the farm's compost, when one is waiting
+        var worms = NG.farmWorms ? NG.farmWorms.count() : 0, useW = worms > 0 && save.worm !== false;
         var o = {
           price: PRICE, note: 'wyprawa', medals: true,
-          onPlay: function () { panel = null; startTrip(); },
+          onPlay: function () {
+            panel = null;
+            wormNext = useW && NG.farmWorms.take();
+            if (wormNext) { ctx.stat('worms', 1); ctx.sticker('worm'); }
+            startTrip();
+          },
           secondary: diffButtons(kind)
         };
+        if (worms) o.secondary.splice(2, 0, { label: (useW ? '● ' : '') + 'Robaki z farmy (' + worms + ')', onClick: function () { save.worm = save.worm === false; persist(); ctx.sfx('click'); showPanel(kind); } });
         if (kind === 'end' && lastSummary) {
           var s = lastSummary, lines = [];
           lines.push(s.list ? s.list : 'Tym razem nic. Następnym razem się uda!');
           if (s.newKinds) lines.push('Nowe w księdze: ' + s.newKinds);
           if (s.aqSent) lines.push('Do akwarium: ' + s.aqSent);
+          if (s.worm) lines.push({ text: 'Łowione na robaki z Twojej farmy', icon: wormIcon });
           lines.push({ text: diffLine, muted: true });
+          if (worms) lines.push(wormLine(worms, useW));
           lines.push(bookLine);
           o.title = 'Koniec wyprawy';
           o.big = s.fish + ' ' + plural(s.fish, 'ryba', 'ryby', 'ryb');
@@ -869,13 +895,18 @@
           o.lines = [
             'Zarzuć wędkę, poczekaj, aż spławik zanurkuje, i wyciągnij rybę!',
             'Wyprawa trwa ' + tripLen() + ' sekund.',
-            { text: diffLine, muted: true },
-            bookLine
+            { text: diffLine, muted: true }
           ];
+          if (worms) o.lines.push(wormLine(worms, useW));
+          o.lines.push(bookLine);
           o.button = 'Na ryby';
         }
         panel = ctx.panel(o);
       }
+
+      // the worm line on the start / end card (icon: the tin)
+      function wormIcon() { var s = document.createElement('span'); s.innerHTML = NG.farmWorms ? NG.farmWorms.ICON : ''; var v = s.firstChild; if (v) v.style.cssText = 'width:30px;height:30px;display:block'; s.style.cssText = 'margin:-6px 0'; return s; }   // no taller first line when the text wraps
+      function wormLine(n, on) { return { text: on ? 'Robaki z Twojej farmy: ' + n + '. Na tę wyprawę 1 puszka: więcej rzadkich ryb!' : 'Robaki z Twojej farmy: ' + n + '. Dziś bez robaków.', icon: wormIcon }; }
 
       // ---------- pond book ----------
       var bookCb = null, bookPrevPhase = null;
@@ -1299,6 +1330,8 @@
         g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + bw, by); g.lineTo(bx + bw * 0.86, by + bh); g.lineTo(bx + bw * 0.14, by + bh); g.closePath(); g.fill(); g.stroke();
         g.beginPath(); g.ellipse(bx + bw / 2, by, bw / 2, 4 * u, 0, 0, 7); g.fillStyle = '#5a8fc8'; g.fill(); g.stroke();
         g.beginPath(); g.arc(bx + bw / 2, by, bw * 0.5, Math.PI * 1.1, Math.PI * 1.9); g.lineWidth = 1.5; g.stroke();
+        // Farma 6: the tin of worms from the farm stands next to the bucket
+        if (trip && trip.worm) { g.save(); g.translate(cx + 52 * u, H - 14 * u); g.scale(0.42 * u, 0.42 * u); drawUp(g, 'bait'); g.restore(); }
       }
       function drawRod() {
         var b = L.butt, t = L.tip;
@@ -1360,7 +1393,7 @@
       }
       function hintText() {
         if (!trip) return '';
-        if (phase === 'idle') return save.total < 3 ? 'Dotknij wody, żeby zarzucić' : 'Daleko pływają rzadkie ryby';
+        if (phase === 'idle') return save.total < 3 ? 'Dotknij wody, żeby zarzucić' : trip.worm && trip.fish < 2 ? 'Robaki z farmy: rzadkie ryby wolą robaki!' : 'Daleko pływają rzadkie ryby';
         if (phase === 'aim') return 'Puść, żeby zarzucić';
         if (phase === 'wait') return 'Czekaj na branie…';
         if (phase === 'nibble') return 'Coś skubie… czekaj!';
@@ -1470,6 +1503,12 @@
       resize();
       for (var i = 0; i < wantShadows(); i++) spawnShadow(false);
       showPanel('start');
+      // debug hook (tests only): the trip, the phase, the kinds the swimming shadows have, and the trip's end now
+      if (window.NG_DEBUG) window.NG_DEBUG.wedkarz = {
+        trip: function () { return trip; }, phase: function () { return phase; },
+        kinds: function () { return shadows.map(function (s) { return s.K.k; }); },
+        end: function () { if (trip) trip.left = 0.01; }
+      };
       raf = requestAnimationFrame(loop);
 
       return {

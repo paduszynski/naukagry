@@ -17,6 +17,11 @@
  * Other restaurants live in their own files (restauracje-burger.js, restauracje-lody.js) and join through
  * NG.restauracje.add(module); the module contract is described above PIZZERIA.
  * Coordinates: canvas css px; scenes scale with u = min(W/420, H/520).
+ * Farma 6: "Skrzynka z farmy" (NG.farmCrate in games/farma-linki.js). Before a shift the child may bring a crate of the
+ * farm's produce that fits the restaurant; a module says which dish uses which piece (R.farm[g](order)). Such a dish
+ * gets a "Z farmy" leaf on its ticket, at the counter and on the score card, the guest is extra happy (a farm line, more
+ * hearts flying; the score, the hearts and the tip stay exactly as without it) and the child's own pet gets a little
+ * fuller (NG.petArt.feed(id, stars, true)). Unused pieces go back to the farm's pantry at the end of the shift.
  */
 (function () {
   'use strict';
@@ -637,6 +642,14 @@
     whereTextFor: function (it, w) { return wtext(it, w); },
     tabFor: function (k, it) { return k === 'krojenie' && isZap(it) ? { n: 'Sosy', icon: KETCHUP_ICON } : null; },
     onServe: function (o, it, ctx) { if (o.slices === 8 && it.cuts.length === 4) ctx.sticker('eight'); if (isZap(o)) ctx.sticker('zap'); },
+    // Farma 6: which dish a piece from the farm's crate goes into (NG.farmCrate): tomato sauce on every pizza (ketchup
+    // on a zapiekanka), cheese on everything, peppers and mushrooms where the ticket has them
+    farm: {
+      pomidor: function (o) { return !isZap(o) || zSauces(o).indexOf('ketchup') >= 0; },
+      ser: function () { return true; },
+      papryka: function (o) { return o.tops.some(function (t) { return t.k === 'papryka'; }); },
+      grzybek: function (o) { return o.tops.some(function (t) { return t.k === 'grzyby'; }); }
+    },
     badge: function (it, o) {
       if (it.stage === 'top') return null;
       if (it.stage === 'oven') return Math.abs(it.bake - DONE[o.done].c) <= ZONE ? 'Wyjmij!' : 'Piec ' + Math.round(it.bake * 100) + '%';
@@ -1390,6 +1403,25 @@
     '.rs-tip small{display:block;font-size:1rem;color:' + MUTED + '}',
     '.rs-fed{font-size:1.2rem;line-height:1.15;text-align:center;background:#e6f6df;border:2px solid ' + GREEN + ';border-radius:12px;padding:4px 10px}',
     '.rs-fed b{font-weight:400;color:' + GREEN + '}',
+    // Farma 6: the crate, the leaf on tickets, the farm line on the score card and the hub card
+    '.rs-farm{display:flex;align-items:center;justify-content:center;gap:6px;font-size:1.15rem;line-height:1.15;background:#eaf7e2;border:2px solid #5cbc4b;border-radius:12px;padding:3px 10px}',
+    '.rs-farm svg{width:24px;height:24px;flex:none}.rs-farm img{width:34px;height:34px;flex:none}.rs-farm b{font-weight:400;color:' + GREEN + '}',
+    '.rs-tk .farm{position:absolute;left:2px;top:2px;z-index:1;display:flex;align-items:center;gap:0;background:#eaf7e2;border:2px solid ' + INK + ';border-radius:999px;padding:1px 5px 1px 3px;box-shadow:0 2px 0 rgba(0,0,0,.2)}',
+    '.rs-tk .farm svg{width:18px;height:18px}.rs-tk .farm img{width:22px;height:22px}',
+    '.rs-hfarm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;color:' + GREEN + '}.rs-hfarm svg{width:20px;height:20px;flex:none}',
+    '.rs-hfarm .it{display:inline-flex;align-items:center;color:' + INK + ';font-size:.95rem}.rs-hfarm img{width:28px;height:28px}',
+    '.rs-leafi svg{width:22px;height:22px;display:block}',
+    '.rs-crate{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(29,47,111,.35)}',
+    '.rs-cc{background:#fff;border:3px solid ' + INK + ';border-radius:22px;padding:16px 18px;width:100%;max-width:420px;text-align:center;display:flex;flex-direction:column;gap:8px;box-shadow:0 6px 0 rgba(29,47,111,.25);animation:ngpop .35s cubic-bezier(.2,1.5,.4,1)}',
+    '.rs-cc h3{margin:0;font-weight:400;font-size:2rem;line-height:1;display:flex;align-items:center;justify-content:center;gap:8px}.rs-cc h3 svg{width:40px;height:40px}',
+    '.rs-cc p{margin:0;font-size:1.2rem;line-height:1.2}',
+    '.rs-cc .rs-cnote{color:' + GREEN + ';font-size:1.05rem;text-wrap:balance}.rs-cnote svg{width:24px;height:24px;vertical-align:-5px;margin-right:6px}',
+    '.rs-cbox{position:relative;margin:6px auto 0;width:min(320px,100%);padding-top:8px}',
+    '.rs-citems{display:flex;justify-content:center;flex-wrap:wrap;gap:0 2px;padding:0 14px;margin-bottom:-26px;position:relative;z-index:0}',
+    '.rs-citems span{display:block;width:58px;height:58px}.rs-citems img{width:58px;height:58px;display:block}',
+    '.rs-cfront{position:relative;z-index:1;height:64px;border:3px solid ' + INK + ';border-radius:6px 6px 12px 12px;background:repeating-linear-gradient(180deg,#e0ab66 0 18px,#b98142 18px 21px);display:flex;align-items:center;justify-content:center}',
+    '.rs-cfront b{font-weight:400;font-size:1.15rem;background:#fff8ea;border:2px solid ' + INK + ';border-radius:8px;padding:0 10px;transform:rotate(-2deg)}',
+    '.rs-crow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:4px}',
     '.rs-advice{font-size:1.1rem;line-height:1.15;text-align:center;background:#fff4d6;border:2px solid ' + GOLD + ';border-radius:12px;padding:4px 10px}',
     '@keyframes rspin{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}',
     '@keyframes rspulse{50%{transform:scale(1.07)}}',
@@ -1410,6 +1442,22 @@
   // Game
   // =====================================================================
   function freshR() { return { shifts: 0, made: 0, perfect: 0, best: 0, open: null }; }
+  // Farma 6: the crate of an open shift ({ left: [{ g, b }], n, used }); null without one (or without the farm's file)
+  function crateOf(op, rid) {
+    var C = NG.farmCrate, c = op && op.crate;
+    if (!C || !c || typeof c !== 'object') return null;
+    var left = C.clean(c.left, rid), used = clamp(Math.floor(+c.used) || 0, 0, C.N);
+    return { left: left, n: clamp(Math.floor(+c.n) || 0, left.length + used, C.N), used: used };
+  }
+  var FARM_BYE = ['Prosto z farmy! Mniam!', 'Ale świeże! Pycha!', 'Czuć farmę! Najlepsze!', 'Z farmy? Uwielbiam!'];
+  // the "Z farmy" leaf on the dish at the counter
+  function farmLeaf(g, x, y, s) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.beginPath(); g.arc(0, 0, 13, 0, Math.PI * 2); g.fillStyle = '#eaf7e2'; g.fill(); ink(g, 2);
+    g.beginPath(); g.moveTo(-7, 7); g.bezierCurveTo(-7, -3, -1, -8, 8, -8); g.bezierCurveTo(8, 1, 3, 7, -7, 7); g.closePath(); g.fillStyle = '#5cbc4b'; g.fill(); ink(g, 1.8);
+    g.beginPath(); g.moveTo(-6, 6); g.quadraticCurveTo(-1, 0, 4, -4); g.strokeStyle = '#2a7a3a'; g.lineWidth = 1.4; g.stroke();
+    g.restore();
+  }
   function migrate(s) {
     s = s && typeof s === 'object' ? s : {};
     var o = { v: 1, seenHelp: !!s.seenHelp, guests: {}, r: {} };
@@ -1419,7 +1467,10 @@
       if (src.made == null && src.pizzas != null) src.made = src.pizzas;   // the first version counted only pizzas
       ['shifts', 'made', 'perfect', 'best'].forEach(function (k) { var v = +src[k]; d[k] = isFinite(v) && v > 0 ? Math.floor(v) : 0; });
       var op = src.open;
-      if (op && typeof op === 'object' && +op.done >= 0 && +op.done < SHIFT_N) d.open = { done: Math.floor(+op.done), hearts: Math.max(0, Math.floor(+op.hearts || 0)), tips: clamp(Math.floor(+op.tips || 0), 0, SHIFT_N * TIP_MAX) };
+      if (op && typeof op === 'object' && +op.done >= 0 && +op.done < SHIFT_N) {
+        d.open = { done: Math.floor(+op.done), hearts: Math.max(0, Math.floor(+op.hearts || 0)), tips: clamp(Math.floor(+op.tips || 0), 0, SHIFT_N * TIP_MAX) };
+        var cr = crateOf(op, R.id); if (cr) d.open.crate = cr;
+      }
       o.r[R.id] = d;
     });
     return o;
@@ -1436,7 +1487,8 @@
       { id: 'b150', stat: 'burgers', at: 150, tier: 3, text: '150 burgerów' },
       { id: 'l10', stat: 'lody', at: 10, tier: 1, text: '10 lodów' },
       { id: 'l50', stat: 'lody', at: 50, tier: 2, text: '50 lodów' },
-      { id: 'l150', stat: 'lody', at: 150, tier: 3, text: '150 lodów' }
+      { id: 'l150', stat: 'lody', at: 150, tier: 3, text: '150 lodów' },
+      { id: 'fd25', stat: 'farmdish', at: 25, tier: 2, text: '25 dań z farmy' }
     ],
     quests: [
       { id: 'meals', stat: 'meals', n: [3, 5], text: 'Nakarm {n} {gosc} w Restauracjach', forms: ['gościa', 'gości', 'gości'] },
@@ -1458,7 +1510,8 @@
       { id: 'lody', emoji: '🍦', name: 'Pierwsze lody' },
       { id: 'three', emoji: '🍨', name: 'Trzy gałki' },
       { id: 'ltops', emoji: '🍒', name: 'Wszystkie smaki' },
-      { id: 'chef', emoji: '👩‍🍳', name: 'Trzy restauracje' }
+      { id: 'chef', emoji: '👩‍🍳', name: 'Trzy restauracje' },
+      { id: 'farm', emoji: '🌿', name: 'Z własnej farmy' }
     ],
 
     mount: function (root0, ctx) {
@@ -1498,6 +1551,13 @@
           } else {
             bd.appendChild(el('div', 'ln', d.open ? 'Zmiana trwa: gość ' + (d.open.done + 1) + ' z ' + SHIFT_N : 'Zmiana: <b>' + SHIFT_PRICE + ' ★</b> · ' + SHIFT_N + ' gości'));
             bd.appendChild(el('div', 'ln', R.madeLabel + ': ' + d.made + ' · zmiany: ' + d.shifts));
+            // Farma 6: what the farm could bring in a crate
+            var pk = NG.farmCrate && R.farm ? NG.farmCrate.peek(R.id) : [];
+            if (pk.length) {
+              var fl = el('div', 'ln rs-hfarm', NG.farmCrate.LEAF + '<span>Z Twojej farmy:</span>');
+              pk.forEach(function (x) { var u2 = NG.farmCrate.pic(x.g, 40); fl.appendChild(el('span', 'it', (u2 ? '<img alt="" src="' + u2 + '">' : esc(NG.farmCrate.name(x.g))) + '×' + x.n)); });
+              bd.appendChild(fl);
+            }
             if (R.unlockRow) {
               var tc = smallCanvas(300, 34); tc.c.className = 'tops'; tc.c.style.width = '100%'; bd.appendChild(tc.c);
               R.unlockRow(tc.g, 300, 34, d.shifts);
@@ -1547,9 +1607,41 @@
           title: R.name, medals: R.stat,
           lines: [SHIFT_N + ' gości na zmianę. Napiwki wracają do skarbonki: do ' + SHIFT_N * TIP_MAX + ' ★.'],
           price: SHIFT_PRICE, button: 'Otwórz zmianę', note: 'zmiana',
-          onPlay: function () { d.open = { done: 0, hearts: 0, tips: 0 }; save(); startShift(R); },
+          onPlay: function () { d.open = { done: 0, hearts: 0, tips: 0 }; save(); offerCrate(R, function () { startShift(R); }); },
           secondary: [{ label: 'Restauracje', onClick: function () {} }]
         });
+      }
+
+      // Farma 6: before a paid shift, a crate of the farm's produce that fits this restaurant (only when there is some)
+      var crateEl = null;
+      function offerCrate(R, then) {
+        var C = NG.farmCrate, plan = C && R.farm ? C.peek(R.id).filter(function (x) { return R.farm[x.g]; }) : [];
+        if (!plan.length) { then(); return; }
+        crateEl = el('div', 'rs-crate');
+        var cc = el('div', 'rs-cc'); crateEl.appendChild(cc);
+        cc.appendChild(el('h3', '', C.ICON + '<span>Skrzynka z farmy</span>'));
+        var box = el('div', 'rs-cbox'), items = el('div', 'rs-citems'); box.appendChild(items);
+        plan.forEach(function (x) { for (var i = 0; i < x.n; i++) { var u2 = C.pic(x.g, 64); items.appendChild(el('span', '', u2 ? '<img alt="" src="' + u2 + '">' : esc(C.name(x.g)))); } });
+        box.appendChild(el('div', 'rs-cfront', '<b>Z Twojej farmy</b>'));
+        cc.appendChild(box);
+        cc.appendChild(el('p', '', plan.map(function (x) { return esc(C.name(x.g)) + (x.n > 1 ? ' ×' + x.n : ''); }).join(', ')));
+        cc.appendChild(el('p', 'rs-cnote', C.LEAF + '<span>Dania z farmy dostaną listek. Goście je uwielbiają!</span>'));
+        var row = el('div', 'rs-crow'); cc.appendChild(row);
+        var yes = el('button', 'rs-b main', 'Weź skrzynkę'), no = el('button', 'rs-b', 'Bez skrzynki'); yes.type = no.type = 'button';
+        function done() { if (crateEl) { crateEl.remove(); crateEl = null; } then(); }
+        yes.onclick = function () {
+          var pcs = C.take(R.id), d = st.r[R.id];
+          if (pcs.length && d.open) { d.open.crate = { left: pcs, n: pcs.length, used: 0 }; save(); ctx.sfx('buy'); ctx.toast('Skrzynka z farmy jedzie do kuchni!'); }
+          done();
+        };
+        no.onclick = function () { ctx.sfx('tap'); done(); };
+        row.appendChild(yes); row.appendChild(no);
+        root.appendChild(crateEl);
+      }
+      // a piece of the crate for a new ticket: the first one its dish uses
+      function farmFor(t) {
+        var cr = S.crate; if (!cr || !S.R.farm) return;
+        for (var i = 0; i < cr.left.length; i++) { var pc = cr.left[i], fn = S.R.farm[pc.g]; if (fn && fn(t.order)) { t.farm = pc; cr.left.splice(i, 1); return; } }
       }
 
       // =================== shift ===================
@@ -1568,6 +1660,7 @@
         endShiftView();
         var d = st.r[R.id];
         if (!d.open) d.open = { done: 0, hearts: 0, tips: 0 };
+        if (crateEl) { crateEl.remove(); crateEl = null; }
         shiftEl = el('div', 'rs-shift'); root.appendChild(shiftEl);
         var rail = el('div', 'rs-rail'); shiftEl.appendChild(rail);
         railTix = el('div', 'rs-tix'); rail.appendChild(railTix);
@@ -1606,6 +1699,8 @@
           flash: function (k) { S.flashT[k] = 2; },
           replaceItem: function () { S.ticket.item = R.newItem(S.ticket.order); }
         };
+        // the farm crate's pieces not used yet (a ticket takes one as it is written; it is used up when served)
+        S.crate = d.open.crate ? { left: d.open.crate.left.slice() } : null;
         // the dish of the current ticket
         Object.defineProperty(S, 'item', { get: function () { return S.ticket ? S.ticket.item : null; } });
         if (R.init) R.init(S);
@@ -1681,6 +1776,7 @@
         if (!c || c.state !== 'order' || !atSpot(c)) return;
         var order = c.preview || S.R.newOrder(S.shifts);
         var t = { id: c.id, cust: c, order: order, item: S.R.newItem(order), at: null };
+        farmFor(t);
         c.ticket = t; c.state = 'wait'; c.spot = freeTable() || 'queue'; c.say = '';
         S.tickets.push(t);
         S.sfx('buy');
@@ -1716,7 +1812,13 @@
         S.done++; S.hearts += hearts; S.tips += tip;
         if (tip > 0) ctx.refund(tip, 'napiwek');
         var d = S.d; d.made++; if (perfect) d.perfect++;
-        d.open = S.done < SHIFT_N ? { done: S.done, hearts: S.hearts, tips: S.tips } : d.open;
+        // Farma 6: the dish's crate piece is used up now (the hearts and the tip above do not know about it)
+        var farmG = t.farm ? t.farm.g : '', cr = d.open && d.open.crate;
+        if (farmG && cr) {
+          for (var fi = 0; fi < cr.left.length; fi++) if (cr.left[fi].g === t.farm.g && cr.left[fi].b === t.farm.b) { cr.left.splice(fi, 1); break; }
+          cr.used++;
+        }
+        d.open = S.done < SHIFT_N ? { done: S.done, hearts: S.hearts, tips: S.tips, crate: cr || undefined } : d.open;
         if (!c.vip) st.guests[c.pet.sp] = (st.guests[c.pet.sp] || 0) + 1;
         save();
         ctx.stat(S.R.stat, 1); ctx.stat('meals', 1);
@@ -1726,22 +1828,25 @@
         if (c.vip) ctx.sticker('pet');
         // the child's own pet ate here: its tummy in Zwierzątko fills up
         var fed = false;
-        if (c.vip && c.pet.id != null && NG.petArt && NG.petArt.feed) { try { NG.petArt.feed(c.pet.id, hearts); fed = true; } catch (er) {} }
+        if (c.vip && c.pet.id != null && NG.petArt && NG.petArt.feed) { try { NG.petArt.feed(c.pet.id, hearts, !!farmG); fed = true; } catch (er) {} }
         if (S.R.onServe) S.R.onServe(t.order, t.item, ctx, parts);
+        if (farmG) { ctx.stat('farmdish', 1); ctx.sticker('farm'); }
         if (SPECIES.every(function (k) { return st.guests[k]; })) ctx.sticker('guests');
         // reaction
-        c.state = 'eat'; c.happy = 3; c.hopT = REDUCED ? 0 : 1.2; c.say = pick(S.R.bye[hearts]);
+        c.state = 'eat'; c.happy = 3; c.hopT = REDUCED ? 0 : 1.2; c.say = pick(farmG && hearts >= 2 ? FARM_BYE : S.R.bye[hearts]);
         S.sfx(hearts === 3 ? 'win' : 'harvest');
         var pos = custPos(c);
-        if (!REDUCED) for (var i = 0; i < hearts * 2 + 1; i++) S.fx.push({ kind: 'heart', x: pos.x + (i % 2 ? 1 : -1) * rnd(60, 110) * S.u, y: pos.y - rnd(40, 110) * S.u, vx: rnd(-30, 30), vy: -rnd(50, 90), life: 1.6 + i * 0.1, max: 1.6 + i * 0.1 });
+        // a farm dish: two more hearts and a few leaves fly (only a picture: the score keeps its hearts)
+        if (!REDUCED) for (var i = 0; i < hearts * 2 + 1 + (farmG ? 2 : 0); i++) S.fx.push({ kind: 'heart', x: pos.x + (i % 2 ? 1 : -1) * rnd(60, 110) * S.u, y: pos.y - rnd(40, 110) * S.u, vx: rnd(-30, 30), vy: -rnd(50, 90), life: 1.6 + i * 0.1, max: 1.6 + i * 0.1 });
         S.served = t; S.tickets = S.tickets.filter(function (x) { return x !== t; }); S.ticket = null;
-        later(function () { if (S) showScore(c, parts, hearts, tip, fed); }, REDUCED ? 300 : 1100);
+        if (farmG && !REDUCED) for (var li = 0; li < 6; li++) S.fx.push({ kind: 'dot', x: pos.x + rnd(-70, 70) * S.u, y: pos.y - rnd(30, 120) * S.u, vx: rnd(-40, 40), vy: -rnd(30, 80), life: 1.2, max: 1.2, col: li % 2 ? '#5cbc4b' : '#8fd06b' });
+        later(function () { if (S) showScore(c, parts, hearts, tip, fed, farmG); }, REDUCED ? 300 : 1100);
         renderRail(true); S.sig = ''; refresh();
       }
       var laterT = [];
       function later(fn, ms) { var id = setTimeout(function () { laterT = laterT.filter(function (x) { return x !== id; }); if (!destroyed) fn(); }, ms); laterT.push(id); }
 
-      function showScore(c, parts, hearts, tip, fed) {
+      function showScore(c, parts, hearts, tip, fed, farmG) {
         S.card = true;
         scoreEl = el('div', 'rs-score');
         var sc = el('div', 'rs-sc'); scoreEl.appendChild(sc);
@@ -1758,7 +1863,8 @@
         // one piece of advice: for the weakest kitchen part that lost a star
         var weak = parts.filter(function (p) { return p.tip && p.v < 0.82; }).sort(function (a, b) { return a.v - b.v; })[0];
         if (weak) sc.appendChild(el('div', 'rs-advice', weak.tip));
-        if (fed) sc.appendChild(el('div', 'rs-fed', '<b>' + esc(c.name) + '</b> ' + (c.fem ? 'najadła' : 'najadł') + ' się! Brzuszek pełny.'));
+        if (fed) sc.appendChild(el('div', 'rs-fed', '<b>' + esc(c.name) + '</b> ' + (c.fem ? 'najadła' : 'najadł') + ' się! Brzuszek pełny.' + (farmG ? ' Jedzenie z farmy syci bardziej!' : '')));
+        if (farmG && NG.farmCrate) { var fu = NG.farmCrate.pic(farmG, 40); sc.appendChild(el('div', 'rs-farm', NG.farmCrate.LEAF + (fu ? '<img alt="" src="' + fu + '">' : '') + '<span>Z Twojej farmy: <b>' + esc(NG.farmCrate.name(farmG)) + '</b>. ' + (c.fem ? 'Zachwycona!' : 'Zachwycony!') + '</span>')); }
         var tipEl = el('div', 'rs-tip'), jar = smallCanvas(64, 70); tipEl.appendChild(jar.c);
         tipEl.appendChild(el('div', '', 'Napiwek: <b>+' + tip + ' ★</b><small>w słoiku: ' + S.tips + ' ★</small>'));
         sc.appendChild(tipEl);
@@ -1792,11 +1898,18 @@
       function endShift() {
         var R = S.R, d = S.d;
         S.ended = true;
+        // Farma 6: what is left in the crate goes back to the farm's pantry, exactly as it came
+        var cr = d.open && d.open.crate, farmLine = null;
+        if (cr) {
+          var back = cr.left.length && NG.farmCrate && NG.farmCrate.give(cr.left) ? cr.left.length : 0;
+          farmLine = { text: 'Z farmy: ' + cr.used + ' ' + pl(cr.used, 'danie', 'dania', 'dań') + (back ? ' · ' + back + ' wraca do spiżarni' : ''), icon: function () { return el('span', 'rs-leafi', NG.farmCrate ? NG.farmCrate.LEAF : ''); } };
+        }
         d.shifts++; d.open = null; d.best = Math.max(d.best, S.hearts);
         save();
         ctx.stat('shifts', 1); ctx.stat('best', S.hearts, 'max');
         if (S.hearts >= SHIFT_N * 3) ctx.sticker('hearts');
         var lines = [SHIFT_N + ' ' + pl(SHIFT_N, 'gość', 'gości', 'gości') + ' najedzonych!', 'Napiwki: ' + S.tips + ' ★ (już w skarbonce)'];
+        if (farmLine) lines.push(farmLine);
         var fresh = R.newUnlocks ? R.newUnlocks(d.shifts) : [];
         if (fresh.length) lines.push({ text: R.unlockWord + ': ' + fresh.join(', ') + '!' });
         if (R.unlocked && R.unlocked(d.shifts) >= R.unlockN) ctx.sticker(R.id === 'pizzeria' ? 'tops' : R.id === 'burger' ? 'btops' : 'ltops');
@@ -1808,7 +1921,7 @@
           ctx.panel({
             title: 'Koniec zmiany!', big: '❤ ' + hearts + ' / ' + SHIFT_N * 3, medals: R.stat, lines: lines,
             price: SHIFT_PRICE, button: 'Następna zmiana', note: 'zmiana',
-            onPlay: function () { st.r[R.id].open = { done: 0, hearts: 0, tips: 0 }; save(); startShift(R); },
+            onPlay: function () { st.r[R.id].open = { done: 0, hearts: 0, tips: 0 }; save(); offerCrate(R, function () { startShift(R); }); },
             secondary: [{ label: 'Restauracje', onClick: function () { showHub(); } }]
           });
         }, 400);
@@ -1930,6 +2043,8 @@
         var pp = platePos(), it = S.item;
         if (it && R.ready(it)) R.drawServe(g2, it, pp.x, pp.y, pp.r, S.ticket.order);
         else if (S.served) R.drawServe(g2, S.served.item, pp.x, pp.y, pp.r, S.served.order);
+        var ft = it && R.ready(it) ? S.ticket : S.served;
+        if (ft && ft.farm) farmLeaf(g2, pp.x + pp.r * 0.95, pp.y - pp.r * 0.55, u * 1.1);
         // speech bubbles
         S.custs.forEach(function (c) {
           if (c.say && c.state === 'eat') sayBubble(g2, c, c.say);
@@ -2088,6 +2203,7 @@
           if (A) { c.g.save(); c.g.globalAlpha = 0.95; drawPetFitTk(c.g, t.cust.pet, tw - 34, 2, 32, 26); c.g.restore(); }
           tk.title = t.cust.name;
           t.chip = el('i', 'chip'); t.chipV = null; tk.appendChild(t.chip);
+          if (t.farm && NG.farmCrate) { var fu = NG.farmCrate.pic(t.farm.g, 28); tk.appendChild(el('i', 'farm', NG.farmCrate.LEAF + (fu ? '<img alt="" src="' + fu + '">' : ''))); tk.title += ' · z farmy: ' + NG.farmCrate.name(t.farm.g); }
           // a tap picks the ticket and walks to the station where its dish waits
           tk.onclick = function () { if (!S || S.card) return; if (t !== S.ticket) { ctx.sfx('swap'); setTicket(t); } go(S.R.where(t.item)); };
         });

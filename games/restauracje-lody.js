@@ -558,6 +558,19 @@
     init: function (S) { curS = S; S.ltool = 'wis'; },
     onServe: function (o, it, ctx) { if (isDr(o)) return; ctx.sticker('lody'); if (o.scoops.length >= 3 && flavMatch(o, it) === 1) ctx.sticker('three'); },
     badge: function (it) { return it.stage === 'plate' ? 'Gotowe' : null; },
+    // Farma 6: which order a piece from the farm's crate goes into (NG.farmCrate; the engine gives it the "Z farmy" leaf):
+    // milk and honey into every ice cream (milk also into a shake and an iced coffee), strawberries wherever they are,
+    // apples and pears into a fruit shake or a slushie
+    farm: {
+      mleko: function (o) { return !isDr(o) || o.cup === 'shake' || o.cup === 'kawa'; },
+      truskawka: function (o) {
+        if (isDr(o)) return o.fruits.indexOf('tru') >= 0 || o.layers.some(function (l) { return l.k === 'sTr'; });
+        return o.scoops.indexOf('tru') >= 0 || o.sauce === 'str' || o.extras.some(function (e) { return e.k === 'trk'; });
+      },
+      miod: function (o) { return !isDr(o); },
+      jablko: function (o) { return isDr(o) && o.cup !== 'kawa'; },
+      gruszka: function (o) { return isDr(o) && o.cup !== 'kawa'; }
+    },
     unlockN: ALL.length, unlockWord: 'Nowość',
     unlocked: function (shifts) { return open(ALL, shifts).length; },
     nextUnlock: function (shifts) { var a = ALL.filter(function (x) { return x.at > shifts; }).map(function (x) { return x.at; }); return a.length ? Math.min.apply(null, a) - shifts : 0; },

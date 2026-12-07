@@ -20,6 +20,8 @@
  * Farma 5 (games/farma-pory.js): seasons from the calendar (every scene's palette and decor, falling snow / leaves /
  * petals), seasonal plants (SEASONAL, in BY, sold only in their season), the season badge and card, the Christmas
  * tree / Easter eggs on the farmyard and the Saturday Targ (ribbons, decorations); none of them pays stars.
+ * Farma 6 (games/farma-linki.js): the farm in other games: a crate for the restaurants, compost worms for Wędkarz
+ * (st.robaki, shown on the compost chip), bouquets for Zwierzątko's vase; the pantry tab shows where things can go.
  */
 (function () {
   'use strict';
@@ -182,6 +184,8 @@
   var PO = NG.farma && NG.farma.pory, SEASONAL = [];
   if (PO) PO.PLANTS.forEach(function (S0) { var P = {}; for (var x in S0) P[x] = S0[x]; SEASONAL.push(P); BY[P.k] = P; });
   BY.dynia.pump = 1;
+  // Farma 6 (games/farma-linki.js, loaded before this file): links to Restauracje, Wędkarz and Zwierzątka
+  var LK = NG.farma && NG.farma.linki;
   var FROM = { trojki: 'z Grządkowych trójek', 'Grządkowe trójki': 'z Grządkowych trójek', rury: 'z Rur do ogródka', 'Rury do ogródka': 'z Rur do ogródka' };
 
   // ---------- dates ----------
@@ -680,6 +684,30 @@
     if (!urlCache[key]) urlCache[key] = thumbCanvas(P, size, sil).toDataURL();
     return urlCache[key];
   }
+  // Farma 6: a ripe plant's produce alone (a tomato, not the bush), centred, for the restaurant's crate (dataURL);
+  // plants without a fruit or a head (roots, corn, flowers...) keep the plant thumbnail
+  var PRODUCE = { round: [6, 1.4, 0], pepper: [6.5, 1.2, 0], cucumber: [11, 1.05, 0.75], berry: [6.5, 1.35, 0], eggplant: [12, 0.95, 0.5], pod: [9.5, 1.05, 0.6], grapes: [11, 0.9, 0] };
+  function produceUrl(P, size) {
+    var key = 'pr:' + P.k + ':' + size, kind = P.type === 'low' ? 'berry' : P.fruit, F = PRODUCE[kind];
+    if (urlCache[key]) return urlCache[key];
+    if (!F && (P.type !== 'leafy' || P.kale)) return thumbUrl(P, size, false);
+    var dpr = Math.min(3, window.devicePixelRatio || 1);
+    var c = document.createElement('canvas'); c.width = Math.round(size * dpr); c.height = Math.round(size * dpr);
+    var g = c.getContext('2d'), k = size / (F ? 26 : 32);
+    g.scale(dpr, dpr); g.translate(size / 2, size / 2); g.scale(k, k); g.lineJoin = 'round';
+    G = g; D = 0; TT = 0; U = clamp(k * 1.7, 1.1, 2.4) / k;
+    if (F) { g.rotate(F[2]); fruitAt(kind, 0, -F[0] * F[1], F[1], P.fc); }
+    else {
+      // a head of lettuce: outer leaves fanned behind a pale round head
+      for (var i = 0; i < 5; i++) leaf(0, 6, -Math.PI + (i + 0.5) * Math.PI / 5, 14, 8, i % 2 ? '#5fb34a' : '#7cc95a');
+      ell(0, 0, 11, 9, 0, P.hc || '#c3ea8e');
+      g.strokeStyle = 'rgba(63,154,63,.7)'; g.lineWidth = U;
+      g.beginPath(); g.arc(-3, -1, 6, -2.4, -0.6); g.stroke();
+      g.beginPath(); g.arc(3, 1, 5, -2.2, -0.4); g.stroke();
+      leaf(-1, 8, -Math.PI * 0.85, 13, 7, '#93d66a'); leaf(1, 8, -Math.PI * 0.15, 13, 7, '#93d66a');
+    }
+    return (urlCache[key] = c.toDataURL());
+  }
 
   var CSS = [
     '.og{display:flex;flex-direction:column;font-family:var(--hand);color:#1d2f6f;background:#8fd06b}',
@@ -757,6 +785,8 @@
     '.og-card b{font-weight:400;font-size:1.1rem;display:block}',
     '.og-card small{color:#5a6690;font-size:.95rem}',
     '.og-card .cnt{position:absolute;top:4px;right:6px;color:#2a8a56;font-size:1.1rem}',
+    '.og-card .og-tag{display:block;margin:3px auto 0;width:max-content;max-width:100%;font-style:normal;font-size:.85rem;line-height:1.1;color:#2a7a3a;background:#eaf7e2;border:1.5px solid #8fd06b;border-radius:999px;padding:0 7px}',
+    '.og-link{display:flex;align-items:center;gap:8px}.og-link svg{width:30px;height:30px;flex:none}',
     '.og-card.have{border-color:#8fd06b}',
     '.og-card.rare.have{border-color:#e3a008;background:#fffbe8}',
     '.og-ord{background:#fff;border:2px solid #d4def0;border-radius:16px;padding:8px 10px;margin:8px 0}',
@@ -1294,7 +1324,10 @@
     begin: function (g, k, t) { G = g; D = 0; TT = t || 0; U = clamp(k * 1.7, 1.1, 2.4) / k; LEAF = '#5cbc4b'; LEAF2 = '#3f9a3f'; STEMC = '#4f9f3f'; g.lineJoin = 'round'; },
     seed: function (f) { seedStage(f); }, sprout: function (f) { sprout(f); }, leaf: leaf, flower: smallFlower,
     // a flower's head as it blooms in the garden (for the kitchen's bouquets), centre at 0,0, ~12 across
-    bloom: function (P) { bloomHead(P); }
+    bloom: function (P) { bloomHead(P); },
+    // Farma 6 (games/farma-linki.js): a ripe plant's picture (dataURL) for the other games
+    thumb: function (k, size) { return BY[k] ? thumbUrl(BY[k], size, false) : ''; },
+    produce: function (k, size) { return BY[k] ? produceUrl(BY[k], size) : ''; }
   };
   NG.farma.plants = BY;
   // the head alone of any flower kind: the round heads, a lavender spike, an orchid blossom
@@ -2161,8 +2194,10 @@
         var ready = st.orders.filter(canFill).length;
         bOrders.className = 'og-btn' + (ready ? ' ready' : '');
         bOrders.innerHTML = SVG_BOARD + '<span class="lb">Tablica</span>' + (st.orders.length ? '<span class="bdg ' + (ready ? 'green' : 'grey') + '">' + st.orders.length + '</span>' : '');
-        chip.hidden = !(st.compost > 0);
-        chip.innerHTML = SVG_COMPOST + '<span>' + st.compost + '</span>';
+        // Farma 6: the compost heap breeds worms for Wędkarz (games/farma-linki.js)
+        var worms = LK ? LK.wormsTick(st, Date.now()) : 0;
+        chip.hidden = !(st.compost > 0) && !worms;
+        chip.innerHTML = SVG_COMPOST + '<span>' + st.compost + '</span>' + (worms ? LK.SVG_WORM + '<span>' + worms + '</span>' : '');
         banner.classList.toggle('shift', !chip.hidden);
         var now = Date.now(), anyThirsty = false;
         for (var i = 0; i < plotCount(); i++) if (thirsty(st.plots[i], now)) anyThirsty = true;
@@ -2629,8 +2664,9 @@
         var sh = openSheet('Zielnik', false, 'book');
         tab = tab || (zone === 'sad' && KS ? 'sad' : zone === 'kuchnia' && KC ? 'kuchnia' : 'plants');
         mkTabs(sh, [['plants', 'Rośliny'], ['pantry', 'Spiżarnia'], ['bfly', 'Motyle']].concat(KS ? [['sad', 'Sad']] : []).concat(KC ? [['kuchnia', 'Kuchnia']] : []), tab, function (t) { tab = t; render(); });
-        function card(grid, img, name, sub, n, cls) {
+        function card(grid, img, name, sub, n, cls, k) {
           var cd = addEl(grid, 'div', 'og-card' + (cls || ''));
+          if (k) cd.dataset.k = k;
           cd.innerHTML = '<img alt="" src="' + img + '"><b></b><small></small>' + (n ? '<span class="cnt">×' + n + '</span>' : '');
           cd.querySelector('b').textContent = name; cd.querySelector('small').textContent = sub;
         }
@@ -2674,16 +2710,22 @@
             addEl(body, 'div', 'og-sec', 'W spiżarni: ' + tot);
             if (!tot) addEl(body, 'p', 'og-muted', 'Pusto. Zebrane plony, jajka, mleko i miód trafiają tutaj.');
             grid = addEl(body, 'div', 'og-grid');
-            if (eggN && K) card(grid, K.eggPic(112), 'jajka', 'z kurnika', eggN, ' have');
-            if (milkN && KR) card(grid, KR.milkPic(112), 'mleko', 'od krowy', milkN, ' have');
-            if (honeyN && KR) card(grid, KR.honeyPic(112), 'miód', 'od pszczół', honeyN, ' have');
-            kit.forEach(function (R) { card(grid, KC0.productPic(R.k, 112), R.n, R.bq ? 'bukiet' : 'z kuchni', pantryN(R.k), ' have'); });
-            orch.forEach(function (k) { card(grid, KS.fruitPic(k, 112), k === 'grzybek' ? 'grzybki' : KS.FRUITS[k].pl, favPets(k).length ? '♥ ' + favPets(k)[0].name : 'z sadu', pantryN(k), ' have'); });
-            kinds.forEach(function (P) { card(grid, thumbUrl(P, 112, false), P.n, '', pantryN(P.k), ' have'); });
+            if (eggN && K) card(grid, K.eggPic(112), 'jajka', 'z kurnika', eggN, ' have', 'jajko');
+            if (milkN && KR) card(grid, KR.milkPic(112), 'mleko', 'od krowy', milkN, ' have', 'mleko');
+            if (honeyN && KR) card(grid, KR.honeyPic(112), 'miód', 'od pszczół', honeyN, ' have', 'miod');
+            kit.forEach(function (R) { card(grid, KC0.productPic(R.k, 112), R.n, R.bq ? 'bukiet' : 'z kuchni', pantryN(R.k), ' have', R.k); });
+            orch.forEach(function (k) { card(grid, KS.fruitPic(k, 112), k === 'grzybek' ? 'grzybki' : KS.FRUITS[k].pl, favPets(k).length ? '♥ ' + favPets(k)[0].name : 'z sadu', pantryN(k), ' have', k); });
+            kinds.forEach(function (P) { card(grid, thumbUrl(P, 112, false), P.n, '', pantryN(P.k), ' have', P.k); });
             hyb.forEach(function (P) { card(grid, thumbUrl(P, 112, false), P.n, 'krzyżówka', pantryN(P.k), ' have'); });
             if (K && K.n2(st.farm.grain)) addEl(body, 'p', 'og-muted', 'W worku ' + K.n2(st.farm.grain) + ' ' + plural(K.n2(st.farm.grain), 'ziarno', 'ziarna', 'ziaren') + ' dla kur.');
             if (KR && st.farm.hay) addEl(body, 'p', 'og-muted', 'Stóg siana dla krowy: ' + st.farm.hay + ' z ' + KR.HAY_CAP + '.');
             addEl(body, 'p', 'og-muted', 'Plony i jajka ze spiżarni oddajesz sąsiadom przy tablicy albo dajesz swoim zwierzątkom.');
+            if (LK) {
+              // Farma 6: where else the pantry goes (the cards above say it too)
+              [].forEach.call(grid.querySelectorAll('.og-card'), function (cd) { var t = LK.pantryTag(cd.dataset.k); if (t) addEl(cd, 'i', 'og-tag', t); });
+              addEl(body, 'div', 'og-sec', 'Z farmy do innych gier');
+              LK.links(st, Date.now()).forEach(function (l) { var p = addEl(body, 'p', 'og-muted og-link', ''); p.innerHTML = l.svg; addEl(p, 'span', '', l.text); });
+            }
           } else if (tab === 'kuchnia' && KC) {
             // the kitchen's collection: what the child has made, and the bouquets ("???" until made)
             var KB = st.farm.kuchnia.book, prods = KC.RECIPES.filter(function (R) { return !R.bq; });
@@ -2914,7 +2956,9 @@
       banner.onclick = function () { if (zone === 'ogrod' || zone === 'sad' && banner.dataset.water) useCan(); };
       bOrders.onclick = openOrders;
       bBook.onclick = function () { openBook(); };
-      chip.onclick = function () { toast('Kompost: ' + st.compost + '. Dotknij rośliny i daj jej kompost.'); };
+      chip.onclick = function () {
+        toast('Kompost: ' + st.compost + '. Dotknij rośliny i daj jej kompost.' + (LK ? ' Kompostownik: robaki dla Wędkarza ' + LK.wormsTick(st, Date.now()) + ' z ' + LK.WORM_CAP + '.' : ''));
+      };
 
       // ---------- inbox from other games ----------
       function takeInbox() {

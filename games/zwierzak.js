@@ -32,6 +32,8 @@
  * Chowany w domku, Zdjęcie rodzinne); every pet gets the same care as alone (the same love and growth caps), food
  * costs the same per pet, only the shared steps are done once.
  * Love (serduszka, 0-5 per pet, LOVE_*): from attentive daily care and learning; each heart unlocks something new.
+ * Farma 6 (2.58): a vase with a bouquet from the farm pantry (deco 'wazon', save.deco.vase, NG.farmVase), and a
+ * restaurant dish with the farm's produce fills a little more (NG.petArt.feed(id, stars, farm)).
  * Logical coordinates: 1 unit = S css px, a portrait phone is ~400 units wide.
  */
 (function () {
@@ -1734,6 +1736,7 @@
   // and sit on their old spots until the child moves them (x/y null = automatic spot).
   // L: 0 flat on the floor, 1 on the wall, 2 standing (sorted with the pets by depth); at: where it may stand.
   var DECO_MAX = 110, DECO_LW = 2.2;                        // things standing in the whole house (four rooms)
+  var VASE_BQ = '';                                         // Farma 6: the bouquet in the vase (save.deco.vase.bq)
   var DECO_REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   function decoWin(g, ww, night) {
     var wh = ww * 1.05, wx = -ww / 2, wy = -(wh + 8);
@@ -1805,6 +1808,16 @@
         if (!i) { g.fillStyle = '#9a6338'; [[-8, -17], [-2, -15.5], [5, -17.5], [9, -15.6]].forEach(function (d) { g.beginPath(); g.arc(x + d[0], d[1], 1.6, 0, Math.PI * 2); g.fill(); }); }
         else { g.beginPath(); g.ellipse(x - 6, -17, 5, 1.3, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.8)'; g.fill(); }
       });
+    } },
+    // Farma 6: a vase with a bouquet from the child's farm (NG.farmVase in games/farma-linki.js). It is not bought: a
+    // bouquet from the farm pantry brings it (farm: true), and another bouquet can replace the one in it (save.deco.vase)
+    { k: 'wazon', n: 'wazon z bukietem', cat: 'ozdoby', p: 0, lv: 1, w: 50, h: 62, L: 2, at: 'floor', farm: true, draw: function (g, lw, t) {
+      if (NG.farmVase) { NG.farmVase.draw(g, VASE_BQ, lw, DECO_REDUCED ? 0 : t); return; }
+      [[-10, -44, '#f47fb0'], [10, -44, '#f7d23a'], [0, -52, '#e2402f']].forEach(function (f) {
+        g.beginPath(); g.moveTo(0, -26); g.lineTo(f[0], f[1]); g.lineWidth = lw * 1.2; g.strokeStyle = '#4f9f3f'; g.stroke();
+        g.beginPath(); g.arc(f[0], f[1], 6, 0, Math.PI * 2); g.fillStyle = f[2]; g.fill(); outline(g, lw * 0.8);
+      });
+      g.beginPath(); g.moveTo(-8, -27); g.quadraticCurveTo(-20, -10, -12, 0); g.lineTo(12, 0); g.quadraticCurveTo(20, -10, 8, -27); g.closePath(); g.fillStyle = '#8fc4f0'; g.fill(); outline(g, lw);
     } },
     { k: 'mysz', n: 'myszka do zabawy', cat: 'zabawki', p: 60, lv: 1, w: 40, h: 20, L: 2, at: 'floor', pet: true, draw: function (g, lw) {
       g.beginPath(); g.moveTo(-12, -4); g.quadraticCurveTo(-22, -2, -19, -12); g.lineWidth = lw; g.strokeStyle = INK; g.stroke();
@@ -2131,7 +2144,7 @@
   }
   function decoThumb(I, lock) {
     if (!I.own) return NG.roomArt ? NG.roomArt.itemThumb(I.k, 120, lock) : '';
-    return thumb('d' + I.k + (lock ? 'l' : ''), 120, 120, function (cg) {
+    return thumb('d' + I.k + (I.k === 'wazon' ? VASE_BQ : '') + (lock ? 'l' : ''), 120, 120, function (cg) {
       var L = { LW: 400, LH: 560, FY: 280, IS: 1 }, d = I.lay ? I.size(L) : { w: I.w, h: I.h }, s = 120 * 0.84 / Math.max(d.w, d.h);
       cg.translate(60, 60 + d.h * s / 2); cg.scale(s, s);
       if (I.lay) I.draw(cg, d, 0.6, false); else I.draw(cg, 1.8 / s, 0.6, {});
@@ -2166,6 +2179,7 @@
     return UPB[k].v[off[k] ? 0 : clamp(up[k] | 0, 0, UPB[k].v.length - 1)];
   }
   var RESTO_FOOD = [0, 30, 40, 50];                          // a restaurant meal by its stars: about one paid feeding
+  var RESTO_FARM = 0.5;                                      // Farma 6: a dish with the farm's produce fills this much more
 
   // ---------- the pets for other games (Obrońcy łąki, Trzy ścieżki, the restaurants) ----------
   NG.petArt = {
@@ -2193,7 +2207,9 @@
     species: function () { return SP_ORDER.slice(); },
     // a meal in a restaurant (quality 1..3 = the dish's stars): fills the pet's "brzuszek" like one paid feeding.
     // The needs are first brought up to now (as the game does), so nothing is lost or counted twice. No growth points.
-    feed: function (petId, quality) {
+    // farm (Farma 6): the dish had something from the child's farm in it (the restaurant's crate): RESTO_FARM more of
+    // the meal, still capped at 100 and with no love points (the restaurant's love comes once, as before)
+    feed: function (petId, quality, farm) {
       var z;
       try { z = JSON.parse(localStorage.getItem('naukagry.zwierzak')); } catch (e) { z = null; }
       if (!z || !Array.isArray(z.pets)) return false;
@@ -2206,8 +2222,9 @@
       if (!isFinite(+p.t) || +p.t <= 0) p.t = now;
       p.home = p.home !== false;
       settleNeeds(p, now, upVOf(z, 'bed'), upVOf(z, 'toys'));
-      p.needs.food = clamp(p.needs.food + RESTO_FOOD[q], MIN_NEED, 100);
+      p.needs.food = clamp(p.needs.food + RESTO_FOOD[q] + (farm ? Math.round(RESTO_FOOD[q] * RESTO_FARM) : 0), MIN_NEED, 100);
       p.resto = now;                                         // the pet tells about it next time in the house
+      if (farm) p.restoFarm = 1;
       try { localStorage.setItem('naukagry.zwierzak', JSON.stringify(z)); } catch (e) { return false; }
       return true;
     }
@@ -2246,7 +2263,8 @@
       { id: 'gbath', emoji: '🫧', name: 'Kąpiel dla wszystkich' },
       { id: 'pociag', emoji: '🚂', name: 'Pociąg zwierzaków' },
       { id: 'chowany', emoji: '🙈', name: 'Chowany w domku' },
-      { id: 'zdjecie', emoji: '📸', name: 'Zdjęcie rodzinne' }
+      { id: 'zdjecie', emoji: '📸', name: 'Zdjęcie rodzinne' },
+      { id: 'wazon', emoji: '💐', name: 'Bukiet z farmy' }
     ].concat(SP_ORDER.map(function (k) { return { id: 'sp-' + k, emoji: SP_STICKER[k], name: SP[k].n }; })),
 
     _drawPet: drawCritter, _geo: geo, _species: SP_ORDER,
@@ -2361,9 +2379,18 @@
         if (d.bath !== 1) DECO_BATH.forEach(function (k) { own[k] = Math.min(99, (own[k] || 0) + 1); items.push({ id: next++, k: k, x: null, y: null, f: false, dz: 0 }); });
         // 2.44: the same for the salon's sofa, floor lamp, picture, shelf and rug (over DECO_MAX they wait in the box)
         if (d.salon !== 1) DECO_SALON.forEach(function (k) { own[k] = Math.min(99, (own[k] || 0) + 1); if (items.length < DECO_MAX) items.push({ id: next++, k: k, x: null, y: null, f: false, dz: 0 }); });
-        save.deco = { v: 4, owned: own, walls: walls, floors: floors, rooms: rooms, items: items, nextId: next, pk: d.pk === 1 || d.pk === 2 ? d.pk : 0, bath: 1, salon: 1 };
+        save.deco = { v: 4, owned: own, walls: walls, floors: floors, rooms: rooms, items: items, nextId: next, pk: d.pk === 1 || d.pk === 2 ? d.pk : 0, bath: 1, salon: 1, vase: d.vase };
       })();
       importPokoik();
+      // Farma 6: one vase at most, and the bouquet in it (a save without one: the field bouquet)
+      (function () {
+        var dc = save.deco, v = dc.vase, seen = 0;
+        if (dc.owned.wazon > 1) dc.owned.wazon = 1;
+        dc.items = dc.items.filter(function (it) { return it.k !== 'wazon' || !seen++; });
+        if (dc.owned.wazon) dc.vase = { bq: v && typeof v === 'object' && typeof v.bq === 'string' && /^bk_[a-z]{2,16}$/.test(v.bq) ? v.bq : 'bk_polny' };
+        else delete dc.vase;
+        VASE_BQ = dc.vase ? dc.vase.bq : '';
+      })();
 
       // ---------- the old Pokoik game becomes the bedroom (once) ----------
       // Everything the child had in Pokoik is theirs here too (the owned counts add up, wallpapers and floors have the
@@ -5985,10 +6012,12 @@
         konik: ['Patataj!', 'Hop, koniku!'], namiot: ['Mój namiocik!', 'Tu się schowam!'], domek: ['Puk, puk!', 'Jaki mały domek!'],
         pianinko: ['Plim, plim!', 'Gram!'], jednorozec: ['Jednorożec!', 'Przytulas!'], rakieta: ['Lecimy w kosmos!', '3, 2, 1, start!'],
         kotek: ['Cześć, kotku!', 'Śpisz?'], piesek: ['Hau, hau!', 'Cześć, piesku!'],
-        kanapa: ['Ale miękka kanapa!', 'Tu jest wygodnie!', 'Kanapka... znaczy kanapa!'], wanna: ['Plum, plum?', 'Tu się kąpię!', 'Wanna!']
+        kanapa: ['Ale miękka kanapa!', 'Tu jest wygodnie!', 'Kanapka... znaczy kanapa!'], wanna: ['Plum, plum?', 'Tu się kąpię!', 'Wanna!'],
+        // Farma 6: the vase with a bouquet from the child's farm
+        wazon: ['Ale pachnie!', 'Kwiatki z farmy!', 'Wąch, wąch... Mmm!', 'Jakie ładne kwiatki!']
       };
       // big things a pet stands beside (the others: in front of them, so it looks like sitting in the tent)
-      var VISIT_SIDE = { drapak: 1, budka: 1, miski: 1, pianinko: 1, domek: 1, rakieta: 1, konik: 1, kotek: 1, piesek: 1 };
+      var VISIT_SIDE = { drapak: 1, budka: 1, miski: 1, pianinko: 1, domek: 1, rakieta: 1, konik: 1, kotek: 1, piesek: 1, wazon: 1 };
       function visitSpot(p) {
         if (mode !== 'home') return null;
         var cat = /^kot/.test(p.sp), rm = roomOf(R(p).x), near = function (x) { return roomOf(x) === rm; };
@@ -6014,6 +6043,7 @@
         else if (v.k === 'pianinko') { r.hop = 0; if (onScreen(r.x)) pianoNote(v.ix, r.y - 40 * petScale(p)); }
         else if (PLUSH[v.k]) { r.happy = Math.max(r.happy, 1.4); if (onScreen(r.x)) burst('heart', v.ix, r.y - 40 * petScale(p), 2); }
         else if (v.k === 'wanna') { r.wig = 0.5; ctx.sfx('bubble'); }
+        else if (v.k === 'wazon') { r.happy = Math.max(r.happy, 1.8); if (onScreen(r.x)) burst('heart', v.ix, r.y - 40 * petScale(p), 2); }   // a happy sniff, no love points
         else r.hop = 0;
         if (!speech && Math.random() < 0.7) popText(pick(VISIT[v.k]), r.x, r.y - 44 * petScale(p), PURPLE, 1.6);
         r.wanderT = rnd(2, 4);
@@ -6370,6 +6400,7 @@
             note(body, t === 'meble' ? 'Kupiona rzecz staje w domku. Przesuń ją palcem.' : t === 'zabawki' ? 'Zwierzątka same bawią się zabawkami. Dotknij zabawki w domku, a zwierzątko po nią przybiegnie!' : 'Ozdoby i lampki do domku.');
             DC.list.forEach(function (I) {
               if (I.cat !== t) return;
+              if (I.farm) { vaseRow(body, S2, I); return; }
               var have = dc.owned[I.k] || 0, locked = I.lv > lvl;
               var b = locked ? lockTag(I.lv) : btn(I.p + ' ★', function () { if (live(S2)) buyDeco(I, S2); }, '', I.p > bal);
               row(body, decoThumb(I, locked), I.n, have ? 'masz: ' + have : I.pet ? 'dla zwierzątek' : '', b, locked ? 'lock' : '', !have && I.pet ? 'fav' : '');
@@ -6377,6 +6408,41 @@
           }
           if (bal < 60) note(body, 'Za mało gwiazdek? Zbieraj je w nauce!', 'warn');
         });
+      }
+      // ---------- Farma 6: the vase with a bouquet from the child's farm (NG.farmVase in games/farma-linki.js) ----------
+      // Not bought: the first bouquet from the farm pantry brings the vase, a later one replaces the bouquet in it (the old
+      // one is not given back). No stars either way; the pets come to sniff it (VISIT), with no love points.
+      function vaseRow(body, S2, I) {
+        var F = NG.farmVase; if (!F) return;
+        var dc = save.deco, have = dc.owned.wazon || 0, list = F.list();
+        if (!have && !list.length && !(NG.farma && NG.farma.kuchnia)) return;   // an app without the farm kitchen: no vase row
+        var b = have ? btn('Zmień bukiet', function () { if (live(S2)) { S2.data.vase = !S2.data.vase; ctx.sfx('tap'); S2.keepScroll = true; S2.render(); } }, 'pick', !list.length)
+          : btn('Z farmy', function () { if (live(S2)) { S2.data.vase = !S2.data.vase; ctx.sfx('tap'); S2.keepScroll = true; S2.render(); } }, 'pick', !list.length);
+        var sub = have ? 'z Twojej farmy: ' + F.name(VASE_BQ) : list.length ? 'z Twojej farmy: wybierz bukiet' : 'zwiąż bukiet w kuchni na Farmie';
+        row(body, decoThumb(I, false), I.n, sub, b, '', 'fav');
+        if (!S2.data.vase || !list.length) return;
+        list.forEach(function (B) {
+          var r = row(body, F.pic(B.k, 120) || decoThumb(I, false), B.n, 'w spiżarni: ' + B.have, btn('Do wazonu', function () { if (live(S2)) putBouquet(B.k, S2); }), 'zw-sub');
+          r.style.marginLeft = '22px';
+        });
+      }
+      function putBouquet(k, S2) {
+        var dc = save.deco, first = !dc.owned.wazon;
+        if (!NG.farmVase || !NG.farmVase.take(k)) { ctx.toast('Tego bukietu już nie ma w spiżarni.'); S2.render(); return; }
+        dc.vase = { bq: k }; VASE_BQ = k;
+        ctx.sticker('wazon');
+        if (first) {
+          dc.owned.wazon = 1;
+          var it = dc.items.length < DECO_MAX ? decoAdd('wazon') : null;
+          persist(); closeSheet(); updateDecoBar(); ctx.sfx('buy');
+          if (it) { decoSelect(it); decoHello(it, 'Bukiet z Twojej farmy!'); later(function () { ctx.sfx('place'); }, 140); }
+          else ctx.toast('W domku jest pełno. Wazon czeka w pudle.');
+          return;
+        }
+        persist(); closeSheet(); ctx.sfx('pop');
+        var placedIt = null; dc.items.forEach(function (o) { if (o.k === 'wazon') placedIt = o; });
+        if (placedIt && mode === 'deco') { decoSelect(placedIt); decoHello(placedIt, 'Nowy bukiet!'); }
+        ctx.toast(placedIt ? 'Nowy bukiet w wazonie: ' + NG.farmVase.name(k) + '!' : 'Nowy bukiet w wazonie. Wazon czeka w pudle.');
       }
       function openDecoBox() {
         decoDeselect();
@@ -7433,6 +7499,18 @@
         // all together: bathAll() starts a group bath, bathStep() finishes the current step, groupGame(k) starts a
         // group game for the awake pets without paying, meal() is the dinner's state
         bathAll: function () { startBath(null, true); }, bathEntry: function () { bathEntry(); },
+        // Farma 6: the vase on the screen (canvas px), and the chosen pet sent to sniff it
+        vase: function () {
+          var it = null; save.deco.items.forEach(function (o) { if (o.k === 'wazon') it = o; }); if (!it) return null;
+          var p = ipos(it); return { id: it.id, x: (p.x - camX) * S, y: p.y * S, w: p.d.w * S, h: p.d.h * S, room: roomOf(p.x), bq: VASE_BQ, sel: decoSel === it, f: !!it.f };
+        },
+        sniff: function () {
+          var p = sel(), it = null; save.deco.items.forEach(function (o) { if (o.k === 'wazon') it = o; });
+          if (!p || !it || mode !== 'home') return false;
+          var r = R(p), ip = ipos(it), x = clamp(ip.x + ip.d.w / 2 + 30 * HS, edge(p), LW - edge(p));
+          r.visit = { id: it.id, k: 'wazon', x: x, y: clamp(ip.y + 6, floorY(0), floorY(1)), ix: ip.x }; r.tx = r.visit.x; r.ty = r.visit.y; r.wanderT = 9;
+          return true;
+        },
         bathStep: function () {
           if (!bath || bath.step >= 3) return;
           var k = ['mud', 'foam', 'wet'][bath.step];
@@ -7492,12 +7570,12 @@
       (function () {
         var fed = homePets().filter(function (p) { return p.resto && !p.asleep; });
         if (!fed.length || !save.seenLvl) return;
-        var p = fed.indexOf(first) >= 0 ? first : fed[0];
-        fed.forEach(function (q) { delete q.resto; addLove(q, 'resto', 1); });
+        var p = fed.indexOf(first) >= 0 ? first : fed[0], farm = !!p.restoFarm;
+        fed.forEach(function (q) { delete q.resto; delete q.restoFarm; addLove(q, 'resto', 1); });
         later(function () {
           if (mode !== 'home' || food || !p.home || p.asleep) return;
           var r = R(p); r.hop = 0; r.happy = 1.6;
-          say(p, vb(p.name, 'Byłem', 'Byłam') + ' w restauracji! Mniam!', 2.6);
+          say(p, vb(p.name, 'Byłem', 'Byłam') + (farm ? ' w restauracji! Jedzenie z Twojej farmy!' : ' w restauracji! Mniam!'), 2.6);
         }, 2400);
       })();
       // love: pets with 2 hearts run up to say hello; the first visit of the day and learning today give hearts

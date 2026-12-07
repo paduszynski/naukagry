@@ -446,6 +446,14 @@
       if (g.length) return 'Grill'; if (it.fries.st === 'oil') return 'Frytki'; if (it.nuggets.st === 'oil') return 'Nuggetsy';
       return BURGER.ready(it) ? 'Gotowy' : null;
     },
+    // Farma 6: which dish a piece from the farm's crate goes into (NG.farmCrate; the engine gives it the "Z farmy" leaf)
+    farm: {
+      salata: function (o) { return o.layers.indexOf('salata') >= 0; },
+      pomidor: function (o) { return o.layers.indexOf('pomidor') >= 0 || o.layers.indexOf('ketchup') >= 0; },
+      ser: function (o) { return o.layers.indexOf('ser') >= 0; },
+      jajko: function (o) { return o.layers.indexOf('jajko') >= 0; },
+      ogorek: function (o) { return o.layers.indexOf('ogorek') >= 0; }
+    },
     unlockN: ING.length, unlockWord: 'Nowość',
     unlocked: function (shifts) { return ING.filter(function (i) { return shifts >= i.at; }).length; },
     nextUnlock: function (shifts) { var t = ING.filter(function (x) { return x.at > shifts; })[0]; return t ? t.at - shifts : 0; },
