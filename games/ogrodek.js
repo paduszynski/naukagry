@@ -1401,7 +1401,8 @@
       .concat(NG.farma && NG.farma.sad ? [{ id: 'tree', emoji: '🌳', name: 'Pierwsze drzewko' }, { id: 'fruit', emoji: '🍎', name: 'Pierwsze owoce z sadu' }, { id: 'mush', emoji: '🍄', name: 'Pierwszy grzybek' }] : [])
       .concat(KC0 ? [{ id: 'kuchnia', emoji: '🍳', name: 'Kuchnia na farmie' }, { id: 'ciastko', emoji: '🍪', name: 'Pierwsze wypieki' }, { id: 'bukiet', emoji: '💐', name: 'Pierwszy bukiet' }, { id: 'krzyzowka', emoji: '🌷', name: 'Pierwsza krzyżówka' }] : [])
       .concat(PO ? [{ id: 'pora', emoji: '🍂', name: 'Nowa pora roku' }, { id: 'choinka', emoji: '🎄', name: 'Ubrana choinka' }, { id: 'pisanki', emoji: '🥚', name: 'Koszyk pisanek' },
-        { id: 'wstazka', emoji: '🎀', name: 'Pierwsza wstążka z Targu' }, { id: 'zlota', emoji: '🥇', name: 'Złota wstążka' }, { id: 'dynia', emoji: '🎃', name: 'Konkurs dyń' }] : []),
+        { id: 'wstazka', emoji: '🎀', name: 'Pierwsza wstążka z Targu' }, { id: 'zlota', emoji: '🥇', name: 'Złota wstążka' }, { id: 'dynia', emoji: '🎃', name: 'Konkurs dyń' }] : [])
+      .concat(NG.farma && NG.farma.pomocnik ? NG.farma.pomocnik.STICKERS : []),
     mount: function (el, ctx) {
       var S = window.Skarbonka;
       var st = ctx.load({ v: 1, plots: [], pouch: {}, book: {}, wet: [], wateredDay: '', seenHelp: false });
@@ -1411,6 +1412,7 @@
       var KS = KR && NG.farma.sad;         // the orchard: trees, fruit and mushrooms (games/farma-sad.js)
       var KC = KS && KC0;                  // the kitchen and the bouquets (games/farma-kuchnia.js)
       var KP = KC && PO;                   // the seasons, the events and the Targ (games/farma-pory.js)
+      var PM = K && NG.farma.pomocnik;     // the child's pet helps on the farm (games/farma-pomocnik.js)
       migrate();
       function upLv(k) { return clamp(st.up[k] | 0, 0, UB[k].v.length - 1); }
       function upV(k) { return UB[k].v[st.off[k] ? 0 : upLv(k)]; }   // a bought upgrade can be switched off (st.off)
@@ -1478,6 +1480,8 @@
         }
         // 2.56 Farma 5: seasons, events and the Targ (st.farm.pory); the season card says what is new
         if (KP) { PO.poryInit(st); if (!(st.v >= 7)) st.v = 7; }
+        // 2.59 Pomocnik: st.farm.pom (the chosen helper, today's jobs and treats); only adds fields
+        if (PM) PM.pomInit(st);
       }
       // the child's pets (Zwierzątko) whose favourite food k is: a heart on that fruit
       var petsCache = null;
@@ -2043,6 +2047,7 @@
         }
         if (sc) sc.draw(t, now);
         else drawGarden(t, now, wall, td);
+        if (helper) helper.draw(t, now);
         // the season: snowflakes, leaves or petals falling outside
         if (KP && !(sc && sc.indoor)) PO.fx(g, W, H, 0, t, season, reduced);
         // particles
@@ -2138,6 +2143,7 @@
             g.restore();
           } });
         });
+        if (env.helper) env.helper(objs);   // the helper walks between the rows of beds
         objs.sort(function (a, b) { return a.y - b.y; }).forEach(function (o) { o.f(); });
         drawPollen(t, now, wall);
         drawGuests(t);
@@ -2866,7 +2872,7 @@
         down = { x: p.x, y: p.y, id: e.pointerId }; drag = null;
         // a scene may take a hold (milking the cow): it gets the release instead of a tap
         var sc = scene();
-        if (sc && sc.down && sc.down(p.x, p.y)) down.hold = sc;
+        if (sc && sc.down && !(helper && helper.hit(p.x, p.y)) && sc.down(p.x, p.y)) down.hold = sc;   // the helper in front of a tree gets its tap
         else if (zone === 'ogrod' && !guestAt(p.x, p.y)) {
           var d = decoAt(p.x, p.y);
           if (d) { var dp = decoPos(d); drag = { d: d, ox: p.x - dp.x, oy: p.y - dp.y, moving: false }; }
@@ -2895,6 +2901,7 @@
         if (info) closeInfo();
         var sc = scene();
         if (!(sc && sc.indoor) && Math.hypot(p.x - (W - 38), p.y - skyH * 0.4) < 30) { tapSun(); return; }
+        if (helper && !(zone === 'ogrod' && guestAt(p.x, p.y)) && helper.tap(p.x, p.y)) return;
         if (sc) { sc.tap(p.x, p.y); return; }
         var gs = guestAt(p.x, p.y);
         if (gs) { tapGuest(gs); return; }
@@ -3047,6 +3054,12 @@
       if (KR) scenes.laka = KR.scene(env);
       if (KS) scenes.sad = KS.scene(env);
       if (KC) scenes.kuchnia = KC.scene(env);
+      // the helper: the child's pet (or Pies Burek) walks in the scene on screen and does its little job
+      var helper = PM ? PM.helper(env, { wrap: cvWrap, zone: function () { return zone; }, scene: scene, cells: function () { return cells; }, beds: plotCount, maxGuests: MAX_GUESTS,
+        ripe: function () { var out = [], now = Date.now(); for (var i = 0; i < plotCount(); i++) if (st.plots[i] && progress(st.plots[i], now) >= 1) out.push(i); return out; },
+        water: function () { return wetToday() || setsToday() > 0; }, guestPos: function (gs) { return guestPos(gs, (performance.now() - t0) / 1000); },
+        core: NG.impl.ogrodek.core, panelOpen: function () { return !!ctx.el.querySelector('.ng-panel'); } }) : null;
+      env.helper = helper ? helper.objs : null;
 
       // ---------- boot ----------
       var ro = new ResizeObserver(function () { layout(); });
@@ -3112,12 +3125,13 @@
         sat: function (v) { if (KP) { PO.force.sat = v == null ? null : !!v; tick(); } },
         event: function (v) { if (KP) { PO.force.ev = v === undefined ? null : v; tick(); } },
         targ: function (tab) { if (cards) cards.openTarg(tab); }, tree: function () { if (cards) cards.openTree(); }, eggs: function () { if (cards) cards.openEggs(); },
-        seasonSheet: function () { if (cards) cards.openSeason(); }, shop: function (tab) { openShop(firstEmpty(), tab); }
+        seasonSheet: function () { if (cards) cards.openSeason(); }, shop: function (tab) { openShop(firstEmpty(), tab); },
+        helper: function () { return helper ? helper.debug : null; }
       };
 
       return {
         pause: function () { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; if (down && down.hold) down.hold.up(0, 0, true); down = null; },
-        resume: function () { if (running) return; running = true; petsCache = null; lastDraw = 0; drawFrame.last = 0; takeInbox(); tick(); start(); },
+        resume: function () { if (running) return; running = true; petsCache = null; lastDraw = 0; drawFrame.last = 0; if (helper) helper.refresh(); takeInbox(); tick(); start(); },
         destroy: function () {
           running = false; if (raf) cancelAnimationFrame(raf); raf = 0;
           timers.forEach(clearTimeout); clearTimeout(infoTimer); clearInterval(iv);

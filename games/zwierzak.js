@@ -2207,9 +2207,11 @@
     species: function () { return SP_ORDER.slice(); },
     // a meal in a restaurant (quality 1..3 = the dish's stars): fills the pet's "brzuszek" like one paid feeding.
     // The needs are first brought up to now (as the game does), so nothing is lost or counted twice. No growth points.
-    // farm (Farma 6): the dish had something from the child's farm in it (the restaurant's crate): RESTO_FARM more of
-    // the meal, still capped at 100 and with no love points (the restaurant's love comes once, as before)
+    // farm === true (Farma 6): the dish had something from the child's farm in it (the restaurant's crate): RESTO_FARM
+    // more of the meal, still capped at 100 and with no love points (the restaurant's love comes once, as before).
+    // farm = { src: 'farm' }: a treat from the Farma helper (games/farma-pomocnik.js), not a restaurant visit (no resto mark).
     feed: function (petId, quality, farm) {
+      var treat = !!(farm && typeof farm === 'object' && farm.src === 'farm'), crate = farm === true;
       var z;
       try { z = JSON.parse(localStorage.getItem('naukagry.zwierzak')); } catch (e) { z = null; }
       if (!z || !Array.isArray(z.pets)) return false;
@@ -2222,9 +2224,11 @@
       if (!isFinite(+p.t) || +p.t <= 0) p.t = now;
       p.home = p.home !== false;
       settleNeeds(p, now, upVOf(z, 'bed'), upVOf(z, 'toys'));
-      p.needs.food = clamp(p.needs.food + RESTO_FOOD[q] + (farm ? Math.round(RESTO_FOOD[q] * RESTO_FARM) : 0), MIN_NEED, 100);
-      p.resto = now;                                         // the pet tells about it next time in the house
-      if (farm) p.restoFarm = 1;
+      p.needs.food = clamp(p.needs.food + RESTO_FOOD[q] + (crate ? Math.round(RESTO_FOOD[q] * RESTO_FARM) : 0), MIN_NEED, 100);
+      if (!treat) {
+        p.resto = now;                                       // the pet tells about it next time in the house
+        if (crate) p.restoFarm = 1;
+      }
       try { localStorage.setItem('naukagry.zwierzak', JSON.stringify(z)); } catch (e) { return false; }
       return true;
     }

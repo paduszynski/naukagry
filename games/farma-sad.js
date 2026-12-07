@@ -594,6 +594,7 @@
         var mp = mushAt(m), pop2 = pops['m' + m.id] ? clamp(1 - (pt - pops['m' + m.id]) / 600, 0, 1) : 0;
         objs.push({ y: sp(m.s).y + 1, f: function () { var s2 = ts * (1.25 + Math.sin(pop2 * Math.PI) * 0.4); g.save(); g.translate(mp.x, mp.y); g.scale(s2, s2); drawMush(g, m.sp, 1); g.restore(); } });
       });
+      if (env.helper) env.helper(objs);   // the child's helper walks among the trees (games/farma-pomocnik.js)
       objs.sort(function (a, b) { return a.y - b.y; }).forEach(function (o) { o.f(); });
       // falling fruit
       falls = falls.filter(function (f) {
@@ -619,7 +620,7 @@
           }
         }
       }
-      drawHog(g, t, dt);
+      if (!(env.helper && env.helper.sp() === 'jez')) drawHog(g, t, dt);   // a hedgehog helper takes its place
       var K = KU();
       if (K) K.butterflies(g, L.W, L.sky, L.H * 0.8, kk, t, env.reduced, se);
       // bees around blossoming trees

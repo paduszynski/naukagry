@@ -572,6 +572,7 @@
           }
         } });
       });
+      if (env.helper) env.helper(objs);   // the child's helper walks among the hens (games/farma-pomocnik.js)
       objs.sort(function (a, b) { return a.y - b.y; }).forEach(function (o) { o.f(); });
       butterflies(g, L.W, L.sky, L.H, kk, t, env.reduced, SE);
       SE = '';
