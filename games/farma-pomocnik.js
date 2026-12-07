@@ -415,7 +415,9 @@
         var y1 = H - 14 * k, y0 = Math.min(ny + 46 * k, y1 - 30 * k);
         b.rect = { x0: 34 * k, x1: W - 34 * k, y0: y0, y1: y1 };
       } else if (z === 'laka' && sp) {
-        var G = sp.grass; b.rect = { x0: G.x0 + 24 * k, x1: G.x1 - 10 * k, y0: Math.min(G.y0 + 30 * k, G.y1 - 10 * k), y1: G.y1 - 4 * k };
+        // on the grass to rake, in front of the cows (a herd's lowest cow can stand low on a short screen)
+        var G = sp.grass, low = 0; (sp.cows || []).forEach(function (c) { low = Math.max(low, c.y + 24 * k); });
+        b.rect = { x0: G.x0 + 24 * k, x1: G.x1 - 10 * k, y0: Math.min(Math.max(G.y0 + 30 * k, low), G.y1 - 10 * k), y1: G.y1 - 4 * k };
       } else if (z === 'sad' && sp) {
         var my = 1e9; sp.spots.forEach(function (s) { my = Math.min(my, s.y); });
         b.ts = sp.ts; b.rect = { x0: sp.bridgeX + 64 * k, x1: W - 30 * k, y0: Math.min(my + 12 * sp.ts, H - 30 * k), y1: H - 8 * k };

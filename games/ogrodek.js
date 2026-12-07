@@ -1395,6 +1395,7 @@
       { id: 'heart', emoji: '💛', name: 'Serduszko od sąsiada' },
       { id: 'friend', emoji: '🏡', name: 'Najlepszy sąsiad' },
       { id: 'cow', emoji: '🐄', name: 'Pierwsza krowa' },
+      { id: 'stado', emoji: '🐮', name: 'Stado czterech krów' },
       { id: 'milk', emoji: '🥛', name: 'Pierwsze mleko' },
       { id: 'honey', emoji: '🍯', name: 'Pierwszy miód' }
     ].concat(NG.farma && NG.farma.krowa && NG.farma.krowa.SAD_OPEN ? [{ id: 'bridge', emoji: '🌉', name: 'Most do sadu' }] : [])
@@ -1541,7 +1542,7 @@
         var now = Date.now();
         if (z === 'ogrod') { for (var i = 0; i < plotCount(); i++) if (st.plots[i] && progress(st.plots[i], now) >= 1) return true; return !!(KR && st.farm.honey.n); }
         if (z === 'podworko') return !!(K && K.eggsWaiting(st));
-        if (z === 'laka') return !!(KR && (st.farm.cow && st.farm.cow.m || KR.meadowReady(st, now) && st.farm.hay < KR.HAY_CAP));
+        if (z === 'laka') return !!(KR && (KR.milkWaiting(st) || KR.meadowReady(st, now) && st.farm.hay < KR.HAY_CAP));
         if (z === 'sad') return !!(KS && KS.waiting(st));
         if (z === 'kuchnia') return !!(KC && KC.readyCount(st, now) > 0);
         return false;
@@ -2217,10 +2218,10 @@
           banner.hidden = !tip; banner.textContent = tip;
         } else if (zone === 'laka' && KR) {
           var F2 = st.farm, tip2 = '';
-          if (F2.cow && F2.cow.m) tip2 = 'Przytrzymaj krowę. Puść, gdy mleko jest w ramce!';
+          if (KR.milkWaiting(st)) tip2 = 'Przytrzymaj krowę. Puść, gdy mleko jest w ramce!';
           else if (KR.meadowReady(st, now) && F2.hay < KR.HAY_CAP) tip2 = 'Trawa urosła! Dotknij łąki i zgrab siano.';
           else if (!F2.cow) tip2 = 'Kup krowę w Sklepie!';
-          else if (!F2.hay) tip2 = 'Krowa jest głodna. Siano będzie, gdy trawa urośnie.';
+          else if (!F2.hay) tip2 = (KR.herdSize(st) > 1 ? 'Krowy są głodne.' : 'Krowa jest głodna.') + ' Siano będzie, gdy trawa urośnie.';
           banner.hidden = !tip2; banner.textContent = tip2;
         } else if (zone === 'sad' && KS) {
           var S3 = st.farm.sad, tip3 = '', wtip = false;
@@ -2432,14 +2433,9 @@
           };
           if (target < 0) addEl(body, 'p', 'og-muted', 'Grządki są zajęte. Zbierz plony, a posadzisz pszenicę.');
           if (!KR) return;
-          // the meadow: one cow, she eats hay from the meadow and gives milk
+          // the meadow: a herd of cows of different breeds (games/farma-krowa.js), they eat hay and give milk
           addEl(body, 'div', 'og-sec', 'Łąka');
-          var c = st.farm.cow, meadow = zoneOpen('laka'), r4 = addEl(body, 'div', 'og-row' + (c ? ' og-up top' : meadow ? '' : ' lock'));
-          r4.innerHTML = '<img alt="" src="' + KR.cowPic(112) + '"><div class="tx"><b>Krowa</b><small></small></div>';
-          r4.querySelector('small').textContent = c ? c.name + ' mieszka na łące. Daje mleko co 8 godzin.' : 'Daje mleko co 8 godzin. Je siano z łąki. Zostaje na zawsze.';
-          if (c) addEl(r4, 'span', 'og-lockt', '✓');
-          else if (!meadow) addEl(r4, 'span', 'og-lockt', 'najpierw kura');
-          else { var b4 = addEl(r4, 'button', 'og-buy', KR.COW_PRICE + ' ★'); b4.type = 'button'; b4.disabled = bal < KR.COW_PRICE; b4.onclick = function () { buyCow(render); }; }
+          KR.shopHerd(body, { st: st, add: addEl, bal: bal, open: zoneOpen('laka'), buy: function (k) { buyCow(k, render); } });
           var r5 = addEl(body, 'div', 'og-row');
           r5.innerHTML = '<img alt="" src="' + KR.hayPic(112) + '"><div class="tx"><b>Siano</b><small></small></div>';
           r5.querySelector('small').textContent = 'Za darmo z łąki co 8 godzin. Na stogu: ' + st.farm.hay + ' z ' + KR.HAY_CAP + '.';
@@ -2547,12 +2543,13 @@
         toast('Posadzone: ' + T.n + '! Podlewaj ją konewką, a za 3 dni da owoce.');
         updateBar();
       }
-      function buyCow(render) {
-        if (st.farm.cow || !zoneOpen('laka')) return;
-        if (!ctx.spend(KR.COW_PRICE, 'krowa')) { toast('Za mało gwiazdek.'); ctx.sfx('error'); render(); return; }
-        var c = KR.cowAdd(st, Date.now());
+      function buyCow(k, render) {
+        var price = KR.cowPrice(st);
+        if (!price || KR.hasBreed(st, k) || !zoneOpen('laka')) return;
+        if (!ctx.spend(price, 'krowa')) { toast('Za mało gwiazdek.'); ctx.sfx('error'); render(); return; }
+        var c = KR.cowAdd(st, Date.now(), k);
         save(); farmSfx('moo'); ctx.sfx('buy');
-        ctx.stat('cows', 1, 'max'); ctx.sticker('cow');
+        ctx.stat('cows', KR.herdSize(st), 'max'); ctx.sticker('cow'); if (KR.herdSize(st) >= KR.HERD_MAX) ctx.sticker('stado');
         closeSheet();
         if (zone !== 'laka') goZone('laka', true); else layout();
         toast('Nowa krowa: ' + c.name + '!' + (st.farm.hay ? ' Na stogu jest siano.' : ' Zgrab dla niej siano z łąki.'));
@@ -2901,7 +2898,7 @@
         if (info) closeInfo();
         var sc = scene();
         if (!(sc && sc.indoor) && Math.hypot(p.x - (W - 38), p.y - skyH * 0.4) < 30) { tapSun(); return; }
-        if (helper && !(zone === 'ogrod' && guestAt(p.x, p.y)) && helper.tap(p.x, p.y)) return;
+        if (helper && !(zone === 'ogrod' && guestAt(p.x, p.y)) && !(sc && sc.hitCow && sc.hitCow(p.x, p.y)) && helper.tap(p.x, p.y)) return;
         if (sc) { sc.tap(p.x, p.y); return; }
         var gs = guestAt(p.x, p.y);
         if (gs) { tapGuest(gs); return; }
@@ -3104,7 +3101,7 @@
           var ms = h * HOUR;
           st.plots.forEach(function (pl) { if (pl) pl.extra = (pl.extra || 0) + ms; });
           st.farm.hens.forEach(function (x) { x.t -= ms; });
-          if (st.farm.cow) st.farm.cow.t -= ms;
+          if (KR) KR.herd(st).forEach(function (c) { c.t -= ms; });
           if (st.farm.meadow) st.farm.meadow.t -= ms;
           if (st.farm.honey) st.farm.honey.t -= ms;
           if (KS) { st.farm.sad.trees.forEach(function (tr) { if (!tr.m) tr.ex = (tr.ex || 0) + ms; tr.ft -= ms; }); st.farm.sad.mt -= ms; }
