@@ -54,6 +54,17 @@
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(g); g.connect(o.bus || sfxBus);
     osc.start(t); osc.stop(t + dur + 0.05);
+    // stop(): a short fade instead of the full ring (a held note let go too early)
+    return { stop: function (rel) {
+      rel = rel || 0.08;
+      try {
+        var n = a.currentTime;
+        g.gain.cancelScheduledValues(n);
+        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), n);
+        g.gain.exponentialRampToValueAtTime(0.0001, n + rel);
+        osc.stop(n + rel + 0.02);
+      } catch (e) {}
+    } };
   }
   function noise(o) {
     // o: { dur, vol, at, filter: 'lowpass'|'bandpass'|'highpass', f, to, q }
@@ -110,19 +121,21 @@
     try { fn(); } catch (e) {}
   }
   // a soft plucked note (Pianinko and anything musical); midi number
-  // timbre 'bell': a glockenspiel bar (sine with the inharmonic partials of a metal bar, long ring)
+  // timbre 'bell': a glockenspiel bar (sine with the inharmonic partials of a metal bar, long ring).
+  // Returns { stop() } to cut the note short, or null when sound effects are off.
   function note(m, dur, vol, timbre) {
-    if (!pref.sfx) return;
-    var f = mtof(m);
+    if (!pref.sfx) return null;
+    var f = mtof(m), parts;
     if (timbre === 'bell') {
       var v = (vol || 0.4) * 0.8;
-      tone({ f: f, dur: Math.max(1.1, (dur || 0.6) * 1.6), type: 'sine', vol: v, attack: 0.003 });
-      tone({ f: f * 2.76, dur: 0.45, type: 'sine', vol: v * 0.18, attack: 0.003 });
-      tone({ f: f * 5.4, dur: 0.2, type: 'sine', vol: v * 0.05, attack: 0.003 });
-      return;
+      parts = [tone({ f: f, dur: Math.max(1.1, (dur || 0.6) * 1.6), type: 'sine', vol: v, attack: 0.003 }),
+        tone({ f: f * 2.76, dur: 0.45, type: 'sine', vol: v * 0.18, attack: 0.003 }),
+        tone({ f: f * 5.4, dur: 0.2, type: 'sine', vol: v * 0.05, attack: 0.003 })];
+    } else {
+      parts = [tone({ f: f, dur: dur || 0.6, type: 'triangle', vol: vol || 0.4, attack: 0.005 }),
+        tone({ f: f * 2, dur: (dur || 0.6) * 0.5, type: 'sine', vol: (vol || 0.4) * 0.25, attack: 0.005 })];
     }
-    tone({ f: f, dur: dur || 0.6, type: 'triangle', vol: vol || 0.4, attack: 0.005 });
-    tone({ f: f * 2, dur: (dur || 0.6) * 0.5, type: 'sine', vol: (vol || 0.4) * 0.25, attack: 0.005 });
+    return { stop: function (rel) { parts.forEach(function (p) { if (p) p.stop(rel); }); } };
   }
 
   // generated background music: a few chords with a wandering pentatonic tune, per theme

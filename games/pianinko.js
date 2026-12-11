@@ -42,6 +42,9 @@
   ];
   // hit windows in seconds
   var W_SUPER = 0.10, W_GOOD = 0.18, W_OK = 0.26;
+  // long notes (HOLD_BEATS beats or more) are held: the tail is 3/4 of the note, so the same note can come again after it;
+  // letting go up to HOLD_GRACE s before the tail's end still counts as held
+  var HOLD_BEATS = 1.9, HOLD_PART = 0.75, HOLD_GRACE = 0.15;
 
   // 'G4 E4*2 r*1': note name + octave, optional *beats (default 1); r = rest
   function parse(str) {
@@ -503,17 +506,22 @@
       var lvl = save.lvl, keys = laneKeys(song, lvl);
       var L = laneCount(song, lvl);
       var spb = 60 / (song.bpm * sp.tempo);
+      // hd: how long a long note is held (0 = a plain tap); hs: 0 not yet, 1 holding, 2 held to the end, 3 let go too early
       var notes = song.notes.map(function (n) {
         return { midi: n.midi, t: n.beat * spb, dur: clamp(n.len * spb * 0.95, 0.25, 1.4), len: n.len * spb, lane: laneOf(song, n.midi, L, keys),
+          hd: n.len >= HOLD_BEATS ? n.len * spb * HOLD_PART : 0, hs: 0, hEnd: 0, relT: 0, snd: null,
           judged: false, hit: 0, hitAt: 0, played: false, missAt: 0 };
       });
+      var holdN = notes.filter(function (n) { return n.hd > 0; }).length;
       var last = notes[notes.length - 1];
       var colors = keys ? keys.map(noteCol) : (LANE_COLORS[L] || LANE_COLORS[6]).slice(0, L).map(function (i) { return PALETTE[i]; });
       turn(needsTurn(L));
       S = { song: song, L: L, lvl: lvl, keys: keys, bell: lvl === 3, colors: colors, speed: sp, spb: spb, fall: sp.fall,
         lead: Math.max(sp.fall, 3 * spb) + 0.5, notes: notes, startPerf: performance.now(), endT: last.t + last.len + 1.0,
-        combo: 0, maxCombo: 0, score: 0, strays: 0, hits: 0, misses: 0, count: 4, hold: 0, holdT: 0, ended: false };
+        combo: 0, maxCombo: 0, score: 0, strays: 0, hits: 0, misses: 0, count: 4, hold: 0, holdT: 0, ended: false,
+        holdN: holdN, holding: [], holdOk: 0, holdBroken: 0 };
       pressed = []; for (var i = 0; i < L; i++) pressed.push(-9);
+      downs = {};
       fx = []; parts = [];
       mode = 'play';
       layoutPlay();
@@ -529,7 +537,11 @@
       note.judged = true; note.hit = pts; note.hitAt = tNow;
       S.score += pts; S.hits++;
       S.combo++; if (S.combo > S.maxCombo) S.maxCombo = S.combo;
-      playNote(note.midi, note.dur, 0.45);
+      if (note.hd) {
+        // a long note rings while it is held (and is cut short if let go)
+        note.hs = 1; S.holding.push(note);
+        note.snd = playNote(note.midi, note.hd + 0.35, 0.45);
+      } else playNote(note.midi, note.dur, 0.45);
       note.played = true;
       fx.push({ lane: note.lane, text: txt, col: col, t0: tNow });
       if (pts === 1 && !reduced && Lp) burst(laneX(note.lane), Lp.lineY, S.colors[note.lane]);
@@ -537,8 +549,35 @@
     }
     // on the Dzwonki level the notes ring like glockenspiel bars, which sound two octaves above the written note
     function playNote(midi, dur, vol) {
-      if (S && S.bell) ctx.note(midi + 24, dur, vol * 0.8, 'bell');
-      else ctx.note(midi, dur, vol);
+      if (S && S.bell) return ctx.note(midi + 24, dur, vol * 0.8, 'bell');
+      return ctx.note(midi, dur, vol);
+    }
+    // ---------- holding long notes ----------
+    // downs: what is pressed now, 'p<pointerId>' or 'k<key>' -> lane
+    var downs = {};
+    function laneDown(lane) { for (var k in downs) if (downs[k] === lane) return true; return false; }
+    function endHold(n, ok, t) {
+      n.hs = ok ? 2 : 3; n.hEnd = tNow; n.relT = t;
+      S.holding.splice(S.holding.indexOf(n), 1);
+      if (ok) {
+        S.score += 1; S.holdOk++;
+        S.combo++; if (S.combo > S.maxCombo) S.maxCombo = S.combo;
+        fx.push({ lane: n.lane, text: 'Brawo!', col: GOLD, t0: tNow });
+        if (!reduced && Lp) burst(laneX(n.lane), Lp.lineY, S.colors[n.lane]);
+      } else {
+        // part of the point for the part that was held
+        S.score += 0.8 * clamp((t - n.t) / n.hd, 0, 1); S.holdBroken++;
+        S.combo = 0;
+        if (n.snd) n.snd.stop(0.12);
+        fx.push({ lane: n.lane, text: 'Trzymaj dłużej!', col: MUTED, t0: tNow });
+      }
+    }
+    function stepHolds(t) {
+      for (var i = S.holding.length - 1; i >= 0; i--) {
+        var n = S.holding[i], end = n.t + n.hd;
+        if (t >= end) endHold(n, true, t);
+        else if (!laneDown(n.lane)) endHold(n, end - t <= HOLD_GRACE, t);
+      }
     }
     // a typed note letter (c d e f g a h, b = h): the lane of that note whose next note is closest to the line
     function laneForLetter(pc) {
@@ -598,10 +637,12 @@
           fx.push({ lane: n.lane, text: 'Ups', col: MUTED, t0: tNow });
         }
       }
+      stepHolds(t);
       if (!S.ended && t >= S.endT) { S.ended = true; finish(); }
     }
     function finish() {
-      var s = S, N = s.notes.length;
+      // a long note counts twice: hitting it and holding it to the end
+      var s = S, N = s.notes.length + s.holdN;
       var acc = clamp((s.score - 0.25 * s.strays) / N, 0, 1);
       var stars = starsFor(acc);
       var res = { s: stars, a: Math.round(acc * 1000) / 1000 };
@@ -627,7 +668,8 @@
       if (SONGS.every(function (x) { return save.played[x.id]; })) ctx.sticker('all-songs');
       ctx.sfx(stars === 3 ? 'win' : 'star');
       mode = 'result';
-      impl._test.live = { song: s.song.id, lvl: s.lvl, turned: turned, result: { acc: acc, stars: stars, combo: s.maxCombo, hits: s.hits, misses: s.misses, strays: s.strays } };
+      impl._test.live = { song: s.song.id, lvl: s.lvl, turned: turned, result: { acc: acc, stars: stars, combo: s.maxCombo, hits: s.hits, misses: s.misses, strays: s.strays,
+        holdN: s.holdN, holdOk: s.holdOk, holdBroken: s.holdBroken } };
       endTimer = setTimeout(function () {
         endTimer = 0;
         if (!alive) return;
@@ -742,7 +784,10 @@
       if (mode === 'play' && S && Lp) {
         if (p.y < Lp.top) return;
         e.preventDefault();
-        tapLane(clamp(Math.floor((p.x - Lp.pad) / Lp.laneW), 0, S.L - 1));
+        try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
+        var lane = clamp(Math.floor((p.x - Lp.pad) / Lp.laneW), 0, S.L - 1);
+        downs['p' + e.pointerId] = lane;
+        tapLane(lane);
       } else if (mode === 'free') {
         var k = freeKeyAt(p.x, p.y);
         if (!k) return;
@@ -757,7 +802,7 @@
       var p = pos(e), k = freeKeyAt(p.x, p.y);
       if (k && k.midi !== freeDown[e.pointerId]) { freeDown[e.pointerId] = k.midi; playFree(k); }
     }
-    function onUp(e) { delete freeDown[e.pointerId]; }
+    function onUp(e) { delete freeDown[e.pointerId]; delete downs['p' + e.pointerId]; }
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
@@ -772,7 +817,7 @@
         if (S.keys && k in LETTER) idx = laneForLetter(LETTER[k]);
         else if (!S.keys && LANE_KEYS[S.L]) idx = LANE_KEYS[S.L].indexOf(k);
         if (idx < 0 && DIGITS.indexOf(k) >= 0 && k !== '') idx = DIGITS.indexOf(k);
-        if (idx >= 0 && idx < S.L) { e.preventDefault(); tapLane(idx); }
+        if (idx >= 0 && idx < S.L) { e.preventDefault(); downs['k' + k] = idx; tapLane(idx); }
       } else if (mode === 'free' && Lf) {
         var keys = freeKeys(), key = null;
         if (k in LETTER) {
@@ -783,7 +828,11 @@
         if (key) { e.preventDefault(); playFree(key); }
       }
     }
+    function onKeyUp(e) { delete downs['k' + (e.key || '').toLowerCase()]; }
+    function onBlur() { downs = {}; }
     window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
 
     // ---------- drawing ----------
     function draw() {
@@ -826,7 +875,29 @@
         if (y < Lp.top - r - 200) break;
         x = laneX(n.lane);
         if (n.hit) {
-          var k = (tNow - n.hitAt) / 0.25;
+          if (n.hs === 1) {
+            // held: the head waits on the line and the tail slides into it
+            var rem = Math.max(0, (n.t + n.hd - t) / S.fall * span);
+            g.beginPath(); g.arc(x, Lp.lineY, r + 7 + Math.sin(tNow * 12) * 2, 0, Math.PI * 2);
+            g.fillStyle = 'rgba(227,160,8,.35)'; g.fill();
+            drawNote(x, Lp.lineY, r, S.colors[n.lane], n.midi, rem);
+            if (tNow - n.hitAt < 0.35) continue;   // the "Super!" word goes first
+            g.font = clamp(Math.round(lw * 0.24), 15, 22) + 'px ' + FONT;
+            g.lineWidth = 4; g.strokeStyle = '#fff'; g.strokeText('Trzymaj!', x, Lp.lineY - r - 16);
+            g.fillStyle = INK; g.fillText('Trzymaj!', x, Lp.lineY - r - 16);
+            continue;
+          }
+          if (n.hs === 3) {
+            // let go too early: the rest of the tail falls on, grey
+            var yTop = Lp.lineY - (n.t + n.hd - t) / S.fall * span, hh = (n.t + n.hd - n.relT) / S.fall * span;
+            if (yTop < H) {
+              g.globalAlpha = 0.45;
+              rr(g, x - r * 0.32, yTop, r * 0.64, hh, r * 0.32);
+              g.fillStyle = '#d5dbe8'; g.fill(); g.lineWidth = 2; g.strokeStyle = MUTED; g.stroke();
+              g.globalAlpha = 1;
+            }
+          }
+          var k = (tNow - (n.hs >= 2 ? n.hEnd : n.hitAt)) / 0.25;
           if (k >= 1) continue;
           g.globalAlpha = 1 - k;
           drawNote(x, Lp.lineY, r * (1 + k * 0.6), S.colors[n.lane], n.midi, 0);
@@ -834,14 +905,14 @@
           continue;
         }
         if (y > H + r) continue;
-        var tail = n.len >= S.spb * 1.9 ? n.len * 0.75 / S.fall * span : 0;
+        var tail = n.hd / S.fall * span;
         if (n.judged) { g.globalAlpha = 0.3; drawNote(x, y, r * 0.85, '#b9c2d8', n.midi, tail); g.globalAlpha = 1; }
         else if (y > Lp.top - r - tail) drawNote(x, y, r, S.colors[n.lane], n.midi, tail);
       }
       // keys
       for (i = 0; i < L; i++) {
         x = Lp.pad + i * lw;
-        var down = tNow - pressed[i] < 0.12, off = down ? 3 : 0;
+        var down = tNow - pressed[i] < 0.12 || laneDown(i), off = down ? 3 : 0;
         rr(g, x + 4, Lp.keyTop + 4, lw - 8, Lp.keyH - 4, 16);
         g.fillStyle = 'rgba(29,47,111,.25)'; g.fill();
         rr(g, x + 4, Lp.keyTop + off, lw - 8, Lp.keyH - 4, 16);
@@ -915,6 +986,11 @@
         g.textAlign = 'center'; g.font = '26px ' + FONT;
         g.lineWidth = 5; g.strokeStyle = '#fff'; g.strokeText('Patrz na kreskę!', W / 2, Lp.top + 50);
         g.fillStyle = INK; g.fillText('Patrz na kreskę!', W / 2, Lp.top + 50);
+        if (S.holdN) {
+          g.font = '21px ' + FONT;
+          g.strokeText('Długą nutkę trzymaj palcem!', W / 2, Lp.top + 82);
+          g.fillStyle = PURPLE; g.fillText('Długą nutkę trzymaj palcem!', W / 2, Lp.top + 82);
+        }
       }
     }
     function drawNote(x, y, r, col, midi, tail) {
@@ -1029,6 +1105,8 @@
         canvas.removeEventListener('pointerup', onUp);
         canvas.removeEventListener('pointercancel', onUp);
         window.removeEventListener('keydown', onKey);
+        window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('blur', onBlur);
         closePanel();
         removeBar();
         canvas.remove(); menu.remove(); css.remove();
@@ -1041,6 +1119,9 @@
         cancelAnimationFrame(raf); raf = 0;
         if (mode === 'play' && S && !S.ended) {
           var now = performance.now();
+          // a long note being held when the game goes to the background counts as held
+          S.holding.slice().forEach(function (n) { endHold(n, true, songTime(now)); });
+          downs = {};
           S.holdT = S.hold ? S.holdT : songTime(now);
           S.hold = Infinity;
         }

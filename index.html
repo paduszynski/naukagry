@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Gry za gwiazdki</title>
-<meta name="version" content="2.67">
+<meta name="version" content="2.68">
 <meta name="description" content="Gry dla dzieci za gwiazdki zdobyte w Matmie, Angielskim i Polskim.">
 <meta name="theme-color" content="#3f86d8">
 <link rel="manifest" href="manifest.webmanifest">
@@ -167,7 +167,7 @@ h1{margin:0;font-weight:400;font-size:2.1rem;line-height:1}
 <div id="hub">
   <div class="wrap hub-top">
     <div class="title-row">
-      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.67">2.67</span></h1>
+      <h1>Gry za gwiazdki <span class="ver" title="Wersja 2.68">2.68</span></h1>
       <span class="snd" id="snd-hub"></span>
     </div>
     <div class="wallet" id="wallet" aria-live="polite">
@@ -381,7 +381,7 @@ GAMES.forEach(function (g) { g.pic = HUB_TILES.art(g.id, g.sec) || g.pic; g.bg =
       // sound: ctx.sfx('pop'), ctx.note(60), ctx.music('meadow'|'calm'|'water'|'sky'|'play'|'cozy'), ctx.music(null) stops
       sfx: function (name) { NG.sound.sfx(name); },
       // timbre 'bell': a glockenspiel bar (Pianinko's Dzwonki level) instead of the soft plucked note
-      note: function (m, dur, vol, timbre) { NG.sound.note(m, dur, vol, timbre); },
+      note: function (m, dur, vol, timbre) { return NG.sound.note(m, dur, vol, timbre); },
       // landscape(true): a phone held upright shows the game view turned 90° (see #game.ng-land); false turns it back.
       // Returns rotated(). portrait(): the screen is one that landscape(true) turns. rotated(): it is turned now, so a
       // game reading pointer positions must map them (x = clientY - rect.top, y = rect.right - clientX).
