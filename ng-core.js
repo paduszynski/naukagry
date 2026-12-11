@@ -110,9 +110,17 @@
     try { fn(); } catch (e) {}
   }
   // a soft plucked note (Pianinko and anything musical); midi number
-  function note(m, dur, vol) {
+  // timbre 'bell': a glockenspiel bar (sine with the inharmonic partials of a metal bar, long ring)
+  function note(m, dur, vol, timbre) {
     if (!pref.sfx) return;
     var f = mtof(m);
+    if (timbre === 'bell') {
+      var v = (vol || 0.4) * 0.8;
+      tone({ f: f, dur: Math.max(1.1, (dur || 0.6) * 1.6), type: 'sine', vol: v, attack: 0.003 });
+      tone({ f: f * 2.76, dur: 0.45, type: 'sine', vol: v * 0.18, attack: 0.003 });
+      tone({ f: f * 5.4, dur: 0.2, type: 'sine', vol: v * 0.05, attack: 0.003 });
+      return;
+    }
     tone({ f: f, dur: dur || 0.6, type: 'triangle', vol: vol || 0.4, attack: 0.005 });
     tone({ f: f * 2, dur: (dur || 0.6) * 0.5, type: 'sine', vol: (vol || 0.4) * 0.25, attack: 0.005 });
   }

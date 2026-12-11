@@ -1,7 +1,10 @@
 /* Pianinko: nutki spadają w kolorowych torach do klawiszy na dole. Stuknij klawisz, gdy nutka dotknie kreski,
  * a zagra prawdziwa nuta melodii. Pudło nie psuje piosenki: nuta, której nikt nie trafił, gra cicho sama.
- * 40 ★ za piosenkę (wybór: 4 albo 5–6 klawiszy, tempo Wolno / Normalnie / Szybko).
- * Wynik: celność %, 1–3 gwiazdki, najdłuższa seria. „Graj sam”: darmowa klawiatura do zabawy.
+ * 40 ★ za piosenkę, tempo Wolno / Normalnie / Szybko i 4 poziomy (LEVELS): Łatwo (4 klawisze), Średnio (5–6),
+ * Trudno (każda nuta piosenki ma swój podpisany klawisz) i Dzwonki (16 sztabek G A H C D E F G A H C D E F G A
+ * jak na dziecięcych dzwonkach, z dźwiękiem dzwonków). Nuty mają nazwy literowe: C D E F G A H, cis dis fis gis ais.
+ * Przy wielu klawiszach (i w „Graj sam”) telefon trzymany pionowo pokazuje grę obróconą (ctx.landscape).
+ * Wynik: celność %, 1–3 gwiazdki (osobno na każdym poziomie), najdłuższa seria. „Graj sam”: darmowa klawiatura do zabawy.
  * Piosenki: polskie i światowe melodie ludowe / z domeny publicznej, zapisane ręcznie (nazwa nuty + długość w ćwierćnutach).
  * Menu dzieli je na grupy: Piosenki, Kolędy i zima, Klasyka (pole grp w SONG_DEFS).
  */
@@ -14,9 +17,24 @@
   var PALETTE = ['#ef6a5b', '#f39a3c', '#f2c230', '#5cbf6a', '#4f9be0', '#9a6ad8'];
   var LANE_COLORS = { 4: [0, 2, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5] };
   var LANE_KEYS = { 4: 'dfjk', 5: 'sdfjk', 6: 'sdfjkl' };
-  var SYL = ['do', 'do#', 're', 're#', 'mi', 'fa', 'fa#', 'sol', 'sol#', 'la', 'la#', 'si'];
-  // white keys in free play: Boomwhacker-like colours per note name
+  // Polish letter names, as on the Dzwonki bars: H (not B), sharps cis dis fis gis ais
+  var NAMES = ['C', 'cis', 'D', 'dis', 'E', 'F', 'fis', 'G', 'gis', 'A', 'ais', 'H'];
+  var LETTER = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, h: 11, b: 11 };
+  function isSharp(m) { var pc = m % 12; return pc === 1 || pc === 3 || pc === 6 || pc === 8 || pc === 10; }
+  // note colours like the bars of children's glockenspiels (C red … H pink); sharps are dark
   var WHITE_COL = { 0: '#ef6a5b', 2: '#f39a3c', 4: '#f2c230', 5: '#5cbf6a', 7: '#4f9be0', 9: '#7a6ad8', 11: '#d46ab8' };
+  var SHARP_COL = '#3a4677';
+  function noteCol(m) { return WHITE_COL[m % 12] || SHARP_COL; }
+  // the Dzwonki: 16 bars G3 … A5 (every song fits in this range)
+  var DZ_LO = 55, DZ_HI = 81;
+  var LEVELS = [
+    { id: 0, name: 'Łatwo', sub: '4 klawisze' },
+    { id: 1, name: 'Średnio', sub: '5–6 klawiszy' },
+    { id: 2, name: 'Trudno', sub: 'każda nuta' },
+    { id: 3, name: 'Dzwonki', sub: '16 sztabek' }
+  ];
+  // more lanes than this and a phone held upright turns the game sideways
+  var LAND_LANES = 7;
   var SPEEDS = [
     { id: 0, name: 'Wolno', tempo: 0.72, fall: 2.6 },
     { id: 1, name: 'Normalnie', tempo: 1, fall: 2.1 },
@@ -90,6 +108,12 @@
   var BRAHMS = 'E4*.5 E4*.5 G4*1.5 E4*.5 E4 G4 r E4*.5 G4*.5 C5 B4*1.5 A4*.5 A4 G4 D4*.5 E4*.5 F4 D4 D4*.5 E4*.5 F4 r D4*.5 F4*.5 ' +
     'B4*.5 A4*.5 G4 B4 C5 r C4*.5 C4*.5 C5*2 A4*.5 F4*.5 G4*2 E4*.5 C4*.5 F4 G4 A4 G4*2 C4*.5 C4*.5 ' +
     'C5*2 A4*.5 F4*.5 G4*2 E4*.5 C4*.5 F4 E4 D4 C4*2';
+  var GAMA = 'C4 D4 E4 F4 G4 A4 B4 C5*2 C5 B4 A4 G4 F4 E4 D4 C4*2';
+  // Schubert's "Die Forelle" (the tune a well-known washing machine plays), same notes as in the Dzwonki app
+  var PSTRAG = 'G4*.5 C5*.5 C5*.5 E5*.5 E5*.5 C5 G4*.5 G4*.5 G4*.75 G4*.25 D5*.25 C5*.25 B4*.25 A4*.25 G4 G4*.5 C5*.5 C5*.5 E5*.5 E5*.5 C5 ' +
+    'G4*.5 C5*.5 B4*.5 A4*.25 B4*.25 C5*.5 F#4*.5 G4 G4*.5 G4*.5 B4*.5 B4*.5 C5*.5 A4*.25 B4*.25 C5 G4*.5 C5*.5 B4*.5 B4*.5 B4*.25 F5*.25 D5*.25 B4*.25 ' +
+    'C5*1.5 C5*.5 A4*.5 A4*.5 A4*.5 C5*.5 C5 G4*.5 G4*.5 G4*.75 G4*.25 D5*.5 B4*.5 C5*1.5 C5*.5 B4*.25 A4*.25 A4*.5 A4*.25 C5*.25 B4*.25 D5*.25 C5 ' +
+    'G4*.5 G4*.5 G4*.75 G4*.25 D5*.5 B4*.5 C5*2';
 
   // grp: p = piosenki, k = kolędy i zima, c = klasyka
   var GROUPS = [{ id: 'p', name: 'Piosenki' }, { id: 'k', name: 'Kolędy i zima' }, { id: 'c', name: 'Klasyka' }];
@@ -100,6 +124,7 @@
     { id: 'gwiazdka', name: 'Błyszcz, gwiazdko', grp: 'p', lvl: 1, bpm: 96, col: '#4f9be0',
       src: rep('C4 C4 G4 G4 A4 A4 G4*2 F4 F4 E4 E4 D4 D4 C4*2 G4 G4 F4 F4 E4 E4 D4*2 G4 G4 F4 F4 E4 E4 D4*2 C4 C4 G4 G4 A4 A4 G4*2 F4 F4 E4 E4 D4 D4 C4*2', 2) },
     { id: 'kotki', name: 'Aaa, kotki dwa', grp: 'p', lvl: 1, bpm: 84, col: '#d46ab8', src: rep(KOTKI, 3) },
+    { id: 'gama', name: 'Gama w górę i w dół', grp: 'p', lvl: 1, bpm: 100, col: '#7a6ad8', src: rep(GAMA + ' r', 3) },
     { id: 'janie', name: 'Panie Janie', grp: 'p', lvl: 2, bpm: 100, col: '#ef6a5b', src: rep(JANIE, 3) },
     { id: 'donald', name: 'Stary Donald farmę miał', grp: 'p', lvl: 2, bpm: 112, col: '#9a6ad8', src: rep(DONALD, 3) },
     { id: 'low', name: 'Pojedziemy na łów', grp: 'p', lvl: 2, bpm: 112, col: '#5cbf6a', src: rep(LOW_A + ' ' + LOW_B, 3) },
@@ -125,7 +150,8 @@
     { id: 'brahms', name: 'Kołysanka Brahmsa', grp: 'c', lvl: 2, bpm: 88, col: '#4f9be0', src: BRAHMS },
     { id: 'oda', name: 'Oda do radości', grp: 'c', lvl: 3, bpm: 108, col: '#f2c230',
       src: [ODA_A, ODA_A2, ODA_B, ODA_A2, ODA_B, ODA_A2].join(' ') },
-    { id: 'eliza', name: 'Dla Elizy (Beethoven)', grp: 'c', lvl: 3, bpm: 108, col: '#9a6ad8', src: rep(ELIZA_A + ' r', 3) }
+    { id: 'eliza', name: 'Dla Elizy (Beethoven)', grp: 'c', lvl: 3, bpm: 108, col: '#9a6ad8', src: rep(ELIZA_A + ' r', 3) },
+    { id: 'pstrag', name: 'Pstrąg (Schubert)', grp: 'c', lvl: 3, bpm: 76, col: '#2a9ab0', src: rep(PSTRAG + ' r', 2) }
   ];
   var SONGS = SONG_DEFS.map(function (d) {
     var p = parse(d.src), pitches = [];
@@ -134,13 +160,28 @@
     return { id: d.id, name: d.name, grp: d.grp, lvl: d.lvl, bpm: d.bpm, col: d.col, notes: p.notes, beats: p.beats, pitches: pitches };
   });
 
-  // lanes: higher note -> same or further-right lane, so the melody's shape stays visible
-  function laneCount(song, hard) {
+  // lanes: higher note -> same or further-right lane, so the melody's shape stays visible.
+  // Levels 0–1 group the song's notes into 4 / 5–6 lanes; levels 2–3 give every note its own lane (laneKeys).
+  function lvlOf(v) { return v === true ? 1 : v === false || v == null ? 0 : clamp(v | 0, 0, LEVELS.length - 1); }
+  function laneKeys(song, lvl) {
+    lvl = lvlOf(lvl);
+    if (lvl < 2) return null;
+    if (lvl === 2) return song.pitches.slice();
+    var keys = [], m;
+    for (m = DZ_LO; m <= DZ_HI; m++) if (!isSharp(m) || song.pitches.indexOf(m) >= 0) keys.push(m);
+    song.pitches.forEach(function (p) { if (keys.indexOf(p) < 0) keys.push(p); });
+    return keys.sort(function (a, b) { return a - b; });
+  }
+  function laneCount(song, lvl) {
+    lvl = lvlOf(lvl);
+    var ks = laneKeys(song, lvl);
+    if (ks) return ks.length;
     var n = song.pitches.length;
-    if (!hard) return Math.min(4, n);
+    if (lvl === 0) return Math.min(4, n);
     return n < 5 ? n : Math.min(6, n);
   }
-  function laneOf(song, midi, L) {
+  function laneOf(song, midi, L, keys) {
+    if (keys) return keys.indexOf(midi);
     var n = song.pitches.length, r = song.pitches.indexOf(midi);
     if (n <= L) return n === 1 ? 0 : Math.round(r * (L - 1) / (n - 1));
     return Math.floor(r * L / n);
@@ -206,6 +247,8 @@
     '.pk-seg button{flex:1;min-height:46px;border:3px solid #1d2f6f;border-radius:14px;background:#fff;font-size:1.15rem;padding:4px 6px;line-height:1.05}',
     '.pk-seg button.on{background:#7a4fc4;color:#fff}',
     '.pk-seg button small{display:block;font-size:.85rem;opacity:.85}',
+    '.pk-seg.lv button{padding:4px 2px}',
+    '.pk-tip{margin:0;font-size:.98rem;color:#5a6690;text-align:center}',
     '.pk-grp{margin:6px 4px -4px;font-weight:400;font-size:1.6rem;line-height:1;color:#1d2f6f}',
     '.pk-grp small{font-size:1.1rem;color:#5a6690}',
     '.pk-songs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}',
@@ -240,17 +283,31 @@
       { id: 'first-song', emoji: '🎹', name: 'Pierwsza piosenka' },
       { id: 'first-3star', emoji: '🌟', name: 'Pierwsze ★★★' },
       { id: 'no-miss', emoji: '🎯', name: 'Bez pudła' },
-      { id: 'all-songs', emoji: '🎼', name: 'Każda piosenka zagrana' }
+      { id: 'all-songs', emoji: '🎼', name: 'Każda piosenka zagrana' },
+      { id: 'every-note', emoji: '🎵', name: '★★★ na poziomie Trudno' },
+      { id: 'dzwonki', emoji: '🔔', name: '★★★ na Dzwonkach' }
     ],
-    _test: { songs: SONGS, parse: parse, laneOf: laneOf, laneCount: laneCount, live: null },
+    _test: { songs: SONGS, parse: parse, laneOf: laneOf, laneCount: laneCount, laneKeys: laneKeys, levels: LEVELS, names: NAMES, live: null },
     mount: mount
   };
   NG.register('pianinko', impl);
 
   function mount(el, ctx) {
+    // best: the best result of each song on any level (medals); lv: { song: { level: { s, a } } } (cards, per level)
     var save = ctx.load({ best: {}, played: {}, hard: false, speed: 1, plays: 0 });
     if (!save.best || typeof save.best !== 'object') save.best = {};
     if (!save.played || typeof save.played !== 'object') save.played = {};
+    if (!save.lv || typeof save.lv !== 'object') {
+      // results from before 2.67 were played with 4 or 5–6 keys: they count for Łatwo and Średnio (lv[id].old)
+      save.lv = {};
+      Object.keys(save.best).forEach(function (id) { if (save.best[id]) save.lv[id] = { old: save.best[id] }; });
+    }
+    if (save.lvl == null) save.lvl = save.hard ? 1 : 0;   // before 2.67: hard = 5–6 keys
+    save.lvl = lvlOf(save.lvl);
+    function bestOn(id, lvl) {
+      var o = save.lv[id];
+      return (o && (o[lvl] || (lvl < 2 && o.old))) || null;
+    }
     function persist() { ctx.save(save); }
     ctx.music(null);
 
@@ -280,13 +337,25 @@
 
     function songTime(now) { return (now - S.startPerf) / 1000 - S.lead; }
 
+    // ---------- landscape ----------
+    // many keys need a wide screen: on a phone held upright the hub turns the whole game view (ctx.landscape)
+    var turned = false;
+    function needsTurn(L) { return L > LAND_LANES; }
+    function turn(on) {
+      if (!ctx.landscape || turned === !!on) return;
+      turned = !!on;
+      ctx.landscape(turned);
+      resize();
+    }
+
     // ---------- layout ----------
     var Lp = null;
     function layoutPlay() {
       if (!S) return;
-      var pad = 6, hud = 52;
+      var short = H < 460;
+      var pad = 6, hud = short ? 42 : 52;
       var laneW = (W - 2 * pad) / S.L;
-      var keyH = clamp(Math.round(H * 0.17), 74, 140);
+      var keyH = clamp(Math.round(H * 0.17), short ? 58 : 74, 140);
       var r = clamp(Math.round(laneW * 0.36), 16, 32);
       var keyTop = H - keyH - 8;
       var lineY = keyTop - r - 10;
@@ -294,14 +363,14 @@
     }
     var Lf = null;
     function layoutFree() {
-      var nWhite = W >= 640 ? 15 : 8;
+      var nWhite = W >= 640 ? 16 : 8;
       var pad = 8, kw = (W - 2 * pad) / nWhite;
       var top = Math.max(150, Math.round(H * 0.4));
       Lf = { nWhite: nWhite, pad: pad, kw: kw, top: top, bottom: H - 10, bw: kw * 0.62, bh: (H - 10 - top) * 0.6 };
     }
     function resize() {
-      var r = el.getBoundingClientRect();
-      W = Math.max(1, r.width); H = Math.max(1, r.height);
+      // layout size, not getBoundingClientRect: in the turned view the bounding box is the rotated one
+      W = Math.max(1, el.clientWidth); H = Math.max(1, el.clientHeight);
       dpr = Math.min(3, window.devicePixelRatio || 1);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       layoutPlay(); layoutFree();
@@ -317,13 +386,14 @@
       clearTimeout(endTimer);
       removeBar();
       mode = 'menu'; S = null; impl._test.live = null;
+      turn(false);
       menu.hidden = false;
       menu.innerHTML = '';
       var inn = document.createElement('div'); inn.className = 'pk-in';
       menu.appendChild(inn);
 
       var head = document.createElement('div'); head.className = 'pk-card pk-head';
-      head.innerHTML = '<h2>Pianinko</h2><p>Stuknij klawisz, kiedy nutka dotknie kreski.</p>';
+      head.innerHTML = '<h2>Pianinko</h2><p>Stuknij klawisz, kiedy nutka dotknie kreski.</p><p class="pk-tip">Nuty nazywają się jak na dzwonkach: C D E F G A H.</p>';
       var md = document.createElement('div'); md.className = 'pk-md';
       ctx.medals().forEach(function (m) {
         var sp = document.createElement('span'); if (m.got) sp.className = 'got';
@@ -334,11 +404,13 @@
       inn.appendChild(head);
 
       var opt = document.createElement('div'); opt.className = 'pk-card pk-opt';
-      opt.appendChild(label('Klawisze'));
-      opt.appendChild(seg([
-        { html: 'Łatwo<small>4 klawisze</small>', on: !save.hard, pick: function () { save.hard = false; } },
-        { html: 'Trudniej<small>5–6 klawiszy</small>', on: !!save.hard, pick: function () { save.hard = true; } }
-      ]));
+      opt.appendChild(label('Poziom'));
+      var lvSeg = seg(LEVELS.map(function (lv) {
+        return { html: lv.name + '<small>' + lv.sub + '</small>', on: save.lvl === lv.id,
+          pick: function () { save.lvl = lv.id; save.hard = lv.id > 0; refreshCards(); } };
+      }));
+      lvSeg.className += ' lv';
+      opt.appendChild(lvSeg);
       opt.appendChild(label('Tempo'));
       opt.appendChild(seg(SPEEDS.map(function (sp) {
         return { html: sp.name, on: save.speed === sp.id, pick: function () { save.speed = sp.id; } };
@@ -370,7 +442,7 @@
       songs.forEach(function (song) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'pk-song';
         b.dataset.song = song.id;
-        var best = save.best[song.id];
+        var best = bestOn(song.id, save.lvl);
         b.innerHTML = '<i></i><b></b><span><em></em><small></small></span>';
         b.querySelector('i').style.background = song.col;
         b.querySelector('b').textContent = song.name;
@@ -380,6 +452,13 @@
         list.appendChild(b);
       });
       return list;
+    }
+    // the stars on the song cards are the ones won on the chosen level
+    function refreshCards() {
+      [].forEach.call(menu.querySelectorAll('.pk-song'), function (b) {
+        var best = bestOn(b.dataset.song, save.lvl);
+        b.querySelector('em').textContent = starsText(best ? best.s : 0);
+      });
     }
     function label(t) { var d = document.createElement('div'); d.className = 'pk-lbl'; d.textContent = t; return d; }
     function seg(items) {
@@ -399,14 +478,16 @@
     }
     function askSong(song) {
       closePanel();
-      var L = laneCount(song, save.hard), sp = SPEEDS[save.speed] || SPEEDS[1];
-      var best = save.best[song.id];
+      var lv = LEVELS[save.lvl], L = laneCount(song, save.lvl), sp = SPEEDS[save.speed] || SPEEDS[1];
+      var best = bestOn(song.id, save.lvl);
+      var lines = [
+        lv.name + ' · ' + L + ' ' + plural(L, 'klawisz', 'klawisze', 'klawiszy') + ' · ' + sp.name,
+        { text: best ? 'Najlepiej: ' + starsText(best.s) + ' · ' + Math.round(best.a * 100) + '%' : 'Jeszcze nie grana na tym poziomie', muted: true }
+      ];
+      if (needsTurn(L) && ctx.portrait && ctx.portrait()) lines.push({ text: 'Gra obróci się bokiem: obróć telefon 🔄', muted: true });
       panel = ctx.panel({
         title: song.name,
-        lines: [
-          L + ' ' + plural(L, 'klawisz', 'klawisze', 'klawiszy') + ' · ' + sp.name,
-          { text: best ? 'Najlepiej: ' + starsText(best.s) + ' · ' + Math.round(best.a * 100) + '%' : 'Jeszcze nie grana', muted: true }
-        ],
+        lines: lines,
         price: PRICE, note: song.name,
         button: 'Graj',
         onPlay: function () { panel = null; startSong(song); },
@@ -419,21 +500,25 @@
       closePanel();
       menu.hidden = true;
       var sp = SPEEDS[save.speed] || SPEEDS[1];
-      var L = laneCount(song, save.hard);
+      var lvl = save.lvl, keys = laneKeys(song, lvl);
+      var L = laneCount(song, lvl);
       var spb = 60 / (song.bpm * sp.tempo);
       var notes = song.notes.map(function (n) {
-        return { midi: n.midi, t: n.beat * spb, dur: clamp(n.len * spb * 0.95, 0.25, 1.4), len: n.len * spb, lane: laneOf(song, n.midi, L),
+        return { midi: n.midi, t: n.beat * spb, dur: clamp(n.len * spb * 0.95, 0.25, 1.4), len: n.len * spb, lane: laneOf(song, n.midi, L, keys),
           judged: false, hit: 0, hitAt: 0, played: false, missAt: 0 };
       });
       var last = notes[notes.length - 1];
-      S = { song: song, L: L, colors: LANE_COLORS[L].map(function (i) { return PALETTE[i]; }), speed: sp, spb: spb, fall: sp.fall,
+      var colors = keys ? keys.map(noteCol) : (LANE_COLORS[L] || LANE_COLORS[6]).slice(0, L).map(function (i) { return PALETTE[i]; });
+      turn(needsTurn(L));
+      S = { song: song, L: L, lvl: lvl, keys: keys, bell: lvl === 3, colors: colors, speed: sp, spb: spb, fall: sp.fall,
         lead: Math.max(sp.fall, 3 * spb) + 0.5, notes: notes, startPerf: performance.now(), endT: last.t + last.len + 1.0,
         combo: 0, maxCombo: 0, score: 0, strays: 0, hits: 0, misses: 0, count: 4, hold: 0, holdT: 0, ended: false };
       pressed = []; for (var i = 0; i < L; i++) pressed.push(-9);
       fx = []; parts = [];
       mode = 'play';
       layoutPlay();
-      impl._test.live = { song: song.id, L: L, notes: notes, time: function () { return S ? songTime(performance.now()) : null; }, tap: tapLane, state: function () { return S; } };
+      impl._test.live = { song: song.id, L: L, lvl: lvl, keys: keys, turned: turned, notes: notes, time: function () { return S ? songTime(performance.now()) : null; }, tap: tapLane, state: function () { return S; },
+        layout: function () { return Lp; } };
     }
 
     function judge(note, err) {
@@ -444,11 +529,32 @@
       note.judged = true; note.hit = pts; note.hitAt = tNow;
       S.score += pts; S.hits++;
       S.combo++; if (S.combo > S.maxCombo) S.maxCombo = S.combo;
-      ctx.note(note.midi, note.dur, 0.45);
+      playNote(note.midi, note.dur, 0.45);
       note.played = true;
       fx.push({ lane: note.lane, text: txt, col: col, t0: tNow });
       if (pts === 1 && !reduced && Lp) burst(laneX(note.lane), Lp.lineY, S.colors[note.lane]);
       if (S.combo > 0 && S.combo % 25 === 0) { fx.push({ lane: -1, text: 'Seria ' + S.combo + '!', col: GOLD, t0: tNow }); }
+    }
+    // on the Dzwonki level the notes ring like glockenspiel bars, which sound two octaves above the written note
+    function playNote(midi, dur, vol) {
+      if (S && S.bell) ctx.note(midi + 24, dur, vol * 0.8, 'bell');
+      else ctx.note(midi, dur, vol);
+    }
+    // a typed note letter (c d e f g a h, b = h): the lane of that note whose next note is closest to the line
+    function laneForLetter(pc) {
+      var t = songTime(performance.now()), best = -1, bestD = Infinity, first = -1;
+      for (var i = 0; i < S.L; i++) {
+        if (S.keys[i] % 12 !== pc) continue;
+        if (first < 0) first = i;
+        for (var j = 0; j < S.notes.length; j++) {
+          var n = S.notes[j];
+          if (n.judged || n.lane !== i) continue;
+          var d = Math.abs(n.t - t);
+          if (d < bestD) { bestD = d; best = i; }
+          break;
+        }
+      }
+      return best >= 0 && bestD <= W_OK ? best : first;
     }
     function tapLane(lane) {
       if (mode !== 'play' || !S || lane < 0 || lane >= S.L) return;
@@ -486,7 +592,7 @@
         var n = S.notes[i];
         if (n.t > t) break;
         // the melody keeps going: a note nobody tapped (yet) plays softly by itself
-        if (!n.played) { n.played = true; if (!n.judged) ctx.note(n.midi, n.dur, 0.14); }
+        if (!n.played) { n.played = true; if (!n.judged) playNote(n.midi, n.dur, 0.14); }
         if (!n.judged && t - n.t > W_OK) {
           n.judged = true; n.missAt = tNow; S.misses++; S.combo = 0;
           fx.push({ lane: n.lane, text: 'Ups', col: MUTED, t0: tNow });
@@ -498,9 +604,13 @@
       var s = S, N = s.notes.length;
       var acc = clamp((s.score - 0.25 * s.strays) / N, 0, 1);
       var stars = starsFor(acc);
-      var prev = save.best[s.song.id];
-      var record = !prev || stars > prev.s || (stars === prev.s && acc > prev.a + 0.0001);
-      if (record) save.best[s.song.id] = { s: stars, a: Math.round(acc * 1000) / 1000 };
+      var res = { s: stars, a: Math.round(acc * 1000) / 1000 };
+      function better(p) { return !p || stars > p.s || (stars === p.s && acc > p.a + 0.0001); }
+      var prev = bestOn(s.song.id, s.lvl);
+      var record = better(prev);
+      var lv = save.lv[s.song.id] = save.lv[s.song.id] || {};
+      if (record) lv[s.lvl] = res;
+      if (better(save.best[s.song.id])) save.best[s.song.id] = res;
       save.played[s.song.id] = (save.played[s.song.id] || 0) + 1;
       save.plays = (save.plays || 0) + 1;
       persist();
@@ -512,10 +622,12 @@
       ctx.sticker('first-song');
       if (stars === 3) ctx.sticker('first-3star');
       if (s.misses === 0) ctx.sticker('no-miss');
+      if (stars === 3 && s.lvl === 2) ctx.sticker('every-note');
+      if (stars === 3 && s.lvl === 3) ctx.sticker('dzwonki');
       if (SONGS.every(function (x) { return save.played[x.id]; })) ctx.sticker('all-songs');
       ctx.sfx(stars === 3 ? 'win' : 'star');
       mode = 'result';
-      impl._test.live = { song: s.song.id, result: { acc: acc, stars: stars, combo: s.maxCombo, hits: s.hits, misses: s.misses, strays: s.strays } };
+      impl._test.live = { song: s.song.id, lvl: s.lvl, turned: turned, result: { acc: acc, stars: stars, combo: s.maxCombo, hits: s.hits, misses: s.misses, strays: s.strays } };
       endTimer = setTimeout(function () {
         endTimer = 0;
         if (!alive) return;
@@ -523,7 +635,7 @@
           title: stars === 3 ? 'Wspaniale!' : stars === 2 ? 'Brawo!' : 'Dobrze!',
           big: starsText(stars),
           lines: [
-            s.song.name,
+            s.song.name + ' · ' + LEVELS[s.lvl].name,
             'Celność: ' + Math.round(acc * 100) + '%',
             'Najdłuższa seria: ' + s.maxCombo + ' ' + plural(s.maxCombo, 'nutka', 'nutki', 'nutek'),
             { text: record && prev ? 'Nowy rekord!' : stars < 3 ? 'Na ★★★ trzeba 90%. Spróbuj wolniej!' : 'Pięknie zagrane!', muted: true }
@@ -548,38 +660,57 @@
     function laneX(i) { return Lp.pad + Lp.laneW * (i + 0.5); }
 
     // ---------- free play ----------
-    var freeBase = 60, voices = {}, bubbles = [], freeDown = {};
+    // a wide screen shows the 16 Dzwonki bars G3 … A5 (as white keys, sharps between them), a narrow one C4 … C5;
+    // ▲▼ move it an octave (freeOct -1 … 1). 🔔 switches the sound between piano and glockenspiel (save.bell).
+    var freeOct = 0, voices = {}, bubbles = [], freeDown = {};
     function removeBar() { if (bar) { bar.remove(); bar = null; } }
     function startFree() {
       closePanel();
       menu.hidden = true;
-      mode = 'free'; S = null; impl._test.live = { free: true };
+      mode = 'free'; S = null; impl._test.live = { free: true, turned: false };
+      turn(true);
+      impl._test.live.turned = turned;
       layoutFree();
       bar = document.createElement('div'); bar.className = 'pk-bar';
-      bar.innerHTML = '<button type="button" data-a="back">← Piosenki</button><span class="sp">Graj sam</span><button type="button" data-a="down" aria-label="Niżej">▼</button><button type="button" data-a="up" aria-label="Wyżej">▲</button>';
+      bar.innerHTML = '<button type="button" data-a="back">← Piosenki</button><span class="sp">Graj sam</span>' +
+        '<button type="button" data-a="bell"></button><button type="button" data-a="down" aria-label="Niżej">▼</button><button type="button" data-a="up" aria-label="Wyżej">▲</button>';
       bar.addEventListener('click', onBar);
       el.appendChild(bar);
+      bellBtn();
       bubbles = []; freeDown = {}; fx = [];
+    }
+    function bellBtn() {
+      var b = bar && bar.querySelector('[data-a="bell"]'); if (!b) return;
+      b.textContent = save.bell ? '🔔' : '🎹';
+      b.setAttribute('aria-label', save.bell ? 'Dźwięk: dzwonki' : 'Dźwięk: pianinko');
     }
     function onBar(e) {
       var b = e.target.closest('button'); if (!b) return;
       var a = b.dataset.a;
       if (a === 'back') { ctx.sfx('close'); showMenu(); return; }
-      var nb = clamp(freeBase + (a === 'up' ? 12 : -12), 48, 72);
-      if (nb === freeBase) { ctx.sfx('error'); return; }
-      freeBase = nb; ctx.sfx('click');
-      fx.push({ lane: -2, text: nb > 60 ? 'Wyżej' : nb < 60 ? 'Niżej' : 'Środek', col: PURPLE, t0: tNow });
+      if (a === 'bell') {
+        save.bell = !save.bell; persist(); bellBtn(); ctx.sfx('click');
+        fx.push({ lane: -2, text: save.bell ? 'Dzwonki' : 'Pianinko', col: PURPLE, t0: tNow });
+        return;
+      }
+      var no = clamp(freeOct + (a === 'up' ? 1 : -1), -1, 1);
+      if (no === freeOct) { ctx.sfx('error'); return; }
+      freeOct = no; ctx.sfx('click');
+      fx.push({ lane: -2, text: no > 0 ? 'Wyżej' : no < 0 ? 'Niżej' : 'Środek', col: PURPLE, t0: tNow });
     }
-    var WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
-    function whiteMidi(i) { return freeBase + 12 * Math.floor(i / 7) + WHITE_STEPS[i % 7]; }
+    function freeStart() { return (Lf.nWhite >= 16 ? DZ_LO : 60) + 12 * freeOct; }
+    function whiteList() {
+      var out = [], m = freeStart();
+      while (out.length < Lf.nWhite) { if (!isSharp(m)) out.push(m); m++; }
+      return out;
+    }
     function freeKeys() {
       // list of { midi, x, y, w, h, black }
-      var keys = [], i;
-      for (i = 0; i < Lf.nWhite; i++) keys.push({ midi: whiteMidi(i), x: Lf.pad + i * Lf.kw, y: Lf.top, w: Lf.kw, h: Lf.bottom - Lf.top, black: false });
-      for (i = 0; i < Lf.nWhite - 1; i++) {
-        var st = WHITE_STEPS[i % 7];
-        if (st === 4 || st === 11) continue;
-        keys.push({ midi: whiteMidi(i) + 1, x: Lf.pad + (i + 1) * Lf.kw - Lf.bw / 2, y: Lf.top, w: Lf.bw, h: Lf.bh, black: true });
+      var keys = [], whites = whiteList(), i;
+      for (i = 0; i < whites.length; i++) keys.push({ midi: whites[i], x: Lf.pad + i * Lf.kw, y: Lf.top, w: Lf.kw, h: Lf.bottom - Lf.top, black: false });
+      for (i = 0; i < whites.length - 1; i++) {
+        if (!isSharp(whites[i] + 1)) continue;
+        keys.push({ midi: whites[i] + 1, x: Lf.pad + (i + 1) * Lf.kw - Lf.bw / 2, y: Lf.top, w: Lf.bw, h: Lf.bh, black: true });
       }
       return keys;
     }
@@ -591,15 +722,21 @@
       return null;
     }
     function playFree(k) {
-      ctx.note(k.midi, 0.9, 0.42);
+      if (save.bell) ctx.note(k.midi + 24, 0.9, 0.34, 'bell');
+      else ctx.note(k.midi, 0.9, 0.42);
       voices[k.midi] = tNow;
       if (bubbles.length > 40) bubbles.shift();
       var pc = k.midi % 12;
-      bubbles.push({ x: k.x + k.w / 2, y: Lf.top - 10, t0: tNow, midi: k.midi, col: WHITE_COL[pc] || '#b8c0e0', drift: (Math.random() - 0.5) * 30 });
+      bubbles.push({ x: k.x + k.w / 2, y: Lf.top - 10, t0: tNow, midi: k.midi, col: WHITE_COL[pc] || SHARP_COL, drift: (Math.random() - 0.5) * 30 });
     }
 
     // ---------- input ----------
-    function pos(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function pos(e) {
+      var r = canvas.getBoundingClientRect();
+      // the turned view is rotated 90° clockwise: screen down is the canvas's x, screen left its y
+      if (ctx.rotated && ctx.rotated()) return { x: e.clientY - r.top, y: r.right - e.clientX };
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
     function onDown(e) {
       var p = pos(e);
       if (mode === 'play' && S && Lp) {
@@ -625,20 +762,24 @@
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointercancel', onUp);
-    var FREE_KEYS = 'asdfghjkl;', FREE_BLACK = { w: 1, e: 3, t: 6, y: 8, u: 10, o: 13, p: 15 };
+    // keyboard: grouped levels use the home row (dfjk …), levels with a key per note take the note's letter
+    // (c d e f g a h, b = h); digits 1 … 0 are the first ten lanes / white keys
+    var DIGITS = '1234567890';
     function onKey(e) {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      var k = (e.key || '').toLowerCase();
+      var k = (e.key || '').toLowerCase(), idx = -1;
       if (mode === 'play' && S) {
-        var idx = LANE_KEYS[S.L] ? LANE_KEYS[S.L].indexOf(k) : -1;
-        if (idx < 0 && k >= '1' && k <= '6') idx = +k - 1;
+        if (S.keys && k in LETTER) idx = laneForLetter(LETTER[k]);
+        else if (!S.keys && LANE_KEYS[S.L]) idx = LANE_KEYS[S.L].indexOf(k);
+        if (idx < 0 && DIGITS.indexOf(k) >= 0 && k !== '') idx = DIGITS.indexOf(k);
         if (idx >= 0 && idx < S.L) { e.preventDefault(); tapLane(idx); }
       } else if (mode === 'free' && Lf) {
-        var wi = FREE_KEYS.indexOf(k), midi = null;
-        if (wi >= 0 && wi < Lf.nWhite) midi = whiteMidi(wi);
-        else if (k in FREE_BLACK) midi = freeBase + FREE_BLACK[k];
-        if (midi == null) return;
-        var key = freeKeys().filter(function (q) { return q.midi === midi; })[0];
+        var keys = freeKeys(), key = null;
+        if (k in LETTER) {
+          // the note in the middle octave (C4 … H4, moved by ▲▼), or the nearest one on the keyboard
+          var want = 60 + 12 * freeOct + LETTER[k];
+          keys.forEach(function (q) { if (!q.black && q.midi % 12 === want % 12 && (!key || Math.abs(q.midi - want) < Math.abs(key.midi - want))) key = q; });
+        } else if (DIGITS.indexOf(k) >= 0 && k !== '') key = keys.filter(function (q) { return !q.black; })[DIGITS.indexOf(k)] || null;
         if (key) { e.preventDefault(); playFree(key); }
       }
     }
@@ -706,8 +847,21 @@
         rr(g, x + 4, Lp.keyTop + off, lw - 8, Lp.keyH - 4, 16);
         g.fillStyle = down ? darken(S.colors[i], 0.12) : S.colors[i]; g.fill();
         g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
-        rr(g, x + 12, Lp.keyTop + off + 8, lw - 24, Math.min(16, Lp.keyH * 0.18), 8);
-        g.fillStyle = 'rgba(255,255,255,.45)'; g.fill();
+        if (S.keys) {
+          // a key per note: its name on the key, and two rivets like a glockenspiel bar on the Dzwonki level
+          var km = S.keys[i], dark = isSharp(km), cx = x + lw / 2;
+          if (S.bell) {
+            g.fillStyle = dark ? 'rgba(255,255,255,.4)' : 'rgba(29,47,111,.35)';
+            [Lp.keyTop + off + 9, Lp.keyTop + Lp.keyH - 13 + off].forEach(function (ry) { g.beginPath(); g.arc(cx, ry, clamp(lw * 0.06, 2, 4), 0, Math.PI * 2); g.fill(); });
+          }
+          g.font = Math.round(clamp(lw * (dark ? 0.3 : 0.42), 13, 30)) + 'px ' + FONT;
+          g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillStyle = dark ? '#fff' : INK;
+          g.fillText(NAMES[km % 12], cx, Lp.keyTop + off + Lp.keyH / 2);
+        } else {
+          rr(g, x + 12, Lp.keyTop + off + 8, lw - 24, Math.min(16, Lp.keyH * 0.18), 8);
+          g.fillStyle = 'rgba(255,255,255,.45)'; g.fill();
+        }
       }
       // particles
       for (i = parts.length - 1; i >= 0; i--) {
@@ -774,10 +928,11 @@
       g.lineWidth = 2.5; g.strokeStyle = INK; g.stroke();
       g.beginPath(); g.arc(x - r * 0.35, y - r * 0.38, r * 0.22, 0, Math.PI * 2);
       g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
-      g.font = Math.round(r * 0.82) + 'px ' + FONT;
+      var nm = NAMES[midi % 12];
+      g.font = Math.round(r * (nm.length > 1 ? 0.78 : 1.05)) + 'px ' + FONT;
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = INK;
-      g.fillText(SYL[midi % 12], x, y + 1);
+      g.fillStyle = col === SHARP_COL ? '#fff' : INK;
+      g.fillText(nm, x, y + 1);
     }
     function star(x, y, r) {
       g.beginPath();
@@ -821,8 +976,8 @@
         rr(g, k.x + 6, k.y + k.h - bandH - 10, k.w - 12, bandH, 9);
         g.fillStyle = col; g.fill();
         g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
-        g.fillStyle = INK; g.font = Math.round(clamp(k.w * 0.4, 15, 24)) + 'px ' + FONT;
-        g.fillText(SYL[k.midi % 12], k.x + k.w / 2, k.y + k.h - bandH / 2 - 9);
+        g.fillStyle = INK; g.font = Math.round(clamp(k.w * 0.45, 15, 28)) + 'px ' + FONT;
+        g.fillText(NAMES[k.midi % 12], k.x + k.w / 2, k.y + k.h - bandH / 2 - 9);
       });
       keys.forEach(function (k) {
         if (!k.black) return;
@@ -831,6 +986,10 @@
         g.fillStyle = down ? '#4a5aa0' : INK; g.fill();
         rr(g, k.x + k.w * 0.2, k.y + 4, k.w * 0.6, k.h * 0.25, 5);
         g.fillStyle = 'rgba(255,255,255,.18)'; g.fill();
+        if (k.w >= 22) {
+          g.fillStyle = 'rgba(255,255,255,.85)'; g.font = Math.round(clamp(k.w * 0.36, 11, 18)) + 'px ' + FONT;
+          g.fillText(NAMES[k.midi % 12], k.x + k.w / 2, k.y + k.h - 14);
+        }
       });
       // octave hint
       for (i = fx.length - 1; i >= 0; i--) {
